@@ -452,6 +452,9 @@ public partial class MainWindow
             _parserOverlay.SetClickThrough(_parserPrefs.ClickThrough);
             _parserOverlay.SetOpacity(_hudPreview?.HudOpacity ?? _prefs.HudOpacity);
             _parserOverlay.SetScale(_hudPreview?.HudScale ?? _hudPrefs.Scale);   // the Kinah overlay's size: Buddy's width on screen
+            // its top or bottom edge or a corner dragged: its own size on top of that, kept (Steven, 2026-11-29: "allow me to drag and resize dps meter in all directions")
+            _parserOverlay.Zoom = _parserPrefs.Size;
+            _parserOverlay.SizeSet += z => { _parserPrefs.Size = z; if (!_demo) _parserPrefs.Save(); };
             var (radius, pad) = HudWindow.FrameShape(HudFields.Parse(_prefs.HudFields));
             _parserOverlay.SetFrame(radius, pad);
             _parserOverlay.Look = _parserPrefs.Look;

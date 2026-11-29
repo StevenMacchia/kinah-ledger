@@ -105,6 +105,13 @@ public sealed class ParserPrefs
     public const double DefaultWidth = 350, OldDefaultWidth = 330;
     /// <summary>The player set the width (an edge dragged, the Settings slider saved): kept as it is from then on; see Settle.</summary>
     public bool WidthPicked { get; set; }
+    /// <summary>
+    /// The meter's own size on top of the overlays' Size (Options › In game › Size), 1 by default (Steven, 2026-11-29: "allow me
+    /// to drag and resize dps meter in all directions"): set by dragging the meter's top or bottom edge or a corner, 0.6 to 2.
+    /// </summary>
+    public double Size { get => _size; set => _size = double.IsFinite(value) ? Math.Clamp(Math.Round(value, 3), MinSize, MaxSize) : 1; }
+    double _size = 1;
+    public const double MinSize = 0.6, MaxSize = 2;
     /// <summary>Kills near you on boss pulls and runs: on for a new install since 1.0.18 (off before, minimal); a saved choice stays.</summary>
     public bool KillsNear { get; set; } = true;
     /// <summary>

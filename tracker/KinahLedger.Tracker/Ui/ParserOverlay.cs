@@ -136,20 +136,40 @@ public sealed class ParserOverlay : Window
     /// </summary>
     public void SetScale(double scale)
     {
-        var s = Math.Clamp(double.IsFinite(scale) ? scale : 1, HudPrefs.MinScale, HudPrefs.MaxScale);
+        _hudScale = Math.Clamp(double.IsFinite(scale) ? scale : 1, HudPrefs.MinScale, HudPrefs.MaxScale);
+        ApplyScale();
+    }
+
+    /// <summary>
+    /// The meter's own size on top of the overlays' (parser.json's Size, 1 by default): its top or bottom edge or a corner
+    /// dragged (Steven, 2026-11-29: "allow me to drag and resize dps meter in all directions").
+    /// </summary>
+    public double Zoom
+    {
+        get => _zoom;
+        set { _zoom = double.IsFinite(value) ? Math.Clamp(value, ParserPrefs.MinSize, ParserPrefs.MaxSize) : 1; ApplyScale(); }
+    }
+
+    /// <summary>The size the window draws at: the overlays' Size times the meter's own, never too small to read.</summary>
+    internal static double ScaleOf(double hud, double zoom) => Math.Clamp(hud * zoom, MinDrawScale, MaxDrawScale);
+    internal const double MinDrawScale = 0.6, MaxDrawScale = 2.6;
+
+    void ApplyScale()
+    {
+        var s = ScaleOf(_hudScale, _zoom);
         if (Math.Abs(s - _scale) < 0.001) return;
         _scale = s;
         if (Math.Abs(s - 1) < 0.001) ((FrameworkElement)Content).LayoutTransform = Transform.Identity;
         else { var t = new ScaleTransform(s, s); t.Freeze(); ((FrameworkElement)Content).LayoutTransform = t; }
     }
-    double _scale = 1;
+    double _scale = 1, _hudScale = 1, _zoom = 1;
     /// <summary>For the options test: the size the window draws at.</summary>
     internal double ScaleForTest => _scale;
 
     /// <summary>The meter grew or shrank: the window moves so its bottom edge stays where it was, and it grows up.</summary>
     void KeepBottom()
     {
-        if (_placeAt != null || _placeIn != null || _anchorBottom is not int b) return;
+        if (_sizing || _placeAt != null || _placeIn != null || _anchorBottom is not int b) return;
         var h = new WindowInteropHelper(this).Handle;
         if (h == IntPtr.Zero || !IsVisible || !GetWindowRect(h, out var r)) return;
         int faceH = FaceHeightPx();
@@ -158,52 +178,60 @@ public sealed class ParserOverlay : Window
         if (r.Top != want) Native.MoveTo(h, r.Left, want);
     }
 
-    // ---- its width, dragged from its own edges (Steven, 2026-11-15: "let the user drag size/width from the overlay itself") ----
+    // ---- its size, dragged from its own edges and corners (Steven, 2026-11-15: "let the user drag size/width from the overlay
+    // itself"; 2026-11-29: "allow me to drag and resize dps meter in all directions") ----
 
     /// <summary>The player let go of an edge: the meter's new width at 100% (MainWindow keeps it in parser.json).</summary>
     public event Action<double>? FightWidthSet;
-    /// <summary>-1 while the left edge is held, 1 the right, 0 none.</summary>
-    int _edge;
-    double _edgeX0, _edgeW0, _edgeLeft0;
+    /// <summary>The player let go of the top or bottom edge or a corner: the meter's own size (<see cref="Zoom"/>, parser.json's Size).</summary>
+    public event Action<double>? SizeSet;
+
+    /// <summary>The meter's edges a press is on: one, or two at a corner.</summary>
+    [Flags] internal enum Grip { None = 0, Left = 1, Right = 2, Top = 4, Bottom = 8 }
+    /// <summary>The edges held now (None: no resize going on).</summary>
+    Grip _edge;
+    /// <summary>At the press: the pointer and the window (pixels), the meter's frame on screen (pixels), its width and size.</summary>
+    POINT _edgeAt0;
+    Rect _edgeFrame0;
+    double _edgeW0, _edgeZoom0, _edgeExtra;
     /// <summary>While clicks go through: the pointer is over an edge, and the window has taken it (WatchGrab).</summary>
     bool _overEdge;
-    const double EdgeGrip = 8;
+    /// <summary>A resize step is moving the window itself: KeepBottom stays out of it.</summary>
+    bool _sizing;
+    const double EdgeGrip = 8, CornerGrip = 18;
 
     /// <summary>
-    /// A press on the meter's left or right edge widens or narrows it (ahead of the window's own drag, which moves it), the
-    /// same as the Kinah overlay's meter; dragging the left edge keeps the right edge where it was. Not while clicks go
-    /// through, except over an edge: there the window takes the pointer (as over the grab handle), so its edges widen it even
-    /// while clicks go through to the game everywhere else (Steven, 2026-11-15: "i cant drag its edges", click-through on).
+    /// A press on any edge or corner of the meter resizes it (ahead of the window's own drag, which moves it), and the edge
+    /// across from it stays where it was: a left or top drag moves the window too. The left and right edges set its width
+    /// (as on the Kinah overlay's meter); the top and bottom set its size (the meter drawn bigger or smaller, its width on
+    /// screen kept as far as the width allows); a corner both, following the pointer. Not while clicks go through, except
+    /// over an edge: there the window takes the pointer (as over the grab handle), so its edges resize it even while clicks
+    /// go through to the game everywhere else (Steven, 2026-11-15: "i cant drag its edges", click-through on).
     /// </summary>
     void AddWidthDrag()
     {
         PreviewMouseLeftButtonDown += (_, e) =>
         {
             if (_still || (_clickThrough && !_overEdge)) return;
-            int edge = EdgeAt(e.GetPosition(this));
-            if (edge == 0) return;
-            _edge = edge; _edgeX0 = ScreenX(e); _edgeW0 = HudStackLook.FightWidth; _edgeLeft0 = Left;
+            var g = GripAt(e.GetPosition(this));
+            if (g == Grip.None || !GetCursorPos(out var c) || !BeginResize(g, c.X, c.Y)) return;
             CaptureMouse();
             e.Handled = true;
         };
         PreviewMouseMove += (_, e) =>
         {
             if (_still) return;
-            if (_edge == 0)
+            if (_edge == Grip.None)
             {
-                if (!_clickThrough) Cursor = EdgeAt(e.GetPosition(this)) != 0 ? System.Windows.Input.Cursors.SizeWE : System.Windows.Input.Cursors.SizeAll;
+                if (!_clickThrough) Cursor = CursorOf(GripAt(e.GetPosition(this))) ?? System.Windows.Input.Cursors.SizeAll;
                 return;
             }
             e.Handled = true;
-            double w = Math.Clamp(Math.Round(_edgeW0 + _edge * (ScreenX(e) - _edgeX0) / _scale), HudStackLook.FightWidthMin, HudStackLook.FightWidthMax);
-            if (w == HudStackLook.FightWidth) return;
-            HudStackLook.FightWidth = w;
-            ApplyFightWidth();
-            if (_edge < 0) Left = _edgeLeft0 - (w - _edgeW0) * _scale;   // the right edge stays put
+            if (GetCursorPos(out var c)) ResizeBy(c.X - _edgeAt0.X, c.Y - _edgeAt0.Y);
         };
         PreviewMouseLeftButtonUp += (_, e) =>
         {
-            if (_edge == 0) return;
+            if (_edge == Grip.None) return;
             e.Handled = true;
             EndEdge();
             ReleaseMouseCapture();
@@ -211,39 +239,152 @@ public sealed class ParserOverlay : Window
         LostMouseCapture += (_, _) => EndEdge();
     }
 
-    void EndEdge()
+    /// <summary>A resize from these edges starts with the pointer here (pixels): what it starts from is kept.</summary>
+    bool BeginResize(Grip g, int x, int y)
     {
-        if (_edge == 0) return;
-        bool moved = _edge < 0 && Math.Abs(Left - _edgeLeft0) > 0.5;
-        _edge = 0;
-        Cursor = _clickThrough ? null : System.Windows.Input.Cursors.SizeAll;
-        if (HudStackLook.FightWidth != _edgeW0) FightWidthSet?.Invoke(HudStackLook.FightWidth);
-        // the left edge moved the window: its new spot is kept as a drop's (the bottom edge where it was)
         var h = new WindowInteropHelper(this).Handle;
-        if (moved && h != IntPtr.Zero && GetWindowRect(h, out var r)) { _anchorBottom = r.Top + FaceHeightPx(); Dropped?.Invoke(r.Left, r.Top, _anchorBottom.Value); }
+        if (g == Grip.None || h == IntPtr.Zero || !GetWindowRect(h, out var r) || FrameOnScreen(r) is not { } f) return false;
+        _edge = g; _edgeAt0 = new POINT { X = x, Y = y }; _edgeFrame0 = f;
+        _edgeW0 = HudStackLook.FightWidth; _edgeZoom0 = _zoom;
+        // what the frame has beyond the fight width (its padding, the panel's own 10), at 100%: kept as the width changes
+        _edgeExtra = f.Width / (VisualTreeHelper.GetDpi(this).DpiScaleX * _scale) - HudStackLook.FightWidth;
+        return true;
     }
 
-    double ScreenX(System.Windows.Input.MouseEventArgs e) => PointToScreen(e.GetPosition(this)).X / VisualTreeHelper.GetDpi(this).DpiScaleX;
-
-    /// <summary>-1 over the meter's left edge, 1 over its right, 0 elsewhere (the hint under it left out).</summary>
-    internal int EdgeAt(Point p)
+    /// <summary>
+    /// The pointer is this far from where the press was (pixels): the held edges follow it, the ones across stay put. The
+    /// width comes from the frame's width on screen, the size from its height (the meter's height is its rows', drawn bigger
+    /// or smaller); each within its limits.
+    /// </summary>
+    void ResizeBy(int dx, int dy)
     {
-        if (_faceGrid.ActualWidth < 1) return 0;
+        if (_edge == Grip.None) return;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var f0 = _edgeFrame0;
+        double wantW = f0.Width + (_edge.HasFlag(Grip.Left) ? -dx : _edge.HasFlag(Grip.Right) ? dx : 0);
+        double wantH = f0.Height + (_edge.HasFlag(Grip.Top) ? -dy : _edge.HasFlag(Grip.Bottom) ? dy : 0);
+        double zoom = _edgeZoom0;
+        if ((_edge & (Grip.Top | Grip.Bottom)) != 0 && f0.Height > 1)
+        {
+            zoom = Math.Clamp(Math.Round(_edgeZoom0 * Math.Max(1, wantH) / f0.Height, 2), ParserPrefs.MinSize, ParserPrefs.MaxSize);
+            if (_hudScale > 0) zoom = Math.Round(ScaleOf(_hudScale, zoom) / _hudScale, 3);   // what the size limits let it draw at
+        }
+        double scale = ScaleOf(_hudScale, zoom);
+        double w = Math.Clamp(Math.Round(Math.Max(1, wantW) / (dpi.DpiScaleX * scale) - _edgeExtra), HudStackLook.FightWidthMin, HudStackLook.FightWidthMax);
+        bool zoomed = Math.Abs(zoom - _zoom) > 0.0005, widened = w != HudStackLook.FightWidth;
+        if (!zoomed && !widened) return;
+        _sizing = true;
+        try
+        {
+            if (zoomed) { _zoom = zoom; ApplyScale(); }
+            if (widened) { HudStackLook.FightWidth = w; ApplyFightWidth(); }
+            UpdateLayout();
+            var h = new WindowInteropHelper(this).Handle;
+            if (h == IntPtr.Zero || FrameIn() is not { } fn) return;
+            // the edges across from the ones held stay where they were
+            double x = _edge.HasFlag(Grip.Left) ? f0.Right - fn.Right * dpi.DpiScaleX : f0.Left - fn.Left * dpi.DpiScaleX;
+            double y = _edge.HasFlag(Grip.Top) ? f0.Bottom - fn.Bottom * dpi.DpiScaleY : f0.Top - fn.Top * dpi.DpiScaleY;
+            int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
+            Native.MoveTo(h, xi, yi);
+            _anchorBottom = yi + FaceHeightPx();
+        }
+        finally { _sizing = false; }
+    }
+
+    void EndEdge()
+    {
+        if (_edge == Grip.None) return;
+        _edge = Grip.None;
+        Cursor = _clickThrough ? null : System.Windows.Input.Cursors.SizeAll;
+        bool widened = HudStackLook.FightWidth != _edgeW0, zoomed = Math.Abs(_zoom - _edgeZoom0) > 0.0005;
+        if (widened) FightWidthSet?.Invoke(HudStackLook.FightWidth);
+        if (zoomed) SizeSet?.Invoke(_zoom);
+        // its new place is kept as a drop's (the bottom edge where it is now)
+        var h = new WindowInteropHelper(this).Handle;
+        if ((widened || zoomed) && h != IntPtr.Zero && GetWindowRect(h, out var r)) { _anchorBottom = r.Top + FaceHeightPx(); Dropped?.Invoke(r.Left, r.Top, _anchorBottom.Value); }
+    }
+
+    /// <summary>The pointer's look over these edges: arrows along the way they resize (null: none).</summary>
+    internal static System.Windows.Input.Cursor? CursorOf(Grip g) => g switch
+    {
+        Grip.Left or Grip.Right => System.Windows.Input.Cursors.SizeWE,
+        Grip.Top or Grip.Bottom => System.Windows.Input.Cursors.SizeNS,
+        Grip.Left | Grip.Top or Grip.Right | Grip.Bottom => System.Windows.Input.Cursors.SizeNWSE,
+        Grip.Right | Grip.Top or Grip.Left | Grip.Bottom => System.Windows.Input.Cursors.SizeNESW,
+        _ => null,
+    };
+
+    /// <summary>The meter's frame in the window (DIPs): its face, without a look's clear room round itself; null before it has laid out.</summary>
+    Rect? FrameIn()
+    {
+        if (_faceGrid.ActualWidth < 1 || _faceGrid.ActualHeight < 1) return null;
         try
         {
             var t = _faceGrid.TransformToAncestor(this);
             // a look's room round itself for its glow is clear window, not meter: its edges are the look's own
             // (Steven, 2026-11-21, the Prism look: "edge to resize doesn't work"; its 98 px room at the right put the edge off the meter)
-            var i = _lookFace is { } lf and not IHudFightAbove ? lf.Inset : default;
+            var i = LookInsetForTest;
             var tl = t.Transform(new Point(i.Left, i.Top));
             var br = t.Transform(new Point(Math.Max(i.Left, _faceGrid.ActualWidth - i.Right), Math.Max(i.Top, _faceGrid.ActualHeight - i.Bottom)));
-            if (p.Y < tl.Y || p.Y > br.Y) return 0;
-            if (p.X >= tl.X && p.X <= tl.X + EdgeGrip) return -1;
-            if (p.X <= br.X && p.X >= br.X - EdgeGrip) return 1;
+            return new Rect(tl, br);
         }
-        catch (InvalidOperationException) { }
-        return 0;
+        catch (InvalidOperationException) { return null; }
     }
+
+    /// <summary>The meter's frame on screen, in pixels, for the window at this rect.</summary>
+    Rect? FrameOnScreen(RECT r)
+    {
+        if (FrameIn() is not { } f) return null;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new Rect(r.Left + f.Left * dpi.DpiScaleX, r.Top + f.Top * dpi.DpiScaleY, f.Width * dpi.DpiScaleX, f.Height * dpi.DpiScaleY);
+    }
+
+    /// <summary>
+    /// The meter's edges at a point in the window (DIPs): a side within 8 of it, a corner within 18 along both sides; none in
+    /// the middle or off the meter (the hint under it left out). On the top or bottom edge alone a button or a box there keeps
+    /// its click.
+    /// </summary>
+    internal Grip GripAt(Point p)
+    {
+        if (FrameIn() is not { } f || p.X < f.Left || p.X > f.Right || p.Y < f.Top || p.Y > f.Bottom) return Grip.None;
+        bool l = p.X <= f.Left + EdgeGrip, r = p.X >= f.Right - EdgeGrip, t = p.Y <= f.Top + EdgeGrip, b = p.Y >= f.Bottom - EdgeGrip;
+        if (!(l || r || t || b)) return Grip.None;
+        bool lc = p.X <= f.Left + CornerGrip, rc = p.X >= f.Right - CornerGrip, tc = p.Y <= f.Top + CornerGrip, bc = p.Y >= f.Bottom - CornerGrip;
+        var g = Grip.None;
+        if (l || (lc && (t || b))) g |= Grip.Left; else if (r || (rc && (t || b))) g |= Grip.Right;
+        if (t || (tc && (l || r))) g |= Grip.Top; else if (b || (bc && (l || r))) g |= Grip.Bottom;
+        if ((g & (Grip.Left | Grip.Right)) == 0 && OverControl(p)) return Grip.None;
+        return g;
+    }
+
+    /// <summary>A button, a box or a list under this point of the window: its click is its own.</summary>
+    internal bool OverControl(Point p)
+    {
+        for (var d = InputHitTest(p) as DependencyObject; d != null && d != this; d = d is Visual ? VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.Primitives.Selector
+                or System.Windows.Controls.Primitives.Thumb or System.Windows.Controls.Primitives.ScrollBar)
+                return true;
+        return false;
+    }
+
+    /// <summary>-1 over the meter's left edge, 1 over its right, 0 elsewhere (the side edges alone, as before corners).</summary>
+    internal int EdgeAt(Point p) => GripAt(p) switch { Grip.Left => -1, Grip.Right => 1, _ => 0 };
+
+    /// <summary>For the options test: a resize from these edges with the pointer moved this far (pixels), let go after.</summary>
+    internal bool ResizeForTest(Grip g, int dx, int dy)
+    {
+        var h = new WindowInteropHelper(this).Handle;
+        if (h == IntPtr.Zero || !GetWindowRect(h, out var r) || !BeginResize(g, r.Left, r.Top)) return false;
+        ResizeBy(dx, dy);
+        EndEdge();
+        return true;
+    }
+    /// <summary>For the options test: the meter's frame on screen (pixels), and the size the window draws at.</summary>
+    internal Rect FrameOnScreenForTest { get { var h = new WindowInteropHelper(this).Handle; return h != IntPtr.Zero && GetWindowRect(h, out var r) && FrameOnScreen(r) is { } f ? f : Rect.Empty; } }
+    /// <summary>For the options test: the press-through state as the pointer watch would set it over an edge.</summary>
+    internal bool OverEdgeForTest => _overEdge;
+    /// <summary>For the options test: the meter's frame in the window (DIPs).</summary>
+    internal Rect FrameInForTest => FrameIn() ?? Rect.Empty;
 
     /// <summary>For the options test: the meter's frame width, in DIPs.</summary>
     internal double FaceWidthForTest => _faceGrid.ActualWidth;
@@ -419,7 +560,7 @@ public sealed class ParserOverlay : Window
     void DropEdge()
     {
         _overEdge = false;
-        if (_edge != 0) { EndEdge(); if (IsMouseCaptured) ReleaseMouseCapture(); }
+        if (_edge != Grip.None) { EndEdge(); if (IsMouseCaptured) ReleaseMouseCapture(); }
     }
 
     public void SetClickThrough(bool on)
@@ -447,7 +588,7 @@ public sealed class ParserOverlay : Window
         if (!_clickThrough || !IsVisible || _still) { HideGrab(); return; }
         var h = new WindowInteropHelper(this).Handle;
         if (h == IntPtr.Zero || !GetCursorPos(out var c) || !GetWindowRect(h, out var r)) return;
-        if (_edge != 0) return;   // an edge held: the window keeps the pointer until it is let go
+        if (_edge != Grip.None) return;   // an edge held: the window keeps the pointer until it is let go
         bool over = c.X >= r.Left && c.X < r.Right && c.Y >= r.Top && c.Y < r.Bottom;
         bool onGrab = false;
         _overEdge = false;
@@ -471,9 +612,10 @@ public sealed class ParserOverlay : Window
                     onGrab = c.X >= sx - 2 && c.X < sx + sw + 2 && c.Y >= sy - 2 && c.Y < sy + sh + 2;
                 }
             }
-            // an edge of the meter takes the pointer too (a drag there widens it)
-            _overEdge = !onGrab && EdgeAt(new Point((c.X - r.Left) / dpi.DpiScaleX, (c.Y - r.Top) / dpi.DpiScaleY)) != 0;
-            Cursor = _overEdge ? System.Windows.Input.Cursors.SizeWE : null;
+            // an edge or a corner of the meter takes the pointer too (a drag there resizes it); the rest of it lets clicks through
+            var grip = onGrab ? Grip.None : GripAt(new Point((c.X - r.Left) / dpi.DpiScaleX, (c.Y - r.Top) / dpi.DpiScaleY));
+            _overEdge = grip != Grip.None;
+            Cursor = CursorOf(grip);
             onGrab |= _overEdge;
             // the rows' cards with clicks going through: resting the pointer on a name opens its skills (ParserRows.Peek)
             Peek(onGrab ? null : new Point((c.X - r.Left) / dpi.DpiScaleX, (c.Y - r.Top) / dpi.DpiScaleY));
@@ -520,7 +662,7 @@ public sealed class ParserOverlay : Window
     void HideGrab()
     {
         Peek(null);
-        if (_edge == 0) _overEdge = false;
+        if (_edge == Grip.None) _overEdge = false;
         _grab.Visibility = Visibility.Collapsed;
         if (_grabbing) { _grabbing = false; var h = new WindowInteropHelper(this).Handle; if (h != IntPtr.Zero) Native.SetClickThrough(h, _clickThrough); }
         ShowHint();
