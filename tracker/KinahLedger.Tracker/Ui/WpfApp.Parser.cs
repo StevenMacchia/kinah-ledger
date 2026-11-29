@@ -405,6 +405,7 @@ public static partial class WpfApp
             o.Look = ParserPrefs.StandardLook; o.Draw(sample!, new DateTime(2026, 11, 13, 21, 30, 0, DateTimeKind.Utc)); DoEvents();
             HudStackLook.FightWidth = w0;
         }
+        MeterResizeChecks(check);   // every edge and corner (Ui/WpfApp.MeterResize.cs)
         // a row's hover card: the member's figures and top abilities by damage (at most six), only from what the record has
         {
             var at = new DateTime(2026, 11, 13, 21, 30, 0, DateTimeKind.Utc);
