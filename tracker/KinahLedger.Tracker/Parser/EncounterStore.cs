@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace KinahLedger.Parser;
 
@@ -14,7 +15,23 @@ public sealed class EncounterStore
     /// <summary>The newest this many are read back; the file keeps them all.</summary>
     public const int ReadMax = 2000;
 
-    static readonly JsonSerializerOptions Json = new();
+    static readonly JsonSerializerOptions Json = new() { Converters = { new OneCopy() } };
+
+    /// <summary>
+    /// Strings read back from the kept fights, one copy each: a hit kind's key ("result:3", "side:2", "mark:7"), a name, a
+    /// source. Read as they are, Steven's 325 fights (21.6 MB) held about 600,000 copies of a dozen keys, ~22 MB of the
+    /// tracker's memory (2026-12-01). Written exactly as before.
+    /// </summary>
+    internal sealed class OneCopy : JsonConverter<string>
+    {
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Pool = new();
+        internal static int Pooled => Pool.Count;
+        static string One(string s) => s.Length > 48 || Pool.Count > 50_000 ? s : Pool.GetOrAdd(s, s);
+        public override string? Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o) => r.GetString() is { } s ? One(s) : null;
+        public override void Write(Utf8JsonWriter w, string v, JsonSerializerOptions o) => w.WriteStringValue(v);
+        public override string ReadAsPropertyName(ref Utf8JsonReader r, Type t, JsonSerializerOptions o) => One(r.GetString()!);
+        public override void WriteAsPropertyName(Utf8JsonWriter w, string v, JsonSerializerOptions o) => w.WritePropertyName(v);
+    }
     readonly object _gate = new();
     readonly Func<string> _dir;
     List<Encounter>? _cache;

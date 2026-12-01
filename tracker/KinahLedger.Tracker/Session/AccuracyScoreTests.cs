@@ -153,6 +153,28 @@ public static class AccuracyScoreTests
             var trace = File.ReadAllLines(Path.Combine(folder, "trace.jsonl"));
             Check("pinned: the moment's read is in its report minutes later", $"{buf.Held.Reads} held, {buf.PinnedAround(t0).Reads} pinned | {trace.Length} in report | {trace[0].Contains("2367")}", "1 held, 1 pinned | 2 in report | True");
 
+            // 9b. a picture is held in pieces under the large-object size, and its report file is the PNG byte for byte
+            // (2026-12-01: whole PNGs left 70 MB of gaps on the large-object heap after 41 hours)
+            {
+                bool wasFrames = ReportBuffer.KeepFrames; ReportBuffer.KeepFrames = true;
+                try
+                {
+                    using var pic = new System.Drawing.Bitmap(900, 600);
+                    var rnd = new Random(5);
+                    for (int y = 0; y < 600; y += 2) for (int x = 0; x < 900; x += 2) pic.SetPixel(x, y, System.Drawing.Color.FromArgb(rnd.Next(256), rnd.Next(256), rnd.Next(256)));
+                    byte[] png; using (var ms = new MemoryStream()) { pic.Save(ms, System.Drawing.Imaging.ImageFormat.Png); png = ms.ToArray(); }
+                    var pieces = new ReportBuffer.Pieces(png, png.Length);
+                    var pb = new ReportBuffer();
+                    pb.Picture("loot", pic, new System.Drawing.Point(10, 20), t0);
+                    var picFolder = pb.Write(dir, "test", Array.Empty<string>(), t0.AddSeconds(1));
+                    var saved = Directory.GetFiles(Path.Combine(picFolder, "frames"), "*.png");
+                    Check("report pictures: held in pieces under 85,000 bytes, written back whole",
+                        $"{png.Length > 85_000} {pieces.Largest <= ReportBuffer.Pieces.Size} | {saved.Length} {saved.Length == 1 && File.ReadAllBytes(saved[0]).AsSpan().SequenceEqual(png)}",
+                        "True True | 1 True");
+                }
+                finally { ReportBuffer.KeepFrames = wasFrames; }
+            }
+
             // 10. the run payload's acc: the coordinator's names, and none when nothing was judged. Since 2026-10-25 three
             // names follow them (checked, matched, not_checked: the player's measure); the eight before keep their meaning
             // and order, and the site's accBlock drops names it doesn't know
