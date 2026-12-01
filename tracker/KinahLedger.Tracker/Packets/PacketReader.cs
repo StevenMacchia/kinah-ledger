@@ -186,7 +186,14 @@ public sealed class PacketReader : IDisposable, IBossFeed
     // the screen's readings set aside, and the packets' own changes, for the agreement check and the minute's line
     readonly List<(CurrencyKind K, long Amount, DateTime At)> _screen = new();
     readonly List<(CurrencyKind K, long Delta, DateTime At)> _seen = new();
-    readonly List<DateTime> _misses = new();
+    // per currency: the misses of the last five minutes (one currency's misses never stop another's count)
+    readonly Dictionary<CurrencyKind, List<DateTime>> _misses = new();
+    // a currency, or items, stopped: the screen's pickups still go through the check (the screen counts them), and a run
+    // of them the packets all showed hands the count back (Recover)
+    readonly List<(CurrencyKind K, long Amount, DateTime At)> _probation = new();
+    readonly List<(long Id, DateTime At)> _itemProbation = new();
+    readonly Dictionary<CurrencyKind, (int Agreed, DateTime Since)> _streak = new();
+    (int Agreed, DateTime Since) _itemStreak;
     // items and crafts: the item changes seen (a rise, or a stack's first sight), the screen's item pickups and crafting
     // races set aside for the agreement check, the misses, and why either stopped
     readonly List<(long Id, long Delta, bool First, DateTime At)> _itemSeen = new();
@@ -513,6 +520,36 @@ public sealed class PacketReader : IDisposable, IBossFeed
     // every screen reading set aside, kept two minutes (the agreement check takes its own copy off _screen)
     readonly List<(CurrencyKind K, DateTime At)> _screenAll = new();
 
+    /// <summary>
+    /// A stopped count comes back after this many of the screen's pickups in a row that the packets showed, the first at
+    /// least <see cref="RecoverMinutes"/> before (2026-12-01: a stop lasted until the tracker restarted, and the screen read
+    /// everything at full pace for a day, about a quarter of a core; Kinah, bound Kinah, Abyss Points, Rank Points and items
+    /// had each stopped once or more in two days, most from a burst of misread lines).
+    /// </summary>
+    public const int RecoverAgreed = 8;
+    public const double RecoverMinutes = 3;
+
+    /// <summary>
+    /// Whether the packets showed a change of <paramref name="k"/> around a screen pickup at <paramref name="at"/>. The chat
+    /// can drop "(Bound)" from a misread line, so a change of the other Kinah of the same amount covers it too (2026-11-30
+    /// 12:53: three kills' "Kina (Bound)" lines read as plain Kina stopped the Kinah count).
+    /// </summary>
+    bool Showed(CurrencyKind k, long amount, DateTime at)
+    {
+        bool Around(DateTime t) => (t - at).TotalSeconds is var d && d <= 10 && d >= -10 - ScreenLagSeconds;
+        CurrencyKind? twin = k switch { CurrencyKind.Kinah => CurrencyKind.BoundKinah, CurrencyKind.BoundKinah => CurrencyKind.Kinah, _ => null };
+        return _seen.Any(p => Around(p.At) && (p.K == k || p.K == twin && p.Delta == amount));
+    }
+
+    /// <summary>
+    /// A pickup the screen read and counts itself because the packets stopped counting <paramref name="k"/>: still checked
+    /// against the packets, and a run of <see cref="RecoverAgreed"/> they all showed hands the count back.
+    /// </summary>
+    public void ScreenSawWhileStopped(CurrencyKind k, long amount, DateTime at) { lock (_gate) if (_broken.ContainsKey(k)) _probation.Add((k, amount, at)); }
+
+    /// <summary>An item pickup the chat read while the packets stopped counting items: the same check, for the count to come back.</summary>
+    public void ScreenSawItemWhileStopped(long id, DateTime at) { lock (_gate) if (_itemsBroken != null) _itemProbation.Add((id, at)); }
+
     /// <summary>Whether the screen read a pickup of <paramref name="k"/> within <paramref name="seconds"/> of <paramref name="at"/> (and the packets count it instead).</summary>
     public bool ScreenNear(CurrencyKind k, DateTime at, double seconds) { lock (_gate) return _screenAll.Any(s => s.K == k && Math.Abs((s.At - at).TotalSeconds) <= seconds); }
 
@@ -699,14 +736,30 @@ public sealed class PacketReader : IDisposable, IBossFeed
             foreach (var s in _screen.Where(s => (now - s.At).TotalSeconds >= 15).ToList())
             {
                 _screen.Remove(s);
-                if (_seen.Any(p => p.K == s.K && (p.At - s.At).TotalSeconds is var d && d <= 10 && d >= -10 - ScreenLagSeconds)) continue;
-                _misses.Add(now);
-                _misses.RemoveAll(m => (now - m).TotalMinutes > 5);
-                if (_misses.Count >= 3 && !_broken.ContainsKey(s.K))
+                if (Showed(s.K, s.Amount, s.At)) continue;
+                if (!_misses.TryGetValue(s.K, out var misses)) _misses[s.K] = misses = new();
+                misses.Add(now);
+                misses.RemoveAll(m => (now - m).TotalMinutes > 5);
+                if (misses.Count >= 3 && !_broken.ContainsKey(s.K))
                 {
                     _broken[s.K] = $"the chat read {Name(s.K)} three times in five minutes that the game's messages didn't show";
+                    _streak[s.K] = (0, now);
                     Log($"{Local(now)}  {Name(s.K)}: {_broken[s.K]}; the screen counts it again");
                     CrashLog.Note($"packets: {_broken[s.K]}; the screen counts it again");
+                }
+            }
+            foreach (var s in _probation.Where(s => (now - s.At).TotalSeconds >= 15).ToList())
+            {
+                _probation.Remove(s);
+                if (!_broken.ContainsKey(s.K)) continue;
+                (int Agreed, DateTime Since) st = _streak.TryGetValue(s.K, out var was) ? was : (0, now);
+                _streak[s.K] = st = Showed(s.K, s.Amount, s.At) ? (st.Agreed + 1, st.Since) : (0, now);
+                if (st.Agreed >= RecoverAgreed && (now - st.Since).TotalMinutes >= RecoverMinutes)
+                {
+                    _broken.Remove(s.K); _misses.Remove(s.K); _streak.Remove(s.K);
+                    _probation.RemoveAll(x => x.K == s.K);
+                    Log($"{Local(now)}  {Name(s.K)}: the game's messages showed the chat's last {st.Agreed} pickups; they count it again");
+                    CrashLog.Note($"packets: {Name(s.K)} agreed {st.Agreed} times in a row since it stopped; the game's messages count it again");
                 }
             }
             _seen.RemoveAll(p => (now - p.At).TotalMinutes > 2);
@@ -905,8 +958,25 @@ public sealed class PacketReader : IDisposable, IBossFeed
             if (_itemMisses.Count >= 3 && _itemsBroken == null)
             {
                 _itemsBroken = "the chat read three item pickups in five minutes that the game's messages didn't show";
+                _itemStreak = (0, now);
                 Log($"{Local(now)}  items: {_itemsBroken}; the screen counts them again");
                 CrashLog.Note($"packets: {_itemsBroken}; the screen counts them again");
+            }
+        }
+        // items stopped: the chat's item lines still checked, and a run of them the packets all showed hands items back
+        foreach (var s in _itemProbation.Where(s => (now - s.At).TotalSeconds >= 15).ToList())
+        {
+            _itemProbation.Remove(s);
+            if (_itemsBroken == null) continue;
+            double before = ItemBefore + ScreenLagSeconds;
+            bool shown = _itemSeen.Any(p => p.Delta > 0 && Twin(p.Id, s.Id) && (p.At - s.At).TotalSeconds is var d && d >= -before && d <= ItemAfter);
+            _itemStreak = shown ? (_itemStreak.Agreed + 1, _itemStreak.Since) : (0, now);
+            if (_itemStreak.Agreed >= RecoverAgreed && (now - _itemStreak.Since).TotalMinutes >= RecoverMinutes)
+            {
+                Log($"{Local(now)}  items: the game's messages showed the chat's last {_itemStreak.Agreed} item pickups; they count them again");
+                CrashLog.Note($"packets: items agreed {_itemStreak.Agreed} times in a row since they stopped; the game's messages count them again");
+                _itemsBroken = null; _itemMisses.Clear(); _itemProbation.Clear(); _itemStreak = default;
+                break;
             }
         }
         foreach (var c in _screenCrafts.Where(c => (now - c).TotalSeconds >= 15).ToList())

@@ -1505,6 +1505,20 @@ public static class ParserTests
                 "a fight saved long ago is kept as it was, ended at the last thing heard");
             again.Add(kept2[0]);   // the same fight twice counts once
             Check(new EncounterStore(() => dir).All().Count == 2, "a fight kept twice reads back once");
+            {
+                // one copy of each short string read back (2026-12-01: Steven's 325 fights held ~600,000 copies of a dozen
+                // hit-kind keys, ~22 MB), and written exactly as before
+                var one = new System.Text.Json.JsonSerializerOptions { Converters = { new EncounterStore.OneCopy() } };
+                const string ab = "{\"Skill\":11020000,\"Damage\":5,\"Hits\":1,\"Kinds\":{\"result:3\":2,\"side:1\":1},\"KindDamage\":{\"result:3\":5}}";
+                var a1 = System.Text.Json.JsonSerializer.Deserialize<AbilityShare>(ab, one)!;
+                var a2 = System.Text.Json.JsonSerializer.Deserialize<AbilityShare>(ab, one)!;
+                var ts = new TakenShare { Skill = 1, Source = "공포의 루틸리스 \"Ruthilis\"", Damage = 9, Hits = 1 };
+                var tsBack = System.Text.Json.JsonSerializer.Deserialize<TakenShare>(System.Text.Json.JsonSerializer.Serialize(ts, one), one)!;
+                Check(ReferenceEquals(a1.Kinds!.Keys.First(), a2.KindDamage!.Keys.First())
+                      && System.Text.Json.JsonSerializer.Serialize(a1, one) == System.Text.Json.JsonSerializer.Serialize(a1)
+                      && System.Text.Json.JsonSerializer.Serialize(ts, one) == System.Text.Json.JsonSerializer.Serialize(ts) && tsBack.Source == ts.Source,
+                    "kept fights read back one copy of each hit kind's key, and are written byte for byte as before");
+            }
             // the first builds kept one record, not a list: still read
             File.WriteAllText(Path.Combine(dir, EncounterStore.LiveName), System.Text.Json.JsonSerializer.Serialize(live[0]));
             var old = new EncounterStore(() => dir).LoadLive();

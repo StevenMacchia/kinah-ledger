@@ -267,6 +267,8 @@ public sealed partial class TrackerSession
         // a run's reward no list knows, counted by its name: the game's data can't name it, so it is the chat's, and never a
         // pickup the data "didn't show" (2026-11-20 12:23: three such lines stopped the data counting items for three hours)
         if (ev is ItemAcquired { Via: "unlisted" }) return false;
+        // items stopped: a chat line still checked against the packets (the screen counts it), so items can come back
+        if (ev is ItemAcquired { Count: > 0 } ib && p.ItemsBroken != null && !ev.Via.Contains("loot list")) p.ScreenSawItemWhileStopped(ib.ItemId, ev.Time);
         // an item pickup from the screen while the packets count items: the agreement check decides whether the chat's line counts after all
         if (ev is ItemAcquired { Count: > 0 } ia && p.CountingItems(ev.Time) && !_screenLate.Contains(ev))
         {
@@ -306,8 +308,11 @@ public sealed partial class TrackerSession
             CurrencyGained { Amount: > 0 } cg when SessionEngine.IsRankPoints(cg.Name) => CurrencyKind.RankPoints,
             _ => null,
         };
-        if (kind is not { } k2 || !p.Counting(k2, ev.Time)) return false;
+        if (kind is not { } k2) return false;
         long amount = ev is KinahChanged kc ? kc.Delta : ((CurrencyGained)ev).Amount;
+        // stopped: the screen counts it, and the check still looks for it in the packets, so the count can come back (PacketReader.RecoverAgreed)
+        if (p.Broken(k2) != null) { p.ScreenSawWhileStopped(k2, amount, ev.Time); return false; }
+        if (!p.Counting(k2, ev.Time)) return false;
         p.ScreenSaw(k2, amount, ev.Time);
         CrashLog.Note($"{Describe(ev)} ({(ev.Via.Length > 0 ? ev.Via : "chat")}): counted from the game's messages instead");
         return true;

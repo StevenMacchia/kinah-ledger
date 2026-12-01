@@ -29,7 +29,35 @@ public sealed class ReportBuffer
     /// <summary>Whether pictures of this kind are kept: the chat only with <see cref="KeepFrames"/>; the loot list and crafting panel with either switch.</summary>
     public static bool Keeps(string kind) => kind == "chat" ? KeepFrames : KeepFrames || KeepUiFrames;
 
-    sealed record Shot(DateTime At, string Kind, Point Origin, byte[] Png);
+    sealed record Shot(DateTime At, string Kind, Point Origin, Pieces Png);
+
+    /// <summary>
+    /// A picture's PNG bytes in pieces under the large-object size (85,000 bytes). Whole, a minute of pictures was ~200
+    /// arrays of 0.1 to 1.9 MB coming and going on the large-object heap, which the GC rarely compacts: Steven's tracker
+    /// after 41 hours held 72 MB of them and 70 MB of gaps between them (2026-12-01). In pieces they live and die with
+    /// the rest of the heap.
+    /// </summary>
+    internal sealed class Pieces
+    {
+        public const int Size = 64 * 1024;
+        readonly byte[][] _parts;
+        public int Length { get; }
+        /// <summary>The biggest piece (the tests: never a large object).</summary>
+        internal int Largest => _parts.Length == 0 ? 0 : _parts.Max(p => p.Length);
+        public Pieces(byte[] buf, int length)
+        {
+            Length = length;
+            _parts = new byte[(length + Size - 1) / Size][];
+            for (int i = 0; i < _parts.Length; i++) _parts[i] = buf.AsSpan(i * Size, Math.Min(Size, length - i * Size)).ToArray();
+        }
+        public void WriteTo(string path)
+        {
+            using var f = File.Create(path);
+            foreach (var p in _parts) f.Write(p, 0, p.Length);
+        }
+    }
+    // the encoder's buffer, kept per thread: grown once to the biggest picture instead of a new large array per picture
+    [ThreadStatic] static MemoryStream? _encode;
     readonly List<Shot> _shots = new();
     readonly List<(DateTime At, string Kind, string[] Lines)> _reads = new();
     readonly List<(DateTime At, string What, string Via, string Where)> _counted = new();
@@ -80,8 +108,10 @@ public sealed class ReportBuffer
             if (_last.TryGetValue(kind, out var l) && (l.Hash == h || (at - l.At).TotalSeconds < minGapSeconds)) return;
             _last[kind] = (h, at);
         }
-        byte[] png;
-        using (var ms = new MemoryStream()) { bmp.Save(ms, ImageFormat.Png); png = ms.ToArray(); }
+        var ms = _encode ??= new MemoryStream();
+        ms.SetLength(0);
+        bmp.Save(ms, ImageFormat.Png);
+        var png = new Pieces(ms.GetBuffer(), (int)ms.Length);
         lock (_lock) { _shots.Add(new Shot(at, kind, origin, png)); _bytes += png.Length; Trim(at); }
     }
 
@@ -177,7 +207,7 @@ public sealed class ReportBuffer
             {
                 var file = $"{s.Kind}-{s.At.ToLocalTime():HHmmss-fff}.png";
                 for (int i = 2; File.Exists(Path.Combine(frames, file)); i++) file = $"{s.Kind}-{s.At.ToLocalTime():HHmmss-fff}-{i}.png";
-                File.WriteAllBytes(Path.Combine(frames, file), s.Png);
+                s.Png.WriteTo(Path.Combine(frames, file));
                 index.Add(JsonSerializer.Serialize(new { t = s.At.ToString("O"), k = s.Kind, f = "frames/" + file, x = s.Origin.X, y = s.Origin.Y }));
             }
             File.WriteAllLines(Path.Combine(dir, "frames.jsonl"), index);

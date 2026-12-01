@@ -205,6 +205,67 @@ public static class PacketTests
             Check(broken && s.Engine.Kinah == 1_894 + 278 && reader.Broken(CurrencyKind.AbyssPoints) == null, $"...three chat pickups the game's traffic never showed: Kinah is the screen's again ({s.Engine.Kinah:N0}), Abyss Points stay the traffic's");
         }
 
+        // a stopped count comes back (2026-12-01: Kinah stopped at 12:53 on a burst of kills' "Kina (Bound)" lines read as plain
+        // Kina, and the screen read everything at full pace until the restart a day later, about a quarter of a core)
+        {
+            var r = new PacketReader(); r.ReadingForTest();
+            var b0 = DateTime.UtcNow.AddMinutes(-30);
+            var clock = b0;
+            PacketClock.Fixed = () => clock;
+            try
+            {
+                r.AmountForTest(CurrencyKind.BoundKinah, 100_000, b0); r.AmountForTest(CurrencyKind.Kinah, 5_000_000, b0); r.AmountForTest(CurrencyKind.AbyssPoints, 1_000, b0);
+                long bound = 100_000;
+                double at = 10;
+                void Kill(long amt, bool plainLine)
+                {
+                    bound += amt; r.AmountForTest(CurrencyKind.BoundKinah, bound, b0.AddSeconds(at));
+                    if (plainLine) r.ScreenSaw(CurrencyKind.Kinah, amt, b0.AddSeconds(at + 3)); else r.ScreenSaw(CurrencyKind.BoundKinah, amt, b0.AddSeconds(at + 3));
+                    at += 6;
+                }
+                foreach (var amt in new long[] { 434, 390, 198, 255 }) Kill(amt, plainLine: true);
+                clock = b0.AddSeconds(at + 20); r.AgreeForTest();
+                Check(r.Broken(CurrencyKind.Kinah) == null, "a kill's \"Kina (Bound)\" line read as plain Kina: the bound change of the same amount covers it, no miss");
+                // two Kinah misses and an Abyss Points miss: no currency has three of its own
+                r.ScreenSaw(CurrencyKind.Kinah, 700, clock); r.ScreenSaw(CurrencyKind.Kinah, 701, clock.AddSeconds(5)); r.ScreenSaw(CurrencyKind.AbyssPoints, 12, clock.AddSeconds(6));
+                clock = clock.AddSeconds(30); r.AgreeForTest();
+                Check(r.Broken(CurrencyKind.Kinah) == null && r.Broken(CurrencyKind.AbyssPoints) == null, "two Kinah misses and one of Abyss Points stop nothing: three misses of one currency do");
+                r.ScreenSaw(CurrencyKind.Kinah, 702, clock); clock = clock.AddSeconds(20); r.AgreeForTest();
+                Check(r.Broken(CurrencyKind.Kinah) != null && r.Broken(CurrencyKind.BoundKinah) == null, "...the third Kinah miss stops Kinah only");
+                // stopped: the screen counts it, the check still looks; a miss starts the run again
+                at = (clock - b0).TotalSeconds;
+                void Stopped(long amt, bool shown)
+                {
+                    if (shown) { bound += amt; r.AmountForTest(CurrencyKind.BoundKinah, bound, b0.AddSeconds(at)); }
+                    r.ScreenSawWhileStopped(CurrencyKind.Kinah, amt, b0.AddSeconds(at + 2));
+                    at += 30; clock = b0.AddSeconds(at + 20); r.AgreeForTest();
+                }
+                for (int i = 0; i < 6; i++) Stopped(300 + i, shown: true);
+                Stopped(999, shown: false);
+                for (int i = 0; i < PacketReader.RecoverAgreed - 1; i++) Stopped(400 + i, shown: true);
+                bool stillOff = r.Broken(CurrencyKind.Kinah) != null;
+                Stopped(500, shown: true);
+                Check(stillOff && r.Broken(CurrencyKind.Kinah) == null,
+                    $"...{PacketReader.RecoverAgreed} of its pickups in a row the packets showed, over {PacketReader.RecoverMinutes} minutes or more, and the packets count Kinah again (a miss among them started the run again)");
+
+                // items the same way
+                r.ItemsForTest(new ItemChange(b0, 7001, ItemOp.Changed, 1, 0, 10, true, 1, 1, false));
+                at = (clock - b0).TotalSeconds;
+                for (int i = 0; i < 3; i++) r.ScreenSawItem(7002 + i, 1, b0.AddSeconds(at + i * 5), true, new object());
+                clock = b0.AddSeconds(at + 40); r.AgreeItemsForTest(clock);
+                Check(r.ItemsBroken != null, "three chat item lines the packets never showed stop items");
+                at = (clock - b0).TotalSeconds; long total = 10;
+                for (int i = 0; i < PacketReader.RecoverAgreed; i++)
+                {
+                    total++; r.ItemsForTest(new ItemChange(b0.AddSeconds(at), 7001, ItemOp.Changed, 1, 1, total, false, 1, 1, false));
+                    r.ScreenSawItemWhileStopped(7001, b0.AddSeconds(at + 1.5));
+                    at += 30; clock = b0.AddSeconds(at + 20); r.AgreeItemsForTest(clock);
+                }
+                Check(r.ItemsBroken == null, $"...and {PacketReader.RecoverAgreed} item lines in a row the packets showed hand items back");
+            }
+            finally { PacketClock.Fixed = null; }
+        }
+
         // at once (0.10.70; Steven, 2026-11-13: "these numbers should be instantaneous"): a rise with a kill already in counts
         // as it comes, not 3 s later; one with no kill yet waits for the kill's line (it lags the message) and counts when it
         // comes; a pickup the traffic counted a few seconds before is a kill's evidence too; an item counts once its chat line is in
