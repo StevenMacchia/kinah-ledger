@@ -941,6 +941,19 @@
    "bound": true,
    "url": null,
    "note": "not on MetaBot on 2026-11-25 (event coin, removed from the inventory at the weekly reset); grade, category and icon taken from Alturadon Coin (Bound)"
+  },
+  {
+   "id": null,
+   "name": "Rare Theostone Selection Chest (Bound)",
+   "grade": "Unique",
+   "tradable": false,
+   "category": "Reward Chest",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_box_achievementgroup_step_4.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Reward Chest",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/rare-theostone-selection-chest-bound",
+   "note": "MetaBot page (2026-12-02) has no item card: category Special Reward Chest, Trade Shop 35,000 Abyss Points, pick one of 17 Theostones; grade and tradable taken from Wrathful Material Selection Chest (Bound)"
   }
  ]
 }
