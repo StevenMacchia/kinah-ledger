@@ -3543,7 +3543,7 @@ options: --process aion[,other]");
         {
             // the 2026-11-25 patch names (data/extra-items.json): each resolves from its name, to its own name
             string[] names = { "Growth Pet Chest (Bound)", "Skin Chest (10 times) (Bound)", "Sync Stone (Unique) (Bound)", "Customization Voucher (Bound)",
-                "Appearance Change Voucher (7 Days) (Bound)", "Wrathful Material Selection Chest (Bound)", "Corroded Decontamination Facility Coin" };
+                "Appearance Change Voucher (7 Days) (Bound)", "Wrathful Material Selection Chest (Bound)", "Corroded Decontamination Facility Coin", "Rare Theostone Selection Chest (Bound)" };
             var got = names.Select(n => items.NameOf(items.IdOf(n))).ToArray();
             Check("the 2026-11-25 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
         }
