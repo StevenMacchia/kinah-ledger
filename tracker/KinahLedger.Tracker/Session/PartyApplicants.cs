@@ -10,6 +10,10 @@ namespace KinahLedger.Session;
 /// the player leads. An applicant leaves the list when they join, when the game takes them off, when every application goes
 /// at once (the recruit closed, or the player joined another group), or, since no recording has yet shown the game's own
 /// word for a decline, a withdrawal or an expiry, once <see cref="StaleAfter"/> has passed without them joining.
+/// Steven, 2026-12-02: "THE LIST OF PEOPLE APPLYING SHOULD DISAPPEAR AFTER YOU GO IN A DUNGEON AND START FRESH WHENEVER YOU
+/// MAKE A NEW ONE". So the list is also emptied when the player goes into a dungeon (<see cref="Clear"/>, from the reader's
+/// instance entry and the session's steady place), and the first application to another recruitment than the last empties
+/// it before it goes in: an older recruitment's applicants never show under a new one.
 /// Touched from the packet thread (Take) and the window's (Pending): every call holds the lock.
 /// </summary>
 public sealed class PartyApplicants
@@ -22,38 +26,65 @@ public sealed class PartyApplicants
 
     readonly object _gate = new();
     readonly List<Applicant> _list = new();
+    /// <summary>The recruitment the applicants on the list applied to ("" when not known or none yet).</summary>
+    string _listing = "";
     int _version;
 
     /// <summary>Changes each time the list changes: the window draws again only then (and each second for the "ago").</summary>
     public int Version { get { lock (_gate) return _version; } }
 
-    /// <summary>The decoder's event: into the list, out of it, or the list emptied.</summary>
-    public void Take(PartyApplication a)
+    /// <summary>
+    /// The decoder's event: into the list, out of it, or the list emptied. Returns how many applicants of an older
+    /// recruitment an application to a new one took off the list (0 almost always), for the log.
+    /// </summary>
+    public int Take(PartyApplication a)
     {
+        int older = 0;
         lock (_gate)
         {
             switch (a.What)
             {
                 case PartyApplication.Kind.Applied:
+                    // another recruitment than the one the list is about: a new one, so the old one's applicants go first
+                    if (a.Listing.Length > 0)
+                    {
+                        if (_listing.Length > 0 && a.Listing != _listing && _list.Count > 0) { older = _list.Count; _list.Clear(); }
+                        _listing = a.Listing;
+                    }
                     _list.RemoveAll(x => x.Key == a.Key);   // applying again: the newest at the bottom
                     _list.Add(new Applicant(a.Key, a.Name, a.Class, a.Level, a.ItemLevel, a.CombatPower, a.Server, a.At));
                     if (_list.Count > 64) _list.RemoveAt(0);
                     break;
                 case PartyApplication.Kind.Accepted or PartyApplication.Kind.Removed:
-                    if (_list.RemoveAll(x => x.Key == a.Key) == 0) return;
+                    if (_list.RemoveAll(x => x.Key == a.Key) == 0) return 0;
                     break;
                 case PartyApplication.Kind.Cleared:
-                    if (_list.Count == 0) return;
+                    _listing = "";
+                    if (_list.Count == 0) return 0;
                     _list.Clear();
                     break;
-                default: return;
+                default: return 0;
             }
             _version++;
         }
+        return older;
     }
 
-    /// <summary>The game is gone (or the reading stopped for good): nobody is waiting on this PC's answer.</summary>
-    public void Clear() { lock (_gate) { if (_list.Count == 0) return; _list.Clear(); _version++; } }
+    /// <summary>
+    /// Everyone off the list: the game is gone (or the reading stopped for good), or the player went into a dungeon (nobody
+    /// from before it is waiting any more). Returns how many were on it.
+    /// </summary>
+    public int Clear()
+    {
+        lock (_gate)
+        {
+            _listing = "";
+            int n = _list.Count;
+            if (n == 0) return 0;
+            _list.Clear(); _version++;
+            return n;
+        }
+    }
 
     /// <summary>The applicants pending at <paramref name="now"/>, oldest first; the stale ones go.</summary>
     public IReadOnlyList<Applicant> Pending(DateTime now)

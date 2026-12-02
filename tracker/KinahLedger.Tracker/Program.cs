@@ -1828,6 +1828,7 @@ options: --process aion[,other]");
         ok &= UnsentRunsTest(items, s);
         ok &= Session.RunDataTests.Run(items, s);
         ok &= Session.TodayTests.Run(items, s);
+        ok &= Session.FreshListsTests.Run(items, s);   // the PvP kills belong to one visit, the applicants end at a dungeon's door
         ok &= Session.CsvExportTests.Run(items, s);
         ok &= Session.GoalsTests.Run(items, s);
         ok &= Session.QuestsTests.Run(items, s);

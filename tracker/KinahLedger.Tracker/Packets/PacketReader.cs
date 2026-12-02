@@ -101,16 +101,31 @@ public sealed class PacketReader : IDisposable, IBossFeed
     public EventTimers Timers { get; } = new();
     /// <summary>
     /// The people asking to join the group the player leads (the decoder's version 11, Session/PartyApplicants.cs), for the
-    /// Applicants window. Read from any thread; emptied when the game closes.
+    /// Applicants window. Read from any thread; emptied when the game closes, when the player goes into a dungeon
+    /// (<see cref="ApplicantsGone"/>) and when applications start coming to a new recruitment.
     /// </summary>
     public PartyApplicants Applicants { get; } = new();
     /// <summary>True while the reader gets the party finder's applications from the game (a decoder of interface version 11).</summary>
     public bool ReadsApplicants => On && _decoder?.ReadsApplicants == true;
 
+    /// <summary>
+    /// The player went into a dungeon (Steven, 2026-12-02: the applicants list "SHOULD DISAPPEAR AFTER YOU GO IN A DUNGEON"):
+    /// the reader's own instance entry, or the session's place moving into one. Logged when anyone was on the list.
+    /// </summary>
+    public void ApplicantsGone(DateTime at, string why)
+    {
+        int n = Applicants.Clear();
+        if (n > 0) Log($"{Local(at)}  party: {n} request{(n == 1 ? "" : "s")} put away ({why})");
+    }
+
+    /// <summary>Instances whose entry puts the applicants away: the dungeons, raids and trials, not the open world or an arena.</summary>
+    internal static bool IsDungeon(ContentKind k) => k is ContentKind.Transcendence or ContentKind.Expedition or ContentKind.Sanctuary or ContentKind.Nightmare or ContentKind.AscensionTrial;
+
     /// <summary>A party finder event: into the Applicants list, logged.</summary>
     void TakeApplicant(PartyApplication a)
     {
-        Applicants.Take(a);
+        int older = Applicants.Take(a);
+        if (older > 0) Log($"{Local(a.At)}  party: a new recruitment: {older} request{(older == 1 ? "" : "s")} to the last one put away");
         Log($"{Local(a.At)}  party: " + a.What switch
         {
             PartyApplication.Kind.Applied => $"{a.Name} asked to join ({(a.Class.Length > 0 ? a.Class : "class not known")}, level {a.Level}, item level {a.ItemLevel:N0}, Combat Power {a.CombatPower:N0}{(a.Server.Length > 0 ? ", " + a.Server : "")})",
@@ -301,6 +316,8 @@ public sealed class PacketReader : IDisposable, IBossFeed
     {
         // the meter's health numbers (Session/Accuracy.cs, MeterHealth): a hit row with damage, the player's or another's
         if (b is DamageDealt { SourceId: not 0, Amount: > 0 } dd) MeterHealth.Hit(dd.SourceIsYou);
+        // into a dungeon: the applicants to the group that went in are no longer waiting
+        if (b is InstanceEntered { } entered && IsDungeon(entered.Kind)) ApplicantsGone(entered.At, $"into {(entered.Name.Length > 0 ? entered.Name : "a dungeon")}");
         if (BossSink is { } sink) { try { sink(b); } catch (Exception ex) { CrashLog.Write("parser", ex); } }
         else
         {

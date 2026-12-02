@@ -75,9 +75,10 @@ public sealed record BagRecord(DateTime At, int Kind, int Count, long ItemId, lo
 /// player's group (Applied, with what the application shows: name, class, level, item level, Combat Power, home server),
 /// joined it (Accepted), was taken off the list (Removed), or every application went at once (Cleared: the recruit closed,
 /// or the player went into another group; no applicant then). Key: the applicant, the same in every event of theirs
-/// (opaque). AppliedAt: when they applied, on the game server's clock (null when not read); At is when it arrived.
+/// (opaque). AppliedAt: when they applied, on the game server's clock (null when not read); At is when it arrived. Listing:
+/// the recruitment they applied to (opaque, "" when not known): another one than the last means a new recruitment.
 /// </summary>
-public sealed record PartyApplication(DateTime At, PartyApplication.Kind What, string Key, string Name, string Class, int Level, int ItemLevel, long CombatPower, string Server, DateTime? AppliedAt)
+public sealed record PartyApplication(DateTime At, PartyApplication.Kind What, string Key, string Name, string Class, int Level, int ItemLevel, long CombatPower, string Server, DateTime? AppliedAt, string Listing = "")
 {
     public enum Kind { Applied = 1, Accepted = 2, Removed = 3, Cleared = 4 }
 }
@@ -474,7 +475,8 @@ public sealed unsafe class NativeDecoder : IGameDecoder
             if (a.Kind is < 1 or > 4) continue;   // a kind this build doesn't know
             DateTime? applied = a.AppliedUtcMs > 0 && a.AppliedUtcMs < 4_102_444_800_000 ? DateTime.UnixEpoch.AddMilliseconds(a.AppliedUtcMs) : null;
             return new PartyApplication(new DateTime(a.AtUtcTicks, DateTimeKind.Utc), (PartyApplication.Kind)a.Kind, a.CharId == 0 ? "" : a.CharId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                Text(a.Name, 32), Text(a.Class, 16), a.Level, a.ItemLevel, a.CombatPower, Text(a.ServerName, 24), applied);
+                Text(a.Name, 32), Text(a.Class, 16), a.Level, a.ItemLevel, a.CombatPower, Text(a.ServerName, 24), applied,
+                a.Listing == 0 ? "" : a.Listing.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
     }
     // a dll that says 15 or more but lacks the export (the numbers are shared between branches): asked once, then never again

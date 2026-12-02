@@ -61,6 +61,37 @@ public static class PacketTests
             Check(PartyApplicants.Ago(t, t.AddSeconds(12)) == "12s" && PartyApplicants.Ago(t, t.AddSeconds(185)) == "3m" && PartyApplicants.Ago(t, t.AddHours(2)) == "2h" && PartyApplicants.Ago(t.AddSeconds(5), t) == "0s",
                 "applicants: how long ago, short (12s, 3m, 2h; never below 0)");
             if (NativeDecoder.Version >= 11) Check(NativeDecoder.ApplicantRecordSize == 128, $"applicants: the decoder's record is {NativeDecoder.ApplicantRecordSize} bytes (128)");
+
+            // Steven, 2026-12-02: "THE LIST OF PEOPLE APPLYING SHOULD DISAPPEAR AFTER YOU GO IN A DUNGEON AND START FRESH WHENEVER
+            // YOU MAKE A NEW ONE": a new recruitment's first application puts the last one's away; into a dungeon puts all away
+            PartyApplication L(double at, string listing, string key, string name) =>
+                new(t.AddSeconds(at), PartyApplication.Kind.Applied, key, name, "Cleric", 45, 2_651, 110_000, "Zikel", null, listing);
+            var r2 = new PacketReader();
+            r2.ApplicantForTest(L(0, "7001", "11", "Aerin")); r2.ApplicantForTest(L(2, "7001", "12", "Brisa"));
+            r2.ApplicantForTest(L(4, "7001", "13", "Corvo"));
+            var sameRecruit = r2.Applicants.Pending(t.AddSeconds(5)).Select(a => a.Name).ToList();
+            r2.ApplicantForTest(L(60, "7002", "14", "Delya"));   // a new recruitment
+            var newRecruit = r2.Applicants.Pending(t.AddSeconds(61)).Select(a => a.Name).ToList();
+            r2.ApplicantForTest(L(62, "7002", "11", "Aerin"));   // someone from the old one applies again, to the new one: listed
+            var reapplied = r2.Applicants.Pending(t.AddSeconds(63)).Select(a => a.Name).ToList();
+            Check(sameRecruit.SequenceEqual(new[] { "Aerin", "Brisa", "Corvo" }) && newRecruit.SequenceEqual(new[] { "Delya" }) && reapplied.SequenceEqual(new[] { "Delya", "Aerin" }),
+                $"applicants: a new recruitment starts the list fresh: the last one's three put away ({string.Join(", ", sameRecruit)} → {string.Join(", ", newRecruit)}), one of them applying again to the new one is listed ({string.Join(", ", reapplied)})");
+            r2.ApplicantForTest(new(t.AddSeconds(70), PartyApplication.Kind.Cleared, "", "", "", 0, 0, 0, "", null, "7002"));
+            r2.ApplicantForTest(L(80, "7003", "15", "Edda")); r2.ApplicantForTest(L(81, "", "16", "Fenn"));   // a build that doesn't say the recruitment: kept with the rest
+            var afterClose = r2.Applicants.Pending(t.AddSeconds(82)).Select(a => a.Name).ToList();
+            Check(afterClose.SequenceEqual(new[] { "Edda", "Fenn" }), $"applicants: after a recruitment closed the next one lists its own; an application with no recruitment said joins the list ({string.Join(", ", afterClose)})");
+
+            int vd = r2.Applicants.Version;
+            r2.TakeBoss(new InstanceEntered(t.AddSeconds(90), ContentKind.Other, "Fire Temple Arena", 0));   // an arena, the open world: not a dungeon
+            var afterOther = r2.Applicants.Pending(t.AddSeconds(91)).Count;
+            r2.TakeBoss(new InstanceEntered(t.AddSeconds(95), ContentKind.Expedition, "Fire Temple", 42));
+            var afterDungeon = r2.Applicants.Pending(t.AddSeconds(96)).Count;
+            r2.ApplicantForTest(L(200, "7003", "17", "Garr"));   // applied after the run, to the group's same recruitment: listed alone
+            var afterRun = r2.Applicants.Pending(t.AddSeconds(201)).Select(a => a.Name).ToList();
+            Check(afterOther == 2 && afterDungeon == 0 && r2.Applicants.Version > vd && afterRun.SequenceEqual(new[] { "Garr" }),
+                $"applicants: into a dungeon the list is put away ({afterOther} after an arena's entry, {afterDungeon} after a dungeon's); applied after it, listed alone ({string.Join(", ", afterRun)})");
+            Check(new[] { ContentKind.Transcendence, ContentKind.Expedition, ContentKind.Sanctuary, ContentKind.Nightmare, ContentKind.AscensionTrial }.All(PacketReader.IsDungeon)
+                && !PacketReader.IsDungeon(ContentKind.Other) && !PacketReader.IsDungeon(ContentKind.WorldBoss), "applicants: every dungeon kind puts them away; the open world, an arena and a world boss never");
         }
 
         // Odyle Energy (the decoder's version 15, Session/OdyleEnergy.cs): kept per character, kept across a restart, moved
