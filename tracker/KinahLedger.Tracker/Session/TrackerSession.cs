@@ -713,7 +713,7 @@ public sealed partial class TrackerSession
     {
         if (Scene.Current == KinahLedger.Session.Scene.Loading) LoadingSeen(now);
         // a move held long enough is made first: the read that comes after it is judged from there
-        if (_placeNext is { } held && (now - held.Since).TotalSeconds >= SteadySeconds) MoveTo(held.Place, held.Zone, held.Since.AddSeconds(SteadySeconds), $"read for {SteadySeconds:0} s");
+        if (_placeNext is { } held && (now - held.Since).TotalSeconds >= SteadySeconds) MoveTo(held.Place, held.Zone, held.Since.AddSeconds(SteadySeconds), $"read for {SteadySeconds:0} s", held.Since);
         string? place = PlaceOf(zone);
         if (place != null && place != SessionEngine.UnknownZone)
         {
@@ -738,11 +738,20 @@ public sealed partial class TrackerSession
         }
     }
 
-    void MoveTo(string place, string zone, DateTime now, string why)
+    /// <param name="from">When the move began: its first read when it was held for <see cref="SteadySeconds"/>, else <paramref name="now"/>.</param>
+    void MoveTo(string place, string zone, DateTime now, string why, DateTime? from = null)
     {
         string? was = _place, wasZone = _placeZone;
         _place = place; _placeZone = zone; _placeNext = null;
         PlaceMoves++;
+        // the PvP panel's kills belong to one visit to a place (Steven, 2026-12-02: "THE PvP KILL LIST SHOULD NOT CARRY OVER
+        // EITHER - LEAVING AND COMING BACK TO THE ZONE STARTS IT ANEW"): a real move empties it, of what came before the move's
+        // first read only. A misread or a short walk out and back never gets here, so it never wipes the list.
+        int pvpGone = _pvp?.Clear(from ?? now) ?? 0;
+        if (pvpGone > 0) CrashLog.Note($"pvp: {pvpGone} kill{(pvpGone == 1 ? "" : "s")} put away ({was} → {place})");
+        // into a dungeon: the people who applied to the group before it are no longer waiting (Steven, 2026-12-02: the list
+        // "SHOULD DISAPPEAR AFTER YOU GO IN A DUNGEON"); the reader does it at once from the game's own entry, this when it missed it
+        if (ZoneLocator.KindOf(zone) == "Expedition") _packets?.ApplicantsGone(now, "into " + place);
         // a new place starts the zone view over (its tables are this place's alone), from the move's first read when it was held
         OfferBest();
         var z = _moveZone;

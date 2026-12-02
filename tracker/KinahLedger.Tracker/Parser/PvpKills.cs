@@ -57,7 +57,7 @@ public sealed class PvpKills
     long _seq;
     int _version;
 
-    /// <summary>A kill or assist was added (on the thread that brought it).</summary>
+    /// <summary>A kill or assist was added, or the panel emptied (on the thread that did it).</summary>
     public event Action? Changed;
     /// <summary>Your character's name and class (for your row on a fight's skills card), asked when a kill is added.</summary>
     public Func<(string Name, string Class)>? Self { get; set; }
@@ -78,6 +78,35 @@ public sealed class PvpKills
 
     /// <summary>Your last death at a player's hand since your last kill or assist (null: none): the panel's "Killed by" row.</summary>
     public PvpKill? LastDeath { get { lock (_gate) return _death; } }
+
+    /// <summary>Nothing on the panel: no kill, no assist, no "Killed by" (as when the tracker started, or after <see cref="Clear"/>).</summary>
+    public bool Empty { get { lock (_gate) return _last.Count == 0 && _death == null; } }
+
+    /// <summary>
+    /// A new visit to a place (Steven, 2026-12-02: "THE PvP KILL LIST SHOULD NOT CARRY OVER EITHER - LEAVING AND COMING BACK TO
+    /// THE ZONE STARTS IT ANEW"; the session calls it when its steady place moves): everything from before
+    /// <paramref name="before"/> goes, the kills, the "Killed by" row, and the hits and deaths still waiting to make one, so
+    /// nothing from the last visit turns into a kill or an assist in this one. Returns how many rows the panel lost.
+    /// </summary>
+    public int Clear(DateTime before)
+    {
+        int gone;
+        lock (_gate)
+        {
+            gone = _last.RemoveAll(k => k.At < before);
+            if (_death is { } d && d.At < before) { _death = null; gone++; }
+            foreach (var id in _hits.Keys.ToList())
+            {
+                _hits[id].RemoveAll(h => h.At < before);
+                if (_hits[id].Count == 0) _hits.Remove(id);
+            }
+            _pending.RemoveAll(p => p.At < before);
+            foreach (var id in _counted.Where(kv => kv.Value < before).Select(kv => kv.Key).ToList()) _counted.Remove(id);
+            if (gone > 0) _version++;
+        }
+        if (gone > 0) { try { Changed?.Invoke(); } catch (Exception ex) { CrashLog.Write("pvp kills", ex); } }
+        return gone;
+    }
 
     public void Take(FightEvent e)
     {

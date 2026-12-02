@@ -211,14 +211,15 @@ public partial class MainWindow
     /// <summary>
     /// The PvP panel when the meter shows it: in the Abyss or an arena with the switch on (Settings › DPS meter › More), unless a
     /// boss fight is what the meter holds (an Abyss boss's pull, a run). Before the first kill only where the meter would show
-    /// anyway (Always on): the open world's fights never opened it.
+    /// anyway (Always on): the open world's fights never opened it. Back in a place after leaving it, the same: its list
+    /// started empty (PvpKills.Clear), so the panel waits as on the first visit.
     /// </summary>
     internal Encounter? PvpBoard(Encounter? show, DateTime now)
     {
         if (!_parserPrefs.PvpPanel || !InPvpNow || PvpSource is not { } pvp) return null;
         if (show is { OpenWorld: false, Waiting: false } && (show.Boss.Length > 0 || show.ModeKind == ParserMode.Run)) return null;
         int v = pvp.Version;
-        if (v == 0 && show == null) return null;
+        if (pvp.Empty && show == null) return null;
         if (_pvpBoard == null || v != _pvpBoardVersion) { _pvpBoard = pvp.Board(now); _pvpBoardVersion = v; }
         return _pvpBoard;
     }

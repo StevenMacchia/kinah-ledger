@@ -261,6 +261,13 @@ public static partial class WpfApp
             check(w.PvpBoard(world, now) == null, "...out of PvP, the DPS meter");
             w.PvpSourceForTest = (new PvpKills(), true);
             check(w.PvpBoard(null, now) == null && w.PvpBoard(world, now) is { Waiting: true }, "...before a kill: nothing where the meter shows nothing, the waiting card where it shows (Always on)");
+            // back in the place after leaving it (Steven, 2026-12-02: "LEAVING AND COMING BACK TO THE ZONE STARTS IT ANEW"):
+            // the list the session emptied draws as on the first visit, none of the old rows
+            var left = PvpSample(now);
+            w.PvpSourceForTest = (left, true);
+            bool before = w.PvpBoard(null, now) is { Pvp.Count: > 0 };
+            left.Clear(now.AddSeconds(1));
+            check(before && w.PvpBoard(null, now) == null && w.PvpBoard(world, now) is { Waiting: true, Pvp.Count: 0 }, "...back after leaving the place: the old kills gone, as before a first kill");
             w.PvpSourceForTest = (kills, true); w.PvpPanelForTest = false;
             check(w.PvpBoard(null, now) == null, "...Settings › DPS meter › More › PvP kills in PvP off: the DPS meter");
         }

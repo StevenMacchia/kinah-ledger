@@ -149,5 +149,26 @@ static class PvpKillsTests
             $"...the CP the game's kill carries: a kill ({g.Last.ElementAtOrDefault(2)?.Cp:N0}), an assist that waited for your hit ({g.Last.ElementAtOrDefault(1)?.Cp:N0}), none when it carried none");
         g.Take(new FightEvent(t.AddSeconds(40), FightKind.Kill, FightFlags.VictimMe | FightFlags.VictimPlayer, 1, 705, 0, 0, 0, "", "Yocahu", KillerCp: 209_350));
         check(g.LastDeath is { Name: "Yocahu", Cp: 209_350 } && Encounter.PvpBy(g.LastDeath) == "CP 209.4K", $"...and your killer's ({g.LastDeath?.Cp:N0})");
+
+        // a new visit to the place (Steven, 2026-12-02: "LEAVING AND COMING BACK TO THE ZONE STARTS IT ANEW"; the session calls
+        // Clear on a real place move): the kills, the Killed by row and the hits still waiting all go; what came after stays
+        var v = new PvpKills { Self = () => ("", "Templar") };
+        int vChanged = 0; v.Changed += () => vChanged++;
+        v.Take(Hit(t, 801, "Aldo", 12010000, 20_000)); v.Take(Mine(t.AddSeconds(1), 801, "Aldo"));
+        v.Take(Hit(t.AddSeconds(5), 802, "Brin", 12010000, 30_000)); v.Take(Mine(t.AddSeconds(6), 802, "Brin"));
+        v.Take(new FightEvent(t.AddSeconds(9), FightKind.Kill, FightFlags.VictimMe | FightFlags.VictimPlayer, 1, 803, 0, 0, 0, "", "Cass"));
+        v.Take(Hit(t.AddSeconds(10), 804, "Doro", 12010000, 9_000));   // a hit on Doro just before leaving: never an assist after it
+        int ver0 = v.Version, ch0 = vChanged;
+        int gone = v.Clear(t.AddSeconds(12));
+        v.Take(Others(t.AddSeconds(14), 804, "Doro", "Tilly"));   // Doro dies by Tilly's hand in the next visit: no hit of yours in it
+        bool emptied = v.Empty && v.Last.Count == 0 && v.LastDeath == null && gone == 3 && v.Version > ver0 && vChanged == ch0 + 1;
+        var vb = v.Board(t.AddSeconds(14));
+        check(emptied && vb is { Waiting: true, Pvp.Count: 0 },
+            $"PvP panel: a new visit to the place starts it empty: the kills and Killed by gone ({gone} rows), the last visit's hits make no assist, the panel waits ({v.Last.Count} rows, waiting {vb.Waiting})");
+        v.Take(Hit(t.AddSeconds(20), 805, "Eber", 12010000, 15_000)); v.Take(Mine(t.AddSeconds(21), 805, "Eber"));
+        int kept = v.Clear(t.AddSeconds(20));   // a move whose first read came before this kill: the kill is the new visit's
+        check(!v.Empty && v.Last is [{ Name: "Eber", Damage: 15_000 }] && kept == 0 && v.Last[0].Seq > 0,
+            $"...a kill after the move's first read stays, with its damage ({string.Join(", ", v.Last.Select(k => k.Name))}; {kept} put away)");
+        check(new PvpKills().Clear(t) == 0 && new PvpKills().Empty, "...an empty panel: nothing to put away");
     }
 }
