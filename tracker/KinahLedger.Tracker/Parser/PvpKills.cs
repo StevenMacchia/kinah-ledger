@@ -93,6 +93,7 @@ public sealed class PvpKills
         int gone;
         lock (_gate)
         {
+            if (before > _from) _from = before;
             gone = _last.RemoveAll(k => k.At < before);
             if (_death is { } d && d.At < before) { _death = null; gone++; }
             foreach (var id in _hits.Keys.ToList())
@@ -108,11 +109,18 @@ public sealed class PvpKills
         return gone;
     }
 
+    /// <summary>
+    /// The last <see cref="Clear"/>'s cut: an event stamped before it (one from the last visit, come late) is not taken, so only a
+    /// new kill or death brings the panel back (Steven, 2026-12-03: "it only reappears when u ... get another pvp kill/ killed").
+    /// </summary>
+    DateTime _from = DateTime.MinValue;
+
     public void Take(FightEvent e)
     {
         bool added = false;
         lock (_gate)
         {
+            if (e.At < _from) return;
             if (e.Kind == FightKind.Hit) added = Hit(e);
             else if (e.Kind == FightKind.Kill) added = Kill(e);
             if (added) _version++;

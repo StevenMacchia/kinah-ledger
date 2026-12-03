@@ -43,7 +43,7 @@ public static partial class WpfApp
                 }
                 if (st == "themes") { ShotThemes(w, dir); continue; }
                 if (st == "ghost") { ShotGhost(dir); continue; }   // the PB ghost in every meter look (Ui/WpfApp.PbGhost.cs)
-                if (st == "pvp") { ShotPvp(dir); continue; }   // the PvP panel in every look (Ui/WpfApp.Pvp.cs)
+                if (st == "pvp") { ShotPvp(dir, w); continue; }   // the PvP panel in every look (Ui/WpfApp.Pvp.cs)
                 if (st == "picks") { ShotPickStrips(w, dir); continue; }   // the pickup strip on every look (Ui/WpfApp.PickStrip.cs)
                 if (st == "share") { ShotMeterShare(dir); continue; }   // the meter's share picture (Ui/WpfApp.MeterShare.cs)
                 if (st == "views") { ShotParserShare(w, dir); continue; }   // the Parser page's share pictures (Ui/WpfApp.ParserShare.cs)

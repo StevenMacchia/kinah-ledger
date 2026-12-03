@@ -299,5 +299,7 @@ public static class LangCheck
         // the Applicants sample (Ui/ApplicantsFace.cs Sample): real names from a listing, and their servers
         "Varrenthos", "Kyralis", "Embervale", "Thornecrestwarde", "Aerinwynne", "Seraphimdawnlite", "Quillon", "Brightmoor", "Halvric", "Selwyra", "Dornak",
         "Israphel", "Zikel", "Lumiel", "Meslamtaeda", "Siel", "Fregion", "Ereshkigal", "Nezekan", "Triniel",
+        // the PvP panel's sample players (Ui/WpfApp.Pvp.cs PvpSample, ShotPvpGone), drawn on the Kinah overlay
+        "Veyra", "Morrigan", "Doran", "Seraphine", "Nyx", "Tilly", "Brakk", "Orrin",
     };
 }

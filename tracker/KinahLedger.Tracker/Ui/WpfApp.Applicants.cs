@@ -164,6 +164,21 @@ public static partial class WpfApp
             w.ApplicantsTickForTest(now); DoEvents();
             check(ov != null && !ov.IsVisible, "applicants: folded away when every request goes");
 
+            // Steven, 2026-12-03: "instead of just being empty if theres nothing it can disappear": the list emptied at a dungeon's
+            // door takes the window away, no empty box left; the first application after brings it straight back
+            board.Take(A(4, PartyApplication.Kind.Applied, "7", "Seren", "Chanter", 98_400));
+            w.ApplicantsTickForTest(now); DoEvents();
+            bool upAgain = w.ApplicantsOverlayForTest is { IsVisible: true };
+            board.Clear();
+            w.ApplicantsTickForTest(now); DoEvents();
+            bool goneAtDoor = w.ApplicantsOverlayForTest is not { IsVisible: true };
+            board.Take(A(3, PartyApplication.Kind.Applied, "8", "Tamsin", "Ranger", 101_200));
+            w.ApplicantsTickForTest(now); DoEvents();
+            bool firstBack = w.ApplicantsOverlayForTest is { IsVisible: true } back1 && back1.FaceForTest is { } f1 && FindTexts(f1).Select(BlockText).Any(s => s.Contains("Tamsin")) && !FindTexts(f1).Select(BlockText).Any(s => s.Contains("Seren"));
+            check(upAgain && goneAtDoor && firstBack, $"applicants: emptied at a dungeon's door the window goes, no empty box; the first application after brings it back with only that one ({upAgain}, {goneAtDoor}, {firstBack})");
+            board.Take(A(2, PartyApplication.Kind.Cleared, ""));
+            w.ApplicantsTickForTest(now); DoEvents();
+
             // the Settings page: the overlays' fourth, its switch turns the window off and on, Reset position is there
             board.Take(A(5, PartyApplication.Kind.Applied, "4", "Halvric", "Cleric", 110_552));
             var o = new OptionsWindow(w, OptionsWindow.Page.Applicants) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -12000, Top = -12000, ShowActivated = false };

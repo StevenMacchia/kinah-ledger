@@ -8,7 +8,7 @@ namespace KinahLedger.Ui;
 
 /// <summary>
 /// ui-shot --parser pvp: the PvP panel (Parser/PvpKills.cs) in every meter look, compact and expanded (pvp/ui-pvp-LOOK.png,
-/// ui-pvp-LOOK-compact.png), before its first kill (ui-pvp-empty-LOOK.png, a few looks), and a row's skills card
+/// ui-pvp-LOOK-compact.png), gone while its list is empty and back with the first kill (ui-pvp-gone-*.png, ShotPvpGone), and a row's skills card
 /// (ui-pvp-card*.png). Each frame's spill and cut-off figures go to pvp/spill.txt. The kills are a made-up sample run through
 /// the panel's own rules (PvpSample); nothing is tracked, saved or sent.
 /// </summary>
@@ -107,7 +107,7 @@ public static partial class WpfApp
         return true;
     }
 
-    static void ShotPvp(string dir)
+    static void ShotPvp(string dir, MainWindow w)
     {
         var now = new DateTime(2026, 11, 20, 21, 30, 0, DateTimeKind.Utc);
         string sub = Path.Combine(dir, "pvp");
@@ -115,7 +115,6 @@ public static partial class WpfApp
         if (ShotPvpReplay(sub)) return;
         try { File.Delete(Path.Combine(sub, "spill.txt")); } catch (IOException) { }
         var board = PvpSample(now).Board(now);
-        var empty = PvpKills.BoardOf(Array.Empty<PvpKill>(), "Abyss", now);
         bool still0 = Motion.Still, exp0 = ParserRows.ExpandedPref;
         double width0 = HudStackLook.FightWidth;
         var only = (Environment.GetEnvironmentVariable("KL_THEME_LOOK") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -131,13 +130,9 @@ public static partial class WpfApp
                     var shot = PvpFrame(board, now, look, sub, name);
                     Save(shot, Path.Combine(sub, name), 0, ShotGround);
                 }
-                if (look is ParserPrefs.StandardLook or HudThemes.ModernGlass or HudThemes.Neon or HudThemes.Fighter or HudThemes.Terminal)
-                {
-                    ParserRows.ExpandedPref = true; HudStackLook.FightWidth = width0 + 70;
-                    var name = $"ui-pvp-empty-{look}.png";
-                    Save(PvpFrame(empty, now, look, sub, name), Path.Combine(sub, name), 0, ShotGround);
-                }
             }
+            ParserRows.ExpandedPref = exp0; HudStackLook.FightWidth = width0;
+            ShotPvpGone(w, sub, now);
             // a row's skills card: the Parser's own, and a theme's (Modern Glass, the default look)
             var f = board.Roster[0];
             if (ParserRows.HoverCard(board, f, now) is { } card) Save(card, Path.Combine(sub, "ui-pvp-card.png"), 0, ShotGround);
@@ -148,6 +143,60 @@ public static partial class WpfApp
         }
         finally { Motion.Still = still0; ParserRows.ExpandedPref = exp0; HudStackLook.FightWidth = width0; }
         Console.WriteLine($"wrote {Path.GetFullPath(sub)}");
+    }
+
+    /// <summary>
+    /// Steven, 2026-12-03: "instead of just being empty if theres nothing it can disappear": the Kinah overlay with the meter
+    /// inside it (Settings › DPS meter › In the Kinah overlay) through the window's own rule (MainWindow.WithPvp, Always on):
+    /// ui-pvp-gone-plain.png never had the panel, ui-pvp-gone-panel.png has kills on it, ui-pvp-gone-left.png is the same
+    /// overlay after leaving the place (the list emptied: the panel goes, no strip left where it was, the same height as
+    /// plain), ui-pvp-gone-first.png the first kill after, back. ui-pvp-gone-first-own.png: that first kill in the Parser's own
+    /// window (two windows, the default; with nothing on the list that window is not shown at all). The heights go to the console.
+    /// </summary>
+    static void ShotPvpGone(MainWindow w, string sub, DateTime now)
+    {
+        var src0 = w.PvpSourceForTest; bool on0 = w.PvpPanelForTest;
+        var kinah = w.HudValues.ToDictionary(kv => kv.Key, kv => kv.Value);
+        var always = new Encounter { Mode = "fight", Kind = "Abyss", Start = now, End = now, LastAt = now, Waiting = true, Always = true };
+        HudWindow? h = null;
+        try
+        {
+            w.PvpPanelForTest = true;
+            double Height(HudWindow hw, Encounter? e, string file)
+            {
+                hw.ShowParser(e, now, e?.ModeKind ?? ParserMode.Fights, details: false);
+                DoEvents(); hw.UpdateLayout(); DoEvents();
+                var root = (FrameworkElement)hw.Content;
+                Save(root, Path.Combine(sub, file), 0, ShotGround);
+                return root.ActualHeight;
+            }
+            h = new HudWindow(null, HudLooks.Strip, still: true) { Left = -12000, Top = -12000, ShowActivated = false };
+            h.Update(kinah);
+            h.Show(); DoEvents();
+            var empty0 = new PvpKills { Place = "Abyss" };
+            w.PvpSourceForTest = (empty0, true);
+            double plain = Height(h, w.WithPvp(always, now), "ui-pvp-gone-plain.png");
+            var kills = PvpSample(now);
+            w.PvpSourceForTest = (kills, true);
+            double panel = Height(h, w.WithPvp(always, now), "ui-pvp-gone-panel.png");
+            kills.Clear(now.AddSeconds(1));   // left the place (TrackerSession.MoveTo)
+            var shownLeft = w.WithPvp(always, now);
+            double left = Height(h, shownLeft, "ui-pvp-gone-left.png");
+            var fresh = new PvpKills { Self = () => ("", "Templar"), Place = "Abyss" };
+            w.PvpSourceForTest = (fresh, true);
+            fresh.Take(new FightEvent(now.AddSeconds(-9), FightKind.Hit, FightFlags.VictimPlayer | FightFlags.VictimEnemy, 931, 1, 12010000, 24_310, 0, "Orrin", ""));
+            fresh.Take(new FightEvent(now.AddSeconds(-6), FightKind.Hit, FightFlags.VictimPlayer | FightFlags.VictimEnemy, 931, 1, 12090000, 31_870, 0, "Orrin", ""));
+            fresh.Take(new FightEvent(now.AddSeconds(-5), FightKind.Kill, FightFlags.Mine | FightFlags.VictimPlayer | FightFlags.VictimEnemy, 931, 1, 0, 0, 0, "Orrin", ""));
+            var firstShown = w.WithPvp(always, now);
+            double first = Height(h, firstShown, "ui-pvp-gone-first.png");
+            if (firstShown != null)
+            {
+                ParserRows.ExpandedPref = true;
+                Save(PvpFrame(firstShown, now, ParserPrefs.StandardLook, sub, "ui-pvp-gone-first-own.png"), Path.Combine(sub, "ui-pvp-gone-first-own.png"), 0, ShotGround);
+            }
+            Console.WriteLine($"PvP panel gone and back, the Kinah overlay's height: plain {plain:0}, with the panel {panel:0}, after leaving {left:0} ({(shownLeft == null ? "nothing shown" : "SHOWN")}{(Math.Abs(left - plain) < 0.5 ? ", no gap" : ", GAP " + (left - plain).ToString("0"))}), first kill {first:0} ({(firstShown?.Pvp?.Count > 0 ? "panel back" : "NOT BACK")})");
+        }
+        finally { h?.Close(); w.PvpSourceForTest = src0; w.PvpPanelForTest = on0; }
     }
 
     /// <summary>
@@ -259,15 +308,32 @@ public static partial class WpfApp
             check(w.PvpBoard(world, now) is { Pvp: not null }, "...an Abyss fight (players or monsters) is the panel's place");
             w.PvpSourceForTest = (kills, false);
             check(w.PvpBoard(world, now) == null, "...out of PvP, the DPS meter");
-            w.PvpSourceForTest = (new PvpKills(), true);
-            check(w.PvpBoard(null, now) == null && w.PvpBoard(world, now) is { Waiting: true }, "...before a kill: nothing where the meter shows nothing, the waiting card where it shows (Always on)");
+            // before a kill (Steven, 2026-12-03: "instead of just being empty if theres nothing it can disappear"): no panel and no
+            // meter in its place, Always on's waiting meter included; a boss pull there still shows; the first kill brings it up
+            var fresh = new PvpKills();
+            w.PvpSourceForTest = (fresh, true);
+            var always = new Encounter { Mode = "fight", Kind = "Abyss", Start = now, End = now, LastAt = now, Waiting = true, Always = true };
+            bool gone = w.WithPvp(null, now) == null && w.WithPvp(world, now) == null && w.WithPvp(always, now) == null && w.PvpBoard(world, now) == null;
+            bool bossKept = ReferenceEquals(w.WithPvp(pull, now), pull);
+            fresh.Take(new FightEvent(now.AddSeconds(-5), FightKind.Hit, FightFlags.VictimPlayer | FightFlags.VictimEnemy, 931, 1, 12010000, 22_000, 0, "Orrin", ""));
+            fresh.Take(new FightEvent(now.AddSeconds(-4), FightKind.Kill, FightFlags.Mine | FightFlags.VictimPlayer | FightFlags.VictimEnemy, 931, 1, 0, 0, 0, "Orrin", ""));
+            bool first = w.WithPvp(always, now) is { Waiting: false, Pvp: { } up } && up.Any(k => k.Name == "Orrin" && !k.Death) && w.WithPvp(null, now) is { Pvp: not null };
+            check(gone && bossKept && first, $"...with nothing on its list the meter disappears (Always on too), a boss pull still shows, the first kill brings the panel up ({gone}, {bossKept}, {first})");
             // back in the place after leaving it (Steven, 2026-12-02: "LEAVING AND COMING BACK TO THE ZONE STARTS IT ANEW"):
-            // the list the session emptied draws as on the first visit, none of the old rows
+            // the list the session emptied is gone from the screen, none of the old rows
             var left = PvpSample(now);
             w.PvpSourceForTest = (left, true);
             bool before = w.PvpBoard(null, now) is { Pvp.Count: > 0 };
             left.Clear(now.AddSeconds(1));
-            check(before && w.PvpBoard(null, now) == null && w.PvpBoard(world, now) is { Waiting: true, Pvp.Count: 0 }, "...back after leaving the place: the old kills gone, as before a first kill");
+            check(before && w.WithPvp(null, now) == null && w.WithPvp(always, now) == null, "...back after leaving the place: the old kills gone and the panel with them");
+            // Steven, 2026-12-03: "it only reappears when u ... get another pvp kill/ killed": a kill from the last visit that comes
+            // late keeps it away; being killed now brings it back, the "Killed by" row alone, none of the old rows
+            left.Take(new FightEvent(now.AddSeconds(-30), FightKind.Hit, FightFlags.VictimPlayer | FightFlags.VictimEnemy, 941, 1, 12010000, 18_000, 0, "Quill", ""));
+            left.Take(new FightEvent(now.AddSeconds(-29), FightKind.Kill, FightFlags.Mine | FightFlags.VictimPlayer | FightFlags.VictimEnemy, 941, 1, 0, 0, 0, "Quill", ""));
+            bool lateKept = w.WithPvp(always, now) == null && left.Empty;
+            left.Take(new FightEvent(now.AddSeconds(4), FightKind.Kill, FightFlags.VictimMe | FightFlags.VictimPlayer, 1, 3010, 0, 0, 0, "", "Rook"));
+            bool killedBack = w.WithPvp(always, now.AddSeconds(5)) is { Waiting: false, Pvp: { } dr } && dr.Count == 1 && dr[0] is { Death: true, Name: "Rook" };
+            check(lateKept && killedBack, $"...only a new kill or a new death brings it back: a late kill from the last visit does not ({lateKept}), being killed does, Killed by alone ({killedBack})");
             w.PvpSourceForTest = (kills, true); w.PvpPanelForTest = false;
             check(w.PvpBoard(null, now) == null, "...Settings › DPS meter › More › PvP kills in PvP off: the DPS meter");
         }

@@ -86,6 +86,11 @@ public static class PacketTests
             var afterOther = r2.Applicants.Pending(t.AddSeconds(91)).Count;
             r2.TakeBoss(new InstanceEntered(t.AddSeconds(95), ContentKind.Expedition, "Fire Temple", 42));
             var afterDungeon = r2.Applicants.Pending(t.AddSeconds(96)).Count;
+            // Steven, 2026-12-03: "it only reappears when u start getting invites again for the new dungeon": an application
+            // stamped before the door (the last recruitment's, come late) does not bring the list back
+            r2.ApplicantForTest(L(93, "7003", "18", "Hollis"));
+            var lateOld = r2.Applicants.Pending(t.AddSeconds(97)).Count;
+            Check(lateOld == 0, $"applicants: one from before the dungeon's door, come late, is not listed ({lateOld} waiting)");
             r2.ApplicantForTest(L(200, "7003", "17", "Garr"));   // applied after the run, to the group's same recruitment: listed alone
             var afterRun = r2.Applicants.Pending(t.AddSeconds(201)).Select(a => a.Name).ToList();
             Check(afterOther == 2 && afterDungeon == 0 && r2.Applicants.Version > vd && afterRun.SequenceEqual(new[] { "Garr" }),
