@@ -114,7 +114,7 @@ public sealed class PacketReader : IDisposable, IBossFeed
     /// </summary>
     public void ApplicantsGone(DateTime at, string why)
     {
-        int n = Applicants.Clear();
+        int n = Applicants.Clear(at);
         if (n > 0) Log($"{Local(at)}  party: {n} request{(n == 1 ? "" : "s")} put away ({why})");
     }
 

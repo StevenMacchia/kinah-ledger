@@ -170,5 +170,16 @@ static class PvpKillsTests
         check(!v.Empty && v.Last is [{ Name: "Eber", Damage: 15_000 }] && kept == 0 && v.Last[0].Seq > 0,
             $"...a kill after the move's first read stays, with its damage ({string.Join(", ", v.Last.Select(k => k.Name))}; {kept} put away)");
         check(new PvpKills().Clear(t) == 0 && new PvpKills().Empty, "...an empty panel: nothing to put away");
+        // Steven, 2026-12-03: "it only reappears when u ... get another pvp kill/ killed": after a new visit's cut a kill or a death
+        // stamped before it (the last visit's, come late) is not taken; a new death after it is, as a new kill is (above)
+        var z = new PvpKills();
+        z.Clear(t.AddSeconds(50));
+        int zv = z.Version;
+        z.Take(Hit(t.AddSeconds(40), 806, "Fen", 12010000, 9_000)); z.Take(Mine(t.AddSeconds(41), 806, "Fen"));
+        z.Take(new FightEvent(t.AddSeconds(45), FightKind.Kill, FightFlags.VictimMe | FightFlags.VictimPlayer, 1, 3011, 0, 0, 0, "", "Gale"));
+        bool late = z.Empty && z.Version == zv;
+        z.Take(new FightEvent(t.AddSeconds(55), FightKind.Kill, FightFlags.VictimMe | FightFlags.VictimPlayer, 1, 3012, 0, 0, 0, "", "Hask"));
+        check(late && !z.Empty && z.LastDeath is { Name: "Hask", Death: true } && z.Last.Count == 0,
+            $"...after the cut, a late kill or death from before it is not taken ({late}); being killed after it is (Killed by {z.LastDeath?.Name})");
     }
 }

@@ -207,22 +207,37 @@ public partial class MainWindow
     bool InPvpNow => PvpSourceForTest?.InPvp ?? _watcher.Chat?.InPvp ?? false;
     Encounter? _pvpBoard;
     int _pvpBoardVersion = -1;
+    /// <summary>The list <see cref="_pvpBoard"/> was drawn from (a new session's list can have the same version).</summary>
+    PvpKills? _pvpBoardOf;
 
     /// <summary>
-    /// The PvP panel when the meter shows it: in the Abyss or an arena with the switch on (Settings › DPS meter › More), unless a
-    /// boss fight is what the meter holds (an Abyss boss's pull, a run). Before the first kill only where the meter would show
-    /// anyway (Always on): the open world's fights never opened it. Back in a place after leaving it, the same: its list
-    /// started empty (PvpKills.Clear), so the panel waits as on the first visit.
+    /// Whether the meter's place is the PvP panel's: in the Abyss or an arena with the switch on (Settings › DPS meter › More),
+    /// unless a boss fight is what the meter holds (an Abyss boss's pull, a run).
+    /// </summary>
+    bool PvpOwnsMeter(Encounter? show) =>
+        _parserPrefs.PvpPanel && InPvpNow && PvpSource != null
+        && !(show is { OpenWorld: false, Waiting: false } && (show.Boss.Length > 0 || show.ModeKind == ParserMode.Run));
+
+    /// <summary>
+    /// The PvP panel when the meter shows it (<see cref="PvpOwnsMeter"/>) and it has something to show: a kill, an assist or who
+    /// killed you. Steven, 2026-12-03: "instead of just being empty if theres nothing it can disappear": with nothing on its list
+    /// (before the first kill, back in a place after leaving it) there is no panel, no waiting card, Always on or not
+    /// (<see cref="PvpHidesMeter"/>); it comes up with the first kill.
     /// </summary>
     internal Encounter? PvpBoard(Encounter? show, DateTime now)
     {
-        if (!_parserPrefs.PvpPanel || !InPvpNow || PvpSource is not { } pvp) return null;
-        if (show is { OpenWorld: false, Waiting: false } && (show.Boss.Length > 0 || show.ModeKind == ParserMode.Run)) return null;
+        if (!PvpOwnsMeter(show) || PvpSource is not { } pvp || pvp.Empty) return null;
         int v = pvp.Version;
-        if (pvp.Empty && show == null) return null;
-        if (_pvpBoard == null || v != _pvpBoardVersion) { _pvpBoard = pvp.Board(now); _pvpBoardVersion = v; }
+        if (_pvpBoard == null || v != _pvpBoardVersion || !ReferenceEquals(pvp, _pvpBoardOf)) { _pvpBoard = pvp.Board(now); _pvpBoardVersion = v; _pvpBoardOf = pvp; }
         return _pvpBoard;
     }
+
+    /// <summary>The meter's place is the PvP panel's and its list is empty: the meter shows nothing at all (not the DPS meter, not a waiting card).</summary>
+    internal bool PvpHidesMeter(Encounter? show) => PvpOwnsMeter(show) && PvpSource is { Empty: true };
+
+    /// <summary>What the meter shows once the PvP panel had its say: the panel, nothing (an empty panel), or <paramref name="show"/> as it was.</summary>
+    internal Encounter? WithPvp(Encounter? show, DateTime now) =>
+        PvpBoard(show, now) is { } board ? board : PvpHidesMeter(show) ? null : show;
 
     PvpKills? _pvpWatched;
 
@@ -414,7 +429,8 @@ public partial class MainWindow
         if (_parserPrefs.AlwaysOn) show = AlwaysMeter(now);
         // Steven, 2026-11-20: "instead of having the DPS meter in PVP ... a panel which shows your last 3 kills": in the Abyss
         // and the arenas the meter is the PvP panel (a boss pull there keeps the DPS meter)
-        if (PvpBoard(show, now) is { } board) show = board;
+        // and nothing at all while its list is empty (Steven, 2026-12-03: "if theres nothing it can disappear")
+        show = WithPvp(show, now);
         MeterPopOutTick(show, now);   // the meter's own window, apart from the overlay (Ui/MainWindow.PopOuts.cs)
         // the meter's clock redraws this one between hits (MeterClockTick)
         _meterShown = _parserPrefs.Overlay ? show : null;

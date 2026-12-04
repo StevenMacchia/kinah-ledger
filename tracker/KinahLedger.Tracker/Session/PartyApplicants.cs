@@ -28,6 +28,11 @@ public sealed class PartyApplicants
     readonly List<Applicant> _list = new();
     /// <summary>The recruitment the applicants on the list applied to ("" when not known or none yet).</summary>
     string _listing = "";
+    /// <summary>
+    /// When the list was last put away (<see cref="Clear"/>): an application stamped before it is not taken, so only a new one
+    /// brings the window back (Steven, 2026-12-03: "it only reappears when u start getting invites again for the new dungeon").
+    /// </summary>
+    DateTime _from = DateTime.MinValue;
     int _version;
 
     /// <summary>Changes each time the list changes: the window draws again only then (and each second for the "ago").</summary>
@@ -45,6 +50,7 @@ public sealed class PartyApplicants
             switch (a.What)
             {
                 case PartyApplication.Kind.Applied:
+                    if (a.At < _from) return 0;   // from before the list was put away: not a new request
                     // another recruitment than the one the list is about: a new one, so the old one's applicants go first
                     if (a.Listing.Length > 0)
                     {
@@ -74,11 +80,12 @@ public sealed class PartyApplicants
     /// Everyone off the list: the game is gone (or the reading stopped for good), or the player went into a dungeon (nobody
     /// from before it is waiting any more). Returns how many were on it.
     /// </summary>
-    public int Clear()
+    public int Clear(DateTime? at = null)
     {
         lock (_gate)
         {
             _listing = "";
+            if (at is { } t && t > _from) _from = t;
             int n = _list.Count;
             if (n == 0) return 0;
             _list.Clear(); _version++;
