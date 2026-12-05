@@ -2785,6 +2785,9 @@ public static class ParserTests
         LiveCopyChecks();
         PullTimelineTests.Run(Check, t, () => New(), Me, Ally, Recording, path => Replay(path, hits: true));
 
+        // an enemy the game marks a boss that isn't one, and a run's end by its room (Parser/TrashBossTests.cs, 1.0.70)
+        TrashBossTests.Run(Check);
+
         // the PB ghost (Parser/PbGhost.cs): made-up pulls, then Steven's recorded boss fights raced against their best
         PbGhostTests.Run(Check, t, Recording, (path, tick) => Replay(path, hits: true, tick: tick));
 

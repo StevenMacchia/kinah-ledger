@@ -480,7 +480,7 @@ public sealed class BossParser
                     if (!sameCopy) EndAlways(ie.At, to ? $"entered {ie.Name.Trim()}" : "left the instance");
                 }
                 // the bosses down and the names given: this copy's, kept through a reconnect into it
-                if (!sameName || again) { _bossNames.Clear(); _downHere.Clear(); _downIds.Clear(); _gameMode = ""; _modeCode = null; _transcend = false; _stage = 0; _roomClosedAt = null; }
+                if (!sameName || again) { _bossNames.Clear(); _downHere.Clear(); _downIds.Clear(); _gameMode = ""; _modeCode = null; _transcend = false; _stage = 0; _roomClosedAt = null; ForgetCopy(); }
                 _bossFromGame = false; _trialByCode = false; TrialReset();
                 // a Transcendence the game names as one ("Shattered Arkanis [Stage 3]", its own kind): its stage from the name
                 if (kind == ContentKind.Transcendence) { _transcend = true; _stage = BossBook.StageIn(ie.Name) is > 0 and var sn ? sn : _stage; _gameMode = BossBook.StageMode(StageNow(ie.At)); }
@@ -515,6 +515,8 @@ public sealed class BossParser
             }
             case BossEngaged be:
                 _bossFromGame = true;   // the game marks this place's bosses: no trial boss is worked out from the damage (TrialHit)
+                // one the boss list can't vouch for: its HP decides boss or trash first (Hold, 1.0.70)
+                if (Unsure(be)) { Hold(be, done); break; }
                 Engage(be, done);
                 break;
             case BossEnded end:
@@ -571,6 +573,13 @@ public sealed class BossParser
                     foreach (var e in Records()) MarkPartial(e, "a misread hit left out");
                     break;
                 }
+                DecideStale(dd.At, done);
+                // an enemy the game marked a boss, held or found trash (Hold): its hits are trash, a held one's kept for its pull
+                if (!dd.Trash && HeldOrNotBoss(dd.TargetId))
+                {
+                    if (_held.TryGetValue(dd.TargetId, out var holding)) { holding.FirstHit ??= dd.At; if (holding.Rows.Count < HeldRowsKept) holding.Rows.Add(dd); }
+                    dd = dd with { Trash = true };
+                }
                 // the boss of a pull that ended with no end said (a wipe found by its quiet or its reset) hit again: a new pull
                 if (_cur == null && _inferred is { } inf && dd.TargetId != 0 && dd.TargetId == inf.BossId
                     && (Kept(_kind) ? _instanceId == inf.InstanceId : World.Find(inf.Boss) != null))
@@ -610,6 +619,13 @@ public sealed class BossParser
                 break;
             }
             case BossHealth bh0:
+                // a held engage's HP decides it; a trash enemy's HP is nobody's
+                if (bh0.BossId != 0 && _held.TryGetValue(bh0.BossId, out var heldHp))
+                {
+                    if (bh0.Max > 0) { heldHp.Hp = bh0.Hp; heldHp.Max = bh0.Max; Decide(bh0.BossId, heldHp, done, "its HP"); }
+                    break;
+                }
+                if (bh0.BossId != 0 && _notBoss.Contains(bh0.BossId)) break;
                 if (_cur == null || (bh0.BossId != 0 && _cur.BossId != 0 && !_cur.IsBoss(bh0.BossId))) break;
                 var bh = JointHealth(bh0);
                 _cur.LastAt = Max(_cur.LastAt, bh.At);
@@ -643,8 +659,10 @@ public sealed class BossParser
                 // this fight's): so an ability's casts are never more than its hits
                 bool firstOfCast = !hd.NoRow && !hd.Tick && hd.Skill > 0 && _castsLanded.Add((hd.Actor, hd.Cast, hd.Skill));
                 long seq = 0;
+                bool trashHit = hd.Trash || HeldOrNotBoss(hd.Target);
+                if (_held.TryGetValue(hd.Target, out var heldHit) && heldHit.Hits.Count < HeldRowsKept) heldHit.Hits.Add(hd);
                 foreach (var e in Records())
-                    if (!(hd.Trash && ReferenceEquals(e, _cur)) && Member(e, hd.Source) is { } m)   // trash: never a boss pull's
+                    if (!(trashHit && ReferenceEquals(e, _cur)) && Member(e, hd.Source) is { } m)   // trash: never a boss pull's
                     {
                         var a = m.Ability(hd.Skill);
                         StreamHit(a, hd);
@@ -798,14 +816,14 @@ public sealed class BossParser
             else { r.PartialWhy.Remove(ReconnectedWhy); r.Partial = r.PartialWhy.Count > 0; }
             CloseRun(RunEnd(r), r.LastAt, done, "a new run of the instance");
         }
-        _bossNames.Clear(); _downHere.Clear(); _downIds.Clear(); _roomClosedAt = null;
+        _bossNames.Clear(); _downHere.Clear(); _downIds.Clear(); _roomClosedAt = null; ForgetCopy();
         _group = _group.Where(m => m.You).ToList();   // the group before was the other run's
         EndAlways(re.At, $"entered {_instance}");
         if (_mode == ParserMode.Run && Kept(_kind)) OpenRun(re.At, midway: false);
     }
 
     /// <summary>The copy's last boss on the list died (its final boss is down here).</summary>
-    bool FinalDown() => _book.BossesOf(_instance).Any(b => b.Final && _downHere.Contains(b.Name));
+    bool FinalDown() => _clearedAt != null || _book.BossesOf(_instance).Any(b => b.Final && _downHere.Contains(b.Name));
 
     /// <summary>
     /// A new run of the instance in the same copy, with no entry between (Steven, 2026-11-17: his second Transcendence of
@@ -820,6 +838,7 @@ public sealed class BossParser
         if (_cur is { } c) ClosePull(c, BossOutcome.Left, c.LastAt, done, "a new run of the instance", yours: true);
         if (_run is { } r) CloseRun(RunEnd(r), r.LastAt, done, "a new run of the instance");
         _bossNames.Clear(); _downHere.Clear(); _downIds.Clear(); _roomClosedAt = null;
+        _held.Clear(); _clearedAt = null; _lastPullEnd = null; _roomOverAt = null;   // the same copy: its trash and its bosses' size stay known
         EndAlways(at, $"a new run of {_instance}");
         if (_mode == ParserMode.Run && Kept(_kind)) OpenRun(at, midway: false);
     }
@@ -1599,7 +1618,10 @@ public sealed class BossParser
             // bosses fought together: each of them is down (the list's final one among them clears the instance)
             foreach (var (id, n) in _pullBossNames) { _downHere.Add(n); _downIds.Add(id); }
             foreach (var b in _book.Together(e.Instance, _pullBossNames.Values.FirstOrDefault() ?? "")) _downHere.Add(b.Name);
+            // a boss's size here: the measure for an enemy the game marks a boss later (Hold)
+            if (!e.WorldBoss && !e.Wave && e.BossMaxHp > 0 && Kept(Encounter.KindOf(e.Kind))) { _copyBossHp.Add(e.BossMaxHp); KnowHp(e.Instance, e.GameMode, e.BossMaxHp); }
         }
+        if (!e.Wave) { _lastPullEnd = (e.End.Value, outcome == BossOutcome.Kill); Cleared(); }
         var secs = e.Duration(e.End.Value).TotalSeconds;
         bool worth = outcome == BossOutcome.Kill || secs >= MinSeconds;
         Log($"{e.Boss}: {e.OutcomeWord.ToLowerInvariant()} after {Clock(e.Duration(e.End.Value))}{(why != null ? $" ({why})" : "")}{(e.Partial ? $", partial: {string.Join(", ", e.PartialWhy)}" : "")}{(worth ? "" : ", too short to keep")}");
@@ -1661,6 +1683,7 @@ public sealed class BossParser
         lock (_gate)
         {
             int was = done.Count;
+            DecideStale(now, done);
             // damage, then none and no HP fall for a minute, and no end said: the group wiped (or walked off); it ends at its last damage
             if (_cur is { HasDamage: true } q && (q.LastDamageAt ?? q.LastAt) is { } lastHit
                 && (now - (q.LastHpFallAt is { } fall && fall > lastHit ? fall : lastHit)).TotalSeconds >= WipeQuietSeconds)
@@ -1769,8 +1792,20 @@ public sealed class BossParser
                 _version++;
                 goto ended;
             }
-            if (over || _instanceId == 0 || at < _enteredAt) return;
+            if (_instanceId == 0 || at < _enteredAt) return;
             if (_book.FromCode(code) is not { } named) return;
+            if (over)
+            {
+                // the room over right by a kill: the run is cleared, that boss its last (Cleared; the map events come from
+                // their own server, so the kill may come just after)
+                if (_instanceFromGame && Kept(_kind) && BossBook.Strip(_instance).Equals(named.Instance, StringComparison.OrdinalIgnoreCase))
+                {
+                    _roomOverAt = at;
+                    Cleared();
+                    _version++;
+                }
+                return;
+            }
             var (transcend, stage) = _book.GradeOf(code);
             if (_instanceFromGame)
             {
@@ -1790,6 +1825,203 @@ public sealed class BossParser
         }
         ended:
         if (done.Count > 0) Finish(done, at);
+    }
+
+    // ---- an enemy the game marks a boss that isn't one (1.0.70) ----
+    // Steven, 2026-12-04: "make sure that we're only logging the bosses in expeditions. In the last few, the trash mobs got in
+    // the way of the bosses, in the first boss of the dungeon very often." Fire Temple's bosses come unnamed (named by route
+    // order, NameUnnamed), and twice the game marked a pack's elite a boss while Silver Blade Rotan was being fought
+    // (2026-11-18 18:16 UTC, 570K HP against Rotan's 8.2M; 2026-12-04 21:53 UTC, 720K against 22.8M): Rotan's pull ended
+    // "left" after 13 and 18 s, its kill went into no record, the elite was kept as a kill of 10 and 28 s under the next
+    // boss's name (Red Spark Ignus: a PB no real Ignus pull could beat), and every boss after it took the name of the one
+    // before. So in a dungeon an engage the game gives no name is held until its HP says what it is: under a quarter of the
+    // smallest boss known here (the one being fought, the copy's kills, this place and mode's kills before) it is trash, its
+    // hits trash (never a pull's), and it takes no name.
+
+    /// <summary>An engage held until its HP is known: its rows meanwhile (trash until it proves a boss).</summary>
+    sealed class Held
+    {
+        public required BossEngaged Engaged { get; init; }
+        /// <summary>A boss pull was being fought when it came (the one being fought then is measured against it).</summary>
+        public bool Fought { get; init; }
+        /// <summary>The smallest boss HP known here when it came (0: none).</summary>
+        public long Reference { get; init; }
+        public long Hp, Max;
+        public DateTime? FirstHit;
+        public List<DamageDealt> Rows { get; } = new();
+        public List<HitDealt> Hits { get; } = new();
+    }
+    readonly Dictionary<long, Held> _held = new();
+    /// <summary>Enemies of this copy the game marked a boss that weren't (by the game's id): their hits are trash.</summary>
+    readonly HashSet<long> _notBoss = new();
+    /// <summary>The max HP of each boss killed in this copy.</summary>
+    readonly List<long> _copyBossHp = new();
+    /// <summary>The max HP of the bosses killed before, by place and mode ("fire temple|Hard"): <see cref="KnowBosses"/> and this session's kills.</summary>
+    readonly Dictionary<string, List<long>> _knownBossHp = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>An enemy with under this share of the smallest boss known here is trash (the elites were 3% and 7%; a place's bosses differ by at most half).</summary>
+    public const double TrashHpShare = 0.25;
+    /// <summary>A pull whose boss took damage this long ago (and isn't dead) is being fought.</summary>
+    public const double FoughtSeconds = 10;
+    /// <summary>A held engage hit for this long with no HP said is decided without it: trash while a boss was being fought, else a pull.</summary>
+    const double HoldSeconds = 3;
+    const int HeldRowsKept = 4000;
+
+    /// <summary>
+    /// The max HP of bosses killed before (the fights kept, at the session's start): the measure for an enemy the game marks a
+    /// boss in a copy where none has died yet. Only kills; a place with no mode named is left out (two modes' bosses apart).
+    /// </summary>
+    public void KnowBosses(IEnumerable<Encounter> kept)
+    {
+        lock (_gate)
+            foreach (var e in kept)
+                if (e.Mode == "boss" && e.Outcome == "kill" && !e.WorldBoss && !e.Wave && e.BossMaxHp > 0 && Kept(Encounter.KindOf(e.Kind)))
+                    KnowHp(e.Instance, e.GameMode, e.BossMaxHp);
+    }
+
+    void KnowHp(string instance, string mode, long max)
+    {
+        if (HpKey(instance, mode) is not { } k) return;
+        var l = _knownBossHp.TryGetValue(k, out var had) ? had : _knownBossHp[k] = new();
+        l.Add(max);
+        if (l.Count > 200) l.RemoveRange(0, l.Count - 200);
+    }
+
+    static string? HpKey(string instance, string mode) =>
+        BossBook.Strip(instance).Trim() is { Length: > 0 } i && mode.Trim() is { Length: > 0 } m ? $"{i}|{m}" : null;
+
+    /// <summary>
+    /// The smallest boss HP among these, leaving out any under <see cref="TrashHpShare"/> of their median (a kill kept before
+    /// this rule may be an elite's: 2026-12-04's 720K "Red Spark Ignus" among 22.8M bosses). 0 with none.
+    /// </summary>
+    public static long SmallestBoss(IReadOnlyCollection<long> hps)
+    {
+        if (hps.Count == 0) return 0;
+        var sorted = hps.Where(h => h > 0).OrderBy(h => h).ToList();
+        if (sorted.Count == 0) return 0;
+        long median = sorted[sorted.Count / 2];
+        return sorted.FirstOrDefault(h => h >= median * TrashHpShare);
+    }
+
+    /// <summary>
+    /// Kept kills that were an elite's, not a boss's (kept before 1.0.70: 2026-11-18's 570K and 2026-12-04's 720K "Red Spark
+    /// Ignus"): a boss pull whose boss had under <see cref="TrashHpShare"/> of the median max HP of the kills kept for its place
+    /// and mode (three at least). Their ids: left out of the records (FightRecords) and the profile's boss bests.
+    /// </summary>
+    public static HashSet<string> Elites(IEnumerable<Encounter> fights)
+    {
+        var ids = new HashSet<string>();
+        var kills = fights.Where(e => e.Mode == "boss" && e.Outcome == "kill" && !e.WorldBoss && !e.Wave && e.BossMaxHp > 0 && HpKey(e.Instance, e.GameMode) != null).ToList();
+        foreach (var g in kills.GroupBy(e => HpKey(e.Instance, e.GameMode)!, StringComparer.OrdinalIgnoreCase))
+        {
+            if (g.Count() < 3) continue;
+            var sorted = g.Select(e => e.BossMaxHp).OrderBy(h => h).ToList();
+            long median = sorted[sorted.Count / 2];
+            foreach (var e in g) if (e.BossMaxHp < median * TrashHpShare) ids.Add(e.Id);
+        }
+        return ids;
+    }
+
+    /// <summary>The pull under way is being fought now: its boss took damage within <see cref="FoughtSeconds"/> and isn't dead.</summary>
+    bool Fought(DateTime at) => _cur is { Wave: false, HasDamage: true } c && (at - (c.LastDamageAt ?? c.LastAt)).TotalSeconds <= FoughtSeconds && (c.BossMaxHp == 0 || c.BossHp > 0);
+
+    /// <summary>The smallest boss HP known here now (the one being fought, the copy's kills, the place and mode's kills before), 0 with none.</summary>
+    long Reference(DateTime at)
+    {
+        var all = new List<long>(_copyBossHp);
+        if (Fought(at) && _cur!.BossMaxHp > 0) all.Add(_cur.BossMaxHp);
+        if (HpKey(_instance, _gameMode) is { } k && _knownBossHp.TryGetValue(k, out var known)) all.AddRange(known);
+        return SmallestBoss(all);
+    }
+
+    /// <summary>
+    /// An engage in a dungeon the boss list can't vouch for: one the game gives no name (every elite marked a boss so far came
+    /// unnamed). A name the list doesn't have is still a pull at once (a spelling between the two lists must never lose a
+    /// fight); a trial's boss is worked out apart.
+    /// </summary>
+    bool Unsure(BossEngaged be)
+    {
+        if (!Kept(_kind) || be.BossId == 0 || TrialInfers) return false;
+        if (_cur != null && _cur.IsBoss(be.BossId)) return false;
+        // a spawn this copy named or killed before (its pull again after a wipe)
+        if (_bossNames.ContainsKey(be.BossId) || _downIds.Contains(be.BossId)) return false;
+        return be.Boss.Trim().Length == 0;
+    }
+
+    /// <summary>
+    /// An engage the boss list can't vouch for: held until its HP says boss or trash. With nothing to measure it by (no boss
+    /// known here, none being fought) it is a pull at once, as before 1.0.70.
+    /// </summary>
+    void Hold(BossEngaged be, List<Encounter> done)
+    {
+        if (_notBoss.Contains(be.BossId) || _held.ContainsKey(be.BossId)) return;
+        bool fought = Fought(be.At);
+        long reference = Reference(be.At);
+        if (!fought && reference == 0) { Engage(be, done); return; }
+        _held[be.BossId] = new Held { Engaged = be, Fought = fought, Reference = reference };
+    }
+
+    /// <summary>A held engage decided: trash (its hits stay trash, it takes no name) or a boss (its pull opens at the engage, with its hits so far).</summary>
+    void Decide(long id, Held h, List<Encounter> done, string how)
+    {
+        _held.Remove(id);
+        bool trash = h.Max > 0 ? h.Reference > 0 && h.Max < h.Reference * TrashHpShare : h.Fought;
+        string what = h.Max > 0 ? $"{h.Max:N0} HP" : "HP not known";
+        if (trash)
+        {
+            _notBoss.Add(id);
+            Log($"an enemy the game marks a boss in {(_instance.Length > 0 ? _instance : "the instance")} ({what}, the smallest boss here {h.Reference:N0}{(h.Fought ? $", {_cur?.Boss} being fought" : "")}; {how}): trash, not a pull");
+            return;
+        }
+        Log($"an enemy the game marks a boss in {(_instance.Length > 0 ? _instance : "the instance")} ({what}; {how}): a boss");
+        Engage(h.Engaged, done);
+        if (_cur is not { } c || !c.IsBoss(id)) return;
+        if (h.Max > 0) { c.BossMaxHp = h.Max; c.BossHp = Math.Max(0, h.Hp); }
+        // a pull starts at its first damage when that came well after the engage (as a pull's first hit does)
+        if (h.Rows.Count > 0 && !c.HasDamage && (h.Rows[0].At - c.Start).TotalSeconds > StartSlackSeconds) c.MoveStart(h.Rows[0].At);
+        foreach (var dd in h.Rows)
+        {
+            Credit(c, dd, toBoss: true);
+            foreach (var r in new[] { _run, _fight }) if (r != null) Promote(r, dd);
+        }
+        ReplayHits(c, h.Hits);
+    }
+
+    /// <summary>Held engages hit for <see cref="HoldSeconds"/> with no HP said: decided without it.</summary>
+    void DecideStale(DateTime now, List<Encounter> done)
+    {
+        if (_held.Count == 0) return;
+        foreach (var (id, h) in _held.Where(kv => kv.Value.FirstHit is { } f && (now - f).TotalSeconds >= HoldSeconds).ToList())
+            Decide(id, h, done, $"no HP said in {HoldSeconds:0} s of hits");
+    }
+
+    /// <summary>A hit on an enemy held or found to be trash (its rows kept for a held one): trash for every record.</summary>
+    bool HeldOrNotBoss(long target) => target != 0 && (_held.ContainsKey(target) || _notBoss.Contains(target));
+
+    /// <summary>A new copy (or no copy): nothing held, no trash known, no kills.</summary>
+    void ForgetCopy() { _held.Clear(); _notBoss.Clear(); _copyBossHp.Clear(); _clearedAt = null; _lastPullEnd = null; _roomOverAt = null; }
+
+    /// <summary>
+    /// The copy's boss room went over right after a kill (its map event's end): the run is cleared, whatever the list calls its
+    /// last boss. Fire Temple's list ends with Kromede's Desire, but its runs end with Black Smoke Murute (the room over 0 to 1
+    /// s after it died, 2026-12-04, three runs in one copy): with the list's final never down, the next run's first boss was
+    /// named Kromede's Desire and its last one Silver Blade Rotan (Murute's 2:44 kept as Rotan's).
+    /// </summary>
+    DateTime? _clearedAt;
+    /// <summary>The last pull that ended: when, and whether a kill.</summary>
+    (DateTime At, bool Kill)? _lastPullEnd;
+    /// <summary>When the copy's room last went over (its map event).</summary>
+    DateTime? _roomOverAt;
+    /// <summary>The room's end this close to a kill is the run's end.</summary>
+    const double ClearedSeconds = 10;
+
+    /// <summary>The room went over within <see cref="ClearedSeconds"/> of a kill, no pull under way: the run is cleared, that kill its last.</summary>
+    void Cleared()
+    {
+        if (_clearedAt != null || _cur != null || _roomOverAt is not { } over || _lastPullEnd is not { Kill: true } lp
+            || Math.Abs((over - lp.At).TotalSeconds) > ClearedSeconds) return;
+        _clearedAt = Max(over, lp.At);
+        if (_run?.Splits.LastOrDefault() is { Outcome: "kill" } last) last.Final = true;
+        Log($"{_instance}: its room went over {(over - lp.At).TotalSeconds:0.0} s from a kill: the run is cleared");
     }
 
     // ---- the Ascension Trial (1.0.24) ----
@@ -1850,7 +2082,7 @@ public sealed class BossParser
         if (_cur != null) ClosePull(_cur, BossOutcome.Left, at, done, why, yours: true);
         _preHits.Clear(); _inferred = null; _recentTaken.Clear(); _pendingDeaths.Clear(); _effectsOn.Clear(); _castsLanded.Clear();
         if (_run != null) CloseRun(RunEnd(_run), at, done, why);
-        _kind = ContentKind.Other; _instance = ""; _instanceId = 0; _gameMode = ""; _modeCode = null; _transcend = false; _stage = 0; _roomClosedAt = null;
+        _kind = ContentKind.Other; _instance = ""; _instanceId = 0; _gameMode = ""; _modeCode = null; _transcend = false; _stage = 0; _roomClosedAt = null; ForgetCopy();
         if (_trialByCode) _instanceFromGame = false;
         _trialByCode = false; _bossFromGame = false; TrialReset();
     }
@@ -1865,7 +2097,7 @@ public sealed class BossParser
         if (_trialByCode) LeftPlace(at, done, "another trial run");
         _enteredAt = at;
         _instanceId = --_codeEntries;
-        _bossNames.Clear(); _downHere.Clear(); _downIds.Clear(); _gameMode = ""; _transcend = false; _stage = 0; _roomClosedAt = null;
+        _bossNames.Clear(); _downHere.Clear(); _downIds.Clear(); _gameMode = ""; _transcend = false; _stage = 0; _roomClosedAt = null; ForgetCopy();
         _bossFromGame = false; TrialReset();
         _trialByCode = true;
         _modeCode = _book.TierOf(code);

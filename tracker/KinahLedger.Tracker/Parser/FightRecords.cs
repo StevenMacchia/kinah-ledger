@@ -51,11 +51,13 @@ public sealed class FightRecord
 public sealed class FightRecords
 {
     /// <summary>
+    /// records4.json since 1.0.70: built afresh from the fights without the kills that were an elite's (BossParser.Elites: a
+    /// 720K enemy kept as Red Spark Ignus in 10 s on 2026-12-04 held Steven's Ignus best DPS, a PB no real pull could beat).
     /// records3.json since 1.0.7: built afresh from the fights, the old files left. records2.json (0.10.128, healing a second)
     /// was keyed by the boss's id, which is the spawn's (Talisra of the Void came as 19650, 28131 and 45221 on 2026-11-17), so
     /// each of Steven's 75 records held one kill and none was ever beaten.
     /// </summary>
-    public const string FileName = "records3.json";
+    public const string FileName = "records4.json";
     /// <summary>A fight's Seen list keeps this many ids (enough to never count a fight saved twice).</summary>
     const int SeenKept = 64;
 
@@ -205,9 +207,17 @@ public sealed class FightRecords
         catch (Exception ex) { CrashLog.Write("parser: reading the records", ex); map = null; }
         if (map == null)
         {
-            // none yet: every fight kept here, oldest first (the store's whole file, not only the newest it reads back)
+            // none yet: every fight kept here, oldest first (the store's whole file, not only the newest it reads back), but an
+            // elite's kill kept as a boss's before 1.0.70
             map = new();
-            try { foreach (var e in _seed(dir)) Fold(map, e); } catch (Exception ex) { CrashLog.Write("parser: building the records", ex); }
+            try
+            {
+                var all = _seed(dir).ToList();
+                var elites = BossParser.Elites(all);
+                foreach (var e in all) if (!elites.Contains(e.Id)) Fold(map, e);
+                if (elites.Count > 0) CrashLog.Note($"parser: {elites.Count} kills kept as a boss's that were an elite's left out of the records");
+            }
+            catch (Exception ex) { CrashLog.Write("parser: building the records", ex); }
             if (map.Count > 0) Save(map, dir);
         }
         _byKey = map; _dirLoaded = dir;
