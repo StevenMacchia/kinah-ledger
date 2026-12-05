@@ -474,20 +474,21 @@ public static class ZoneLocator
         var strip = Strip(game);
         var lines = await ScreenReader.ReadBoxesAsync(strip, 2);
         var candidates = lines
-            .Select(l => (l, text: Clean(l.Text)))
+            .Select(l => (l, title: Title(l.Text)))
+            .Select(x => (x.l, text: x.title.Text, cut: x.title.Cut))
             // an instance or event on the list is never a UI label, even when it starts like one ("Jump Jump")
             .Where(x => Candidate(x.text))
             .OrderBy(x => x.l.Box.Top).ToList();
         LastUnlisted = null;
-        if (candidates.Count == 0) return (null, $"no zone-shaped text in the top-right corner ({lines.Count} lines read)");
+        if (candidates.Count == 0) return (null, $"no zone-shaped text in the top-right corner ({lines.Count} lines read{(lines.Count > 0 ? ": " + string.Join(" | ", lines.Take(3).Select(l => Clean(l.Text))) : "")})");
         // the known list is the whitelist: a name on it wins even misread. Anything else is some other label, or a zone the
         // list doesn't have yet; either way the count stays under "Unknown zone" rather than under a misread name.
         foreach (var c in candidates)
         {
             // the closest name, not the first one close enough: "Southern Tolbas Forest" is two letters from "Northern
             // Tolbas Forest", and the first on the list won (2026-10-22 15:10)
-            var hit = Match(c.text);
-            if (hit != null) return (hit, "zone matched a known name");
+            var hit = Match(c.text) ?? (c.cut ? MatchCut(c.text) : null);
+            if (hit != null) return (hit, c.cut ? "zone matched a known name from its cut-off title" : "zone matched a known name");
         }
         // the top line of the corner is the minimap's title: name-shaped and on no list, it is a place the list lacks
         if (candidates[0].l.Box.Top - strip.Top < strip.Height * 0.5) LastUnlisted = candidates[0].text;
@@ -514,6 +515,37 @@ public static class ZoneLocator
     }
 
     static string Clean(string s) => Regex.Replace(s.Trim(), @"\s+", " ").TrimEnd('.', ',', ':');
+
+    /// <summary>
+    /// A line of the corner as a minimap title. A timer the game shows beside the title in some places is read into the same
+    /// line ("@01 :22 La Miren Fortress Southern...") and is dropped: no place name has a digit. A title too long for the
+    /// minimap is cut off with "..." (Cut), so it can only be matched by how a name on the list begins (Steven, 2026-12-05:
+    /// in La Miren Fortress Southern Remnants no zone was read, so the Abyss went uncounted as the Abyss and Buddy stayed on Kinah).
+    /// </summary>
+    public static (string Text, bool Cut) Title(string raw)
+    {
+        var t = Regex.Replace(raw.Trim(), @"\s+", " ");
+        bool cut = t.EndsWith("...") || t.EndsWith('…');
+        t = Regex.Replace(t, @"^(?:\S*\d\S*\s+|[^\p{L}\s]+\s+)+", "");
+        return (Clean(t.TrimEnd('…', '.')), cut);
+    }
+
+    /// <summary>
+    /// The name on the list a cut-off title begins (a letter per seven allowed): the one name, or, when several begin alike
+    /// and every one is an area of the Abyss (all one zone), the first; else none. Eight letters at least.
+    /// </summary>
+    public static string? MatchCut(string read)
+    {
+        if (read.Count(char.IsLetter) < 8) return null;
+        var low = read.ToLowerInvariant();
+        int max = Math.Max(1, read.Length / 7);
+        var near = Known.Where(k => k.Length > read.Length).Select(k => (k, d: Edit(k[..read.Length].ToLowerInvariant(), low))).Where(x => x.d <= max).ToList();
+        if (near.Count == 0) return null;
+        // the closest beginning only: "Northern Tolbas" is two letters from "Southern Tolbas"
+        var hits = near.Where(x => x.d == near.Min(y => y.d)).Select(x => x.k).ToList();
+        if (hits.Count == 1) return hits[0];
+        return hits.Count > 1 && hits.All(IsAbyss) ? hits[0] : null;
+    }
 
     static int Edit(string a, string b)
     {

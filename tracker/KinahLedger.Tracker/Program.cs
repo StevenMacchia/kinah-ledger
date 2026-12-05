@@ -5270,6 +5270,13 @@ options: --process aion[,other]");
             Check("the closest zone, not the first close enough", $"{ZoneLocator.Match("Southern Tolbas Forest")} | {ZoneLocator.Match("Nortnern Tolbas Forest")}", "Southern Tolbas Forest | Northern Tolbas Forest");
             Check("event titles pass the label filter, UI labels don't", $"{ZoneLocator.Candidate("Jump Jump")} {ZoneLocator.Candidate("Up! Up! Up!")} {ZoneLocator.Candidate("Not This Tile?")} {ZoneLocator.Candidate("Jump Higher")}", "True True True False");
             {
+                // Steven, 2026-12-05, in the Abyss: the minimap's timer read into the title's line, and the title cut off
+                static string Z(string raw) { var (t, cut) = ZoneLocator.Title(raw); return !ZoneLocator.Candidate(t) ? "none" : ZoneLocator.Match(t) ?? (cut ? ZoneLocator.MatchCut(t) : null) ?? "none"; }
+                Check("a cut-off minimap title behind a timer is still its zone, and the Abyss",
+                    $"{Z("@01 :22 La Miren Fortress Southern...")} | {Z("01:43:12 La Miren Fortress Northern…")} | {Z("La Miren Fortress...")} {ZoneLocator.IsAbyss(Z("La Miren Fortress..."))} | {Z("La Miren Fortress Southern")} | {Z("Ellun River Midstream")} | {Z("Northern Tolbas...")} | {Z("Jump Jump")}",
+                    "La Miren Fortress Southern Remnants | La Miren Fortress Northern Remnants | La Miren Fortress Northern Remnants True | none | Ellun River Midstream | Northern Tolbas Forest | Jump Jump");
+            }
+            {
                 var r = new InstanceRun { Zone = "Urugugu Canyon", Kind = "Expedition", Start = b0 };
                 r.LastLoot = b0.AddMinutes(7);
                 Check("an expedition run lasts from entry to the last loot", TimeSpan.FromSeconds(r.Seconds).ToString(@"m\:ss"), "7:00");
