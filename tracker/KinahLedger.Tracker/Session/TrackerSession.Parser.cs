@@ -60,6 +60,9 @@ public sealed partial class TrackerSession
         p.SetMode(ParserMode, DateTime.UtcNow);
         var live = FightStore.LoadLive();
         if (live.Count > 0) p.Resume(live, DateTime.UtcNow);
+        // the bosses' size by place and mode from the fights kept: the measure for an enemy the game marks a boss before any
+        // boss died in a copy (BossParser.Hold); read off this thread (the file can be tens of MB)
+        Task.Run(() => { try { p.KnowBosses(FightStore.All()); } catch (Exception ex) { CrashLog.Write("parser: the bosses' size", ex); } });
         return p;
     }
 

@@ -90,5 +90,29 @@
     "extra": 0,
     "version": "1.0.6",
     "recorded": "2026-11-17"
+  },
+  "pulls-20261204-14-fire-temple": {
+    "events": 16,
+    "missed": 0,
+    "off": 0,
+    "extra": 0,
+    "version": "1.0.70",
+    "recorded": "2026-12-04"
+  },
+  "pulls-20261204-16-fire-temple": {
+    "events": 10,
+    "missed": 0,
+    "off": 0,
+    "extra": 0,
+    "version": "1.0.70",
+    "recorded": "2026-12-04"
+  },
+  "pulls-20261204-17-fire-temple": {
+    "events": 3,
+    "missed": 0,
+    "off": 0,
+    "extra": 0,
+    "version": "1.0.70",
+    "recorded": "2026-12-04"
   }
 }

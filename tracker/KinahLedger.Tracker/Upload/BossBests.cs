@@ -114,8 +114,11 @@ public static class BossBests
     /// </summary>
     public static List<BossBestPayload> From(IEnumerable<Encounter> fights)
     {
-        var pulls = fights.Where(e => e.ModeKind == ParserMode.Bosses && !e.Wave && !e.OpenWorld && e.End != null && e.HasDamage && !e.Partial
-                                      && e.Boss.Length > 0 && Kinds.Contains(e.Kind) && e.You is { Damage: > 0 })
+        var all = fights as IReadOnlyCollection<Encounter> ?? fights.ToList();
+        // an elite's kill kept as a boss's before 1.0.70 is no boss best (Parser/BossParser.cs, Elites)
+        var elites = BossParser.Elites(all);
+        var pulls = all.Where(e => e.ModeKind == ParserMode.Bosses && !e.Wave && !e.OpenWorld && e.End != null && e.HasDamage && !e.Partial
+                                      && e.Boss.Length > 0 && Kinds.Contains(e.Kind) && e.You is { Damage: > 0 } && !elites.Contains(e.Id))
                           .ToList();
         var outp = new List<(DateTime Latest, BossBestPayload P)>();
         foreach (var g in pulls.GroupBy(e => (BossBook.Strip(e.Instance).ToLowerInvariant(), e.GameMode.Trim().ToLowerInvariant(), e.Boss.Trim().ToLowerInvariant())))

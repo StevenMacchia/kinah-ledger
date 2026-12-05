@@ -108,7 +108,7 @@ static class PbGhostTests
         var r = map.Values.Single();
         var back = JsonSerializer.Deserialize<List<FightRecord>>(JsonSerializer.Serialize(new List<FightRecord> { r }))![0];
         check(back.Ghost is { Fight: "best" } bg && bg.YouPer.SequenceEqual(g.YouPer) && bg.HpPer.SequenceEqual(g.HpPer) && Math.Abs(bg.Dps - back.BestDps) < 1e-9,
-            $"ghost: kept with the record of the fight (records3.json), read back the same, its finish the record's best DPS ({back.Ghost?.Dps:N0} = {back.BestDps:N0})");
+            $"ghost: kept with the record of the fight (records4.json), read back the same, its finish the record's best DPS ({back.Ghost?.Dps:N0} = {back.BestDps:N0})");
 
         // the race: a pull at 8,000 a second against the best, live at 30 s (boss at 70%) and at 80 s, then killed
         string dir = Path.Combine(Path.GetTempPath(), "kl-ghost-test-" + Guid.NewGuid().ToString("N")[..8]);
