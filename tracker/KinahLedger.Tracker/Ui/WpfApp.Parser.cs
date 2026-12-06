@@ -405,6 +405,27 @@ public static partial class WpfApp
             o.Look = ParserPrefs.StandardLook; o.Draw(sample!, new DateTime(2026, 11, 13, 21, 30, 0, DateTimeKind.Utc)); DoEvents();
             HudStackLook.FightWidth = w0;
         }
+        // 1.0.72: a hit and the clock set the Hype meter in place (HudThemeLook.RefreshFight) instead of building it again, and
+        // what it then shows is word for word what a meter built anew for the same moment shows
+        {
+            var at0 = new DateTime(2026, 11, 13, 21, 30, 0, DateTimeKind.Utc);
+            var hit = BossParser.Copy(sample!);
+            o.Look = "hype"; o.Draw(hit, at0); DoEvents();
+            int built0 = HudThemeLook.FightsBuilt, set0 = HudThemeLook.FightsSet;
+            foreach (var f in hit.Roster.Where(f => !f.Other && f.Damage > 0)) { f.Damage += 1_234_567; f.BossDamage += 1_234_567; }
+            if (hit.BossMaxHp > 0) hit.BossHp = Math.Max(1, hit.BossHp - hit.BossMaxHp / 7);
+            var at1 = at0.AddSeconds(7.3);
+            o.Draw(hit, at1); DoEvents();
+            List<string> Words() => FindTexts((DependencyObject)o.Content).Where(t => t.IsVisible).Select(BlockText).Where(x => x.Trim().Length > 0).ToList();
+            var inPlace = Words();
+            int built = HudThemeLook.FightsBuilt - built0, set = HudThemeLook.FightsSet - set0;
+            o.Look = "prism"; o.Look = "hype"; o.Draw(hit, at1); DoEvents();
+            var fresh = Words();
+            var diff = inPlace.Except(fresh).Concat(fresh.Except(inPlace)).Take(6).ToList();
+            check(set >= 1 && built == 0 && inPlace.SequenceEqual(fresh) && hit.BossHpLeft is not null,
+                $"Parser: a hit and 7 s of clock set the Hype meter in place ({set} set, {built} built) and it reads as one built anew ({inPlace.Count} words{(diff.Count > 0 ? "; differ: " + string.Join(" | ", diff) : "")})");
+            o.Look = ParserPrefs.StandardLook; o.Draw(sample!, at0); DoEvents();
+        }
         MeterResizeChecks(check);   // every edge and corner (Ui/WpfApp.MeterResize.cs)
         // a row's hover card: the member's figures and top abilities by damage (at most six), only from what the record has
         {

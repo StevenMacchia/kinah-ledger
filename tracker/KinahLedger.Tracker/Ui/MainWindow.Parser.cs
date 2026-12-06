@@ -179,8 +179,15 @@ public partial class MainWindow
     // redraw on it at once, at most every ParserFrameMs (no waiting on the window's 1 s tick), and the time from the oldest
     // undrawn event's capture to the frame that shows it is kept (ParserLatencyStats; reads.log gets a line a minute).
 
-    /// <summary>The shortest time between two redraws: hits batch into one frame instead of a redraw each.</summary>
-    const double ParserFrameMs = 60;
+    /// <summary>
+    /// The shortest time between two redraws: hits batch into one frame instead of a redraw each. Six times what the last
+    /// redraw cost the window, one screen frame at least and 60 ms at most: until 1.0.72 always 60 ms, so in a fight, where
+    /// hits come every few ms, most of them waited up to 60 ms for their frame (Steven's log, 2026-12-05: 95th percentile
+    /// 57 to 64 ms capture to screen, every minute of a fight). A meter drawn in 2 ms now redraws each frame.
+    /// </summary>
+    double ParserFrameMs => _parserFrameMs;
+    const double ParserFrameMinMs = 16, ParserFrameMaxMs = 60;
+    double _parserFrameMs = ParserFrameMinMs;
     BossParser? _parserWatched;
     readonly object _parserDrawGate = new();
     DateTime? _parserOldest;
@@ -296,7 +303,9 @@ public partial class MainWindow
             ParserOverlayTick();
         }
         catch (Exception ex) { CrashLog.Write("parser page", ex); }
-        MeterDrawStats.Add(System.Diagnostics.Stopwatch.GetElapsedTime(drawStart).TotalMilliseconds);
+        double drawMs = System.Diagnostics.Stopwatch.GetElapsedTime(drawStart).TotalMilliseconds;
+        MeterDrawStats.Add(drawMs);
+        _parserFrameMs = Math.Clamp(drawMs * 6, ParserFrameMinMs, ParserFrameMaxMs);
         bool shown = (_part == "Parser" && IsVisible) || _parserOverlay is { IsVisible: true } || _hud is { IsVisible: true, ParserShown: true };
         if (oldest is not { } o || !shown) return;
         Interlocked.Increment(ref ParserDrawsShown);

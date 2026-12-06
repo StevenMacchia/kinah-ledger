@@ -49,10 +49,12 @@ public static partial class Motion
     /// <summary>Whether an effect is under way on this element.</summary>
     internal static bool Playing(UIElement el) => Runs.TryGetValue(el, out _);
 
+    /// <summary>The frames a second of a course that asks for none (<see cref="Play"/>).</summary>
+    internal const int DefaultFps = 60;
+
     /// <summary>
     /// Runs <paramref name="step"/> from 0 to 1 over <paramref name="ms"/>, then 1 and <paramref name="done"/>. A new course
-    /// on the element replaces the one under way (its done doesn't run). <paramref name="fps"/> caps its frames a second (0: the
-    /// display's rate), for an overlay over the game that must stay light (the companion, Ui/CompanionSprite.cs).
+    /// on the element replaces the one under way (its done doesn't run). <paramref name="fps"/> caps its frames a second (0: <see cref="DefaultFps"/>), for an overlay over the game that must stay light (the companion, Ui/CompanionSprite.cs).
     /// </summary>
     internal static void Play(UIElement el, double ms, Action<double> step, Action? done = null, int fps = 0)
     {
@@ -62,7 +64,9 @@ public static partial class Motion
         var token = ++_token;
         Runs.AddOrUpdate(el, new Course { Step = step, Token = token });
         var a = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(ms)) { FillBehavior = FillBehavior.HoldEnd };
-        if (fps > 0) Timeline.SetDesiredFrameRate(a, fps);
+        // 60 a second at most unless a course asks for fewer (1.0.72): WPF's clock otherwise runs at the screen's rate, 165 a
+        // second on Steven's screen, for a glide or a glow no eye tells from 60
+        Timeline.SetDesiredFrameRate(a, fps > 0 ? fps : DefaultFps);
         a.Completed += (_, _) =>
         {
             if (!Runs.TryGetValue(el, out var r) || r.Token != token) return;

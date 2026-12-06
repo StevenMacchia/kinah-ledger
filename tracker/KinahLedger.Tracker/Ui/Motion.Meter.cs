@@ -239,8 +239,26 @@ public sealed class Odometer : FrameworkElement
     // one frame driver for every odometer rolling (the meter's rows): each frame moves them all, nothing is made per frame
     static readonly List<Odometer> RollingNow = new();
 
+    /// <summary>
+    /// The least time between two frames of the rolls (ms): about 60 a second on any screen. WPF's frame clock runs at the
+    /// screen's rate, so until 1.0.72 a fight's rolling figures were drawn 165 times a second on Steven's 165 Hz screen, twice
+    /// and more the work of 60 for no roll a player can tell apart. On a 60 Hz screen each frame still moves them.
+    /// </summary>
+    internal const double FrameMinMs = 13;
+    static long _lastFrame;
+
+    /// <summary>Whether a frame clock's tick (CompositionTarget.Rendering) comes <see cref="FrameMinMs"/> or more after <paramref name="last"/>, which it then moves on.</summary>
+    internal static bool FrameDue(ref long last)
+    {
+        long t = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (last != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(last, t).TotalMilliseconds < FrameMinMs && Motion.FrozenAt == null) return false;
+        last = t;
+        return true;
+    }
+
     static void Frame(object? sender, EventArgs e)
     {
+        if (!FrameDue(ref _lastFrame)) return;
         for (int i = RollingNow.Count - 1; i >= 0; i--)
         {
             var o = RollingNow[i];
