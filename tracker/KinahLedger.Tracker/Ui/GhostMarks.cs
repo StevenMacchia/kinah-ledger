@@ -84,7 +84,7 @@ static class GhostMarks
         /// <summary>Your bar's drawn end when the row knows it (an animated fill's width now), else from <see cref="You"/>.</summary>
         public Func<double?>? YouEnd;
         /// <summary>The row whose words the line and the chip never cross: the line is a short mark at the bar's foot there, the chip hidden.</summary>
-        public FrameworkElement? Row { get => _row; set { if (!ReferenceEquals(_row, value)) { _row = value; _face = null; _words = new(); } } }
+        public FrameworkElement? Row { get => _row; set { if (!ReferenceEquals(_row, value)) { _row = value; _face = null; _words = new(); _drawnFor = null; } } }
         FrameworkElement? _row;
         /// <summary>The chip may show (the Parser's own rows hide it while their PB chip says the same at a kill).</summary>
         public bool ChipAllowed = true;
@@ -118,9 +118,15 @@ static class GhostMarks
             _ratioTo = ratio; _deltaTo = p.Delta;
             // a new best: a glint across the chip once, as the kill is seen
             if (p.NewBest && !Equals(_glintFor, p) && !Motion.Still && was) { _glintFor = p; _glintAt = DateTime.UtcNow; Tick(true); }
-            if (!_ticking) Redraw();
+            // the same pace on the same bar (the clock's ticks between hits, a redraw for another row): nothing to draw again
+            // (1.0.72; the row's words are still checked, a figure beside the line may have grown)
+            // (the bar's drawn end too: a fill still sliding to its length moves the gap's start)
+            var drawn = (p.You, p.Ghost, p.Delta, p.NewBest, p.Final, p.Ahead, yourBar, YouEnd?.Invoke() ?? -1);
+            if (!_ticking && !drawn.Equals(_drawnFor)) Redraw();
+            _drawnFor = drawn;
             Recheck();
         }
+        (double, double, double, bool, bool, bool, double, double)? _drawnFor;
 
         readonly DrawingGroup _drawing = new();
         List<Rect> _words = new();
@@ -151,14 +157,39 @@ static class GhostMarks
 
         protected override void OnRender(DrawingContext dc) { _words = Words(); Redraw(); dc.DrawDrawing(_drawing); }
 
-        /// <summary>Once the row has laid out (its words moved with the new figures): its words read again, and drawn again if they moved.</summary>
+        /// <summary>
+        /// Once the row has laid out (its words moved with the new figures): its words read again, and drawn again if they
+        /// moved. At most every <see cref="RecheckMs"/> (1.0.72: each pace set walked the row's words, up to 25 times a second
+        /// in a fight); one asked for sooner runs when that time is up.
+        /// </summary>
         void Recheck()
         {
             if (_rechecking) return;
             _rechecking = true;
+            double since = System.Diagnostics.Stopwatch.GetElapsedTime(_recheckedAt).TotalMilliseconds;
+            if (_recheckedAt != 0 && since < RecheckMs && !Motion.Still)
+            {
+                _recheckTimer ??= new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Loaded, Dispatcher);
+                _recheckTimer.Tick -= RecheckDue; _recheckTimer.Tick += RecheckDue;
+                _recheckTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, RecheckMs - since));
+                _recheckTimer.Start();
+                return;
+            }
+            RecheckNow();
+        }
+
+        /// <summary>The least time between two reads of the row's words (ms).</summary>
+        const double RecheckMs = 100;
+        long _recheckedAt;
+        System.Windows.Threading.DispatcherTimer? _recheckTimer;
+        void RecheckDue(object? sender, EventArgs e) { _recheckTimer?.Stop(); RecheckNow(); }
+
+        void RecheckNow()
+        {
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
             {
                 _rechecking = false;
+                _recheckedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (Pace == null) return;
                 var now = Words();
                 bool moved = now.Count != _words.Count;
@@ -177,8 +208,11 @@ static class GhostMarks
             if (on) CompositionTarget.Rendering += OnFrame; else CompositionTarget.Rendering -= OnFrame;
         }
 
+        long _lastFrame;
+
         void OnFrame(object? sender, EventArgs e)
         {
+            if (!Odometer.FrameDue(ref _lastFrame)) return;   // about 60 a second on any screen (Odometer.FrameMinMs)
             var now = DateTime.UtcNow;
             double g = Math.Clamp((now - _glideAt).TotalMilliseconds / GlideMs, 0, 1), k = Motion.Out(g);
             if (!double.IsNaN(_ratioTo)) { _ratio = _ratioFrom + (_ratioTo - _ratioFrom) * k; _delta = _deltaFrom + (_deltaTo - _deltaFrom) * k; }

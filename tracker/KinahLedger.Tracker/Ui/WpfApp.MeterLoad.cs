@@ -108,7 +108,7 @@ public static partial class WpfApp
         feeder.Start();
 
         Dictionary<int, (double Ms, string Label)>? before = null;
-        long alloc0 = 0, sw0 = 0, swt0 = 0; int g0 = 0, g1 = 0, g2 = 0, frames0 = 0, draws0 = 0, clock0 = 0;
+        long alloc0 = 0, sw0 = 0, swt0 = 0; int g0 = 0, g1 = 0, g2 = 0, frames0 = 0, draws0 = 0, clock0 = 0, built0 = 0, set0 = 0;
         var clock = Stopwatch.StartNew();
         double measured = 0;
         var frame = new System.Windows.Threading.DispatcherFrame();
@@ -120,7 +120,7 @@ public static partial class WpfApp
             {
                 before = Threads(uiTid, feederTid);
                 alloc0 = GC.GetTotalAllocatedBytes(); g0 = GC.CollectionCount(0); g1 = GC.CollectionCount(1); g2 = GC.CollectionCount(2);
-                frames0 = frames; draws0 = MainWindow.ParserDraws; clock0 = MainWindow.MeterClockDraws; sw0 = HudWindow.ShareWatchTicks; swt0 = HudWindow.ShareWatchTime;
+                frames0 = frames; draws0 = MainWindow.ParserDraws; clock0 = MainWindow.MeterClockDraws; built0 = HudThemeLook.FightsBuilt; set0 = HudThemeLook.FightsSet; sw0 = HudWindow.ShareWatchTicks; swt0 = HudWindow.ShareWatchTime;
                 MainWindow.MeterDrawStats.Clear();
                 measured = clock.Elapsed.TotalSeconds;
                 var lv = w.ParserLiveForTest;
@@ -139,6 +139,7 @@ public static partial class WpfApp
                 var (d50, d95, dmax, dn) = MainWindow.MeterDrawStats.Stats();
                 Console.WriteLine($"  allocated {(GC.GetTotalAllocatedBytes() - alloc0) / span / 1e6:0.0} MB/s; collections gen0 {GC.CollectionCount(0) - g0}, gen1 {GC.CollectionCount(1) - g1}, gen2 {GC.CollectionCount(2) - g2}");
                 Console.WriteLine($"  redraws {(MainWindow.ParserDraws - draws0) / span:0.0}/s, clock draws {(MainWindow.MeterClockDraws - clock0) / span:0.0}/s, meter draw median {d50:0.00} ms, 95th {d95:0.00} ms, worst {dmax:0.0} ms ({dn} draws); frames {(frames - frames0) / span:0.0}/s; fed {fed:N0} hits");
+                Console.WriteLine($"  the look's fight panel: built {(HudThemeLook.FightsBuilt - built0) / span:0.0}/s, set in place {(HudThemeLook.FightsSet - set0) / span:0.0}/s");
                 Console.WriteLine($"  Share watch: {(HudWindow.ShareWatchTicks - sw0) / span:0.0} ticks/s, {TimeSpan.FromTicks(HudWindow.ShareWatchTime - swt0).TotalMilliseconds / span:0.000} ms/s on the window's thread");
                 frame.Continue = false;
             }

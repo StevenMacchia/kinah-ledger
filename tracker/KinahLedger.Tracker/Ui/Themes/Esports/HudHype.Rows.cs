@@ -34,25 +34,50 @@ sealed partial class HudHype
         var (total, word, group, held) = FootOf(e, now);
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        System.Windows.Documents.Run? figRun = null;
         TextBlock Pair(string w, string fig)
         {
             var t = Ht("", 12, Frozen(Mod.A(LimeInkC, .95)), FontWeights.Bold);
             t.Inlines.Add(new System.Windows.Documents.Run(w.ToUpperInvariant() + " "));
-            t.Inlines.Add(new System.Windows.Documents.Run(fig) { FontWeight = FontWeights.Bold, Foreground = White, FontSize = 13.5 });
+            t.Inlines.Add(figRun = new System.Windows.Documents.Run(fig) { FontWeight = FontWeights.Bold, Foreground = White, FontSize = 13.5 });
             return t;
         }
         var tp = Pair(L.T("Total"), total);
+        _footTotal = figRun; _footGroup = null; _footWord = word; _footHeld = held;
         EnergyMark.After(tp, 11.5, Frozen(Mod.A(Colors.White, .72)));   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(tp);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
-        if (word.Length > 0) right.Children.Add(Pair(word, group));
+        if (word.Length > 0) { right.Children.Add(Pair(word, group)); _footGroup = figRun; }
         if (held)
         {
             var avg = Mark(L.T("AVG"), size: 9.5); avg.Tag = "avg-badge"; avg.ToolTip = L.T(Encounter.AvgBadge); avg.Margin = new Thickness(6, 0, 0, 0);
             right.Children.Add(avg);
         }
         Grid.SetColumn(right, 1); g.Children.Add(right);
-        return AsFoot(Shaded(g), e, now);
+        return _foot = AsFoot(Shaded(g), e, now);
+    }
+
+    // the foot's figures, set in place by a hit or the clock (RefreshFight)
+    System.Windows.Documents.Run? _footTotal, _footGroup;
+    string _footWord = "";
+    bool _footHeld;
+    FrameworkElement? _foot;
+
+    /// <summary>The foot drawn says the same words as the fight now (only its figures move): it can be set in place.</summary>
+    bool FootFits(Encounter e, DateTime now)
+    {
+        if (_foot == null || _footTotal == null) return false;
+        var (_, word, _, held) = FootOf(e, now);
+        return word == _footWord && held == _footHeld && (word.Length > 0) == (_footGroup != null);
+    }
+
+    /// <summary>The foot's total and group figure set in place (<see cref="FootFits"/> said they can be).</summary>
+    void SetFoot(Encounter e, DateTime now)
+    {
+        var (total, _, group, _) = FootOf(e, now);
+        if (_footTotal != null && _footTotal.Text != total) _footTotal.Text = total;
+        if (_footGroup != null && _footGroup.Text != group) _footGroup.Text = group;
+        if (_foot != null) System.Windows.Automation.AutomationProperties.SetName(_foot, e.FootText(now));
     }
 
     /// <summary>The line between the party and you pinned below it: "2 MORE" between two lime dashes.</summary>

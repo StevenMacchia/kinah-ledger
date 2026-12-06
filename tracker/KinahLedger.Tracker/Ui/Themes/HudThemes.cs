@@ -238,7 +238,34 @@ abstract class HudThemeLook : HudStackLook, IHudMotionFrame
         DrawTimers(due, now);
     }
 
-    string _fightSig = "", _fightId = "", _fightEnd = "";
+    string _fightSig = "", _fightId = "", _fightEnd = "", _shapeSig = "";
+
+    /// <summary>
+    /// The fight's shape: what its panel is built from, everything in <see cref="HudStackLook.FightSig"/> but the figures
+    /// each hit and the clock move (damage, heals, the boss's HP, the time, the PB ghost's pace). While it holds, a look that
+    /// can (<see cref="RefreshFight"/>) sets its figures in place instead of building its panel again.
+    /// </summary>
+    protected string ShapeSig(Encounter e) =>
+        $"{e.Id}:{e.Outcome}:{e.Live}:{e.Waiting}:{e.HasDamage}:{e.Roster.Count}:{e.Boss}:{e.Title}:{e.Roster.Sum(f => f.Deaths)}:{ParserRows.ExpandedPref}:{ParserRows.HealBarsPref}:{Encounter.ActiveBasis}:{Encounter.BossOnly}:{e.GroupHealing > 0}:{EnergyMark.Sig}:{HpOf(e) != null}:{e.HeldAverage}:{FightWidth}:{KinahHidden}:{PartyBeforeHit(e)}";
+
+    /// <summary>
+    /// A hit or the clock's tick on a fight whose shape (<see cref="ShapeSig"/>) is the one drawn: the look sets its clock,
+    /// the boss's HP, its foot and its rows (<see cref="RefreshRows"/>) in place and says true; false (the default, and a
+    /// look's answer when anything it would set has no place yet) draws the panel anew with <see cref="DrawFight"/>.
+    /// 1.0.72: until then every hit and every tenth of a second of the clock built the whole panel again (head, HP bar, foot),
+    /// up to 25 times a second in a fight; a look that does this builds it only when its shape changes.
+    /// </summary>
+    protected virtual bool RefreshFight(Encounter e, DateTime now) => false;
+
+    /// <summary>For meter-load and the tests: fight panels built (<see cref="DrawFight"/>) and set in place (<see cref="RefreshFight"/>), every look.</summary>
+    internal static int FightsBuilt, FightsSet;
+
+    /// <summary>The rows shown by <see cref="PutRows"/>, set again in place (where they are).</summary>
+    protected void RefreshRows(Encounter e, DateTime now)
+    {
+        if (Meter is { } m) { m.Moves = Moves; m.Show(e, now); }
+        else Rows.Show(e, now);
+    }
 
     public sealed override void ShowFight(Encounter? e, DateTime now)
     {
@@ -246,7 +273,9 @@ abstract class HudThemeLook : HudStackLook, IHudMotionFrame
         var sig = FightSig(e, now);
         if (sig == _fightSig) return;
         _fightSig = sig;
-        DrawFight(e, now);
+        var shape = e == null ? "" : ShapeSig(e);
+        if (e == null || shape != _shapeSig || !RefreshFight(e, now)) { DrawFight(e, now); _shapeSig = shape; if (e != null) FightsBuilt++; }
+        else FightsSet++;
         if (e == null) { _fightId = ""; _fightEnd = ""; return; }
         bool started = e.Live && !e.Waiting && e.HasDamage && e.Id != _fightId;
         if (e.Live && !e.Waiting && e.HasDamage) _fightId = e.Id;
@@ -266,7 +295,7 @@ abstract class HudThemeLook : HudStackLook, IHudMotionFrame
         if (_timers is { } t) DrawTimers(t.Items, t.Now);
     }
 
-    public override void ApplyWidth() { _fightSig = ""; ShowFight(_lastFight, _lastNow); }
+    public override void ApplyWidth() { _fightSig = ""; _shapeSig = ""; ShowFight(_lastFight, _lastNow); }
 
     // ---- helpers a look draws with
 
