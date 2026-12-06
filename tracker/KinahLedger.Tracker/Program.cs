@@ -6636,6 +6636,34 @@ options: --process aion[,other]");
             shown = mainTab;
             Task.Run(() => mh.TickAsync(frame, 1)).GetAwaiter().GetResult();
             Check($"  a board layout that reads only unnamed listings gives way to the search results ({lostBoard}, {mh.Pending} queued)", lostBoard && mh.Pending == 1 && mh.Layout?.Kinds?.Contains("unit") == true);
+
+            // the World Market (1.0.73; Steven, 2026-12-06: "compare world market vs server prices"): its asks go to the site in a
+            // batch of their own under the region and faction's World Market key, and never price this server or the drops
+            Check("the World Market's key is the region's and the faction's",
+                ServerKeys.World("na_e", "Siel (Elyos)") == "na_e-world-elyos" && ServerKeys.World("eu", "Israphel (Asmodian)") == "eu-world-asmodian" && ServerKeys.World("na_e", "Siel") == null);
+            var worldScreen = new List<OcrLineBox>
+            {
+                L(140, 20, new[] { ("World", 420, 70), ("Market", 494, 90) }),
+                L(200, 20, new[] { ("Item", 420, 40), ("Quantity", 900, 80), ("Unit", 1050, 40), ("Price", 1094, 50), ("Total", 1250, 50), ("Price", 1304, 50) }),
+                L(240, 20, new[] { ("Raw", 450, 30), ("Leather", 484, 60), ("5", 930, 20), ("15,000", 1080, 60), ("75,000", 1270, 60), ("2d", 1380, 20), ("23h", 1404, 30) }),
+                L(280, 20, new[] { ("Raw", 450, 30), ("Leather", 484, 60), ("20", 930, 20), ("15,400", 1080, 60), ("308,000", 1270, 70), ("1d", 1380, 20), ("4h", 1404, 30) }),
+            };
+            var wsent = new List<PriceBatch>();
+            var wm = new MarketCapture(new Settings(), items, null, "Siel (Elyos)") { Send = (b, _) => { wsent.Add(b); return Task.FromResult(new SendResult(true, 202, null, "{\"ok\":true}")); }, Read = (r, sc, bo) => Task.FromResult(worldScreen) };
+            var boardBefore = PriceBook.QuoteOf("Raw Leather")?.Price;
+            Task.Run(() => wm.TickAsync(frame, 1)).GetAwaiter().GetResult();
+            Check($"World Market listings are read and queued, the lowest per item ({wm.Pending} queued, {wm.WorldRead} read)", wm.Layout?.World == true && wm.Pending == 1 && wm.WorldRead == 1 && wm.Detected);
+            Check("  and never price this server's drops", PriceBook.QuoteOf("Raw Leather")?.Price == boardBefore);
+            Task.Run(() => wm.TickAsync(frame, 1)).GetAwaiter().GetResult();
+            Check("  the same ask seen again is not queued twice", wm.Pending == 1);
+            Check("  they go out alone, under the World Market's key",
+                Task.Run(() => wm.FlushAsync()).GetAwaiter().GetResult() && wsent.Count == 1 && wsent[0].server_key == "na_e-world-elyos" && wsent[0].asks.Count == 1 && wsent[0].asks[0].unit_price == 15_000 && wm.WorldShared == 1 && wm.Pending == 0);
+            wm.QueueTyped("Spiritstone", 7_600);
+            Task.Run(() => wm.TickAsync(frame, 1)).GetAwaiter().GetResult();
+            var shareWorld = Task.Run(() => wm.ShareNowAsync(frame, 1)).GetAwaiter().GetResult();
+            Check($"  a server price and a World Market one in the same flush go in two batches ({string.Join(", ", wsent.Skip(1).Select(b => b.server_key + ":" + b.asks.Count))})",
+                wsent.Count == 3 && wsent[1].server_key == "na_e-siel-elyos" && wsent[1].asks.All(a => a.item == "Spiritstone") && wsent[2].server_key == "na_e-world-elyos" && wsent[2].asks.All(a => a.item == "Raw Leather"));
+            Check($"  Share on the World Market sends it again and says where it went ({shareWorld.Note})", shareWorld.Sent && shareWorld.Asks == 1 && shareWorld.Note.Contains("World Market"));
         }
         finally { PriceBook.PathOverride = keepPrices; PriceBook.Reset(); }
         return ok;
