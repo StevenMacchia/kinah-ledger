@@ -454,6 +454,17 @@ public static class ServerKeys
         var slug = Regex.Replace((server ?? "").ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
         return slug.Length == 0 ? region : $"{region}-{slug}";
     }
+
+    /// <summary>
+    /// The World Market the server's players share (from 2026-11-25 every server of a region and faction trades there): the
+    /// site's reserved key "na_e-world-elyos" for "na_e" and "Siel (Elyos)". Its prices are filed there and never as the
+    /// server's. Null when the server names no faction.
+    /// </summary>
+    public static string? World(string region, string server)
+    {
+        var m = Regex.Match(Build(region, server), @"-(elyos|asmodian)$");
+        return m.Success && !string.IsNullOrWhiteSpace(region) ? $"{region}-world-{m.Groups[1].Value}" : null;
+    }
 }
 
 public static class Uploader

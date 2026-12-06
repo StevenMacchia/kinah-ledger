@@ -21,6 +21,8 @@ public sealed class MarketCapture
     readonly object _lock = new();
     readonly Dictionary<string, DateTime> _seen = new();
     readonly List<PriceAsk> _pending = new();
+    /// <summary>World Market asks: their own batch, filed under the region and faction's World Market (<see cref="WorldKey"/>), never the server's.</summary>
+    readonly List<PriceAsk> _worldPending = new();
     readonly List<PriceSale> _sales = new();
     readonly List<PriceExpired> _expired = new();
     readonly HashSet<string> _items = new();
@@ -48,6 +50,8 @@ public sealed class MarketCapture
     public string Server { get; set; }
     public string Region { get; set; }
     public string ServerKey => ServerKeys.Build(Region, Server);
+    /// <summary>Where World Market asks go: "na_e-world-elyos", shared by every server of the region and faction. Null without a faction.</summary>
+    public string? WorldKey => ServerKeys.World(Region, Server);
     /// <summary>The Share switch: asks, sales and typed prices are queued for the site only while it is on.</summary>
     public bool Sharing => _upload.Enabled;
     public MarketLayout? Layout { get; private set; }
@@ -71,11 +75,14 @@ public sealed class MarketCapture
     /// <summary>How each batch goes out; tests swap in a fake site.</summary>
     public Func<PriceBatch, UploadSettings, Task<SendResult>> Send { get; set; } = Uploader.SendPricesAsync;
     public int Items { get { lock (_lock) return _items.Count; } }
-    public int Pending { get { lock (_lock) return _pending.Count + _sales.Count + _expired.Count; } }
+    public int Pending { get { lock (_lock) return _pending.Count + _worldPending.Count + _sales.Count + _expired.Count; } }
     /// <summary>The player's own sales and expiries read from the chat this session, and how many of those went out.</summary>
     public int SalesSeen { get; private set; }
-    /// <summary>World Market asks and sale lines seen and kept off this server's prices (from 2026-11-25).</summary>
+    /// <summary>World Market sale, listing and expiry lines from the chat: kept off this server's prices and timings (from 2026-11-25).</summary>
     public int WorldSkipped { get; private set; }
+    /// <summary>World Market asks read (repeats included), and how many went to the site as the World Market's (1.0.73).</summary>
+    public int WorldRead { get; private set; }
+    public int WorldShared { get; private set; }
     public int ExpiredSeen { get; private set; }
     public int SalesShared { get; private set; }
     public DateTime LastReadAt { get; private set; } = DateTime.MinValue;
@@ -112,9 +119,11 @@ public sealed class MarketCapture
         var rows = await MarketReader.ReadRowsAsync(layout, scale, Read);
         Reads++; LastReadAt = DateTime.UtcNow;
         var (asks, listingRows, unnamed) = ReadAsks(layout, rows);
-        if (layout.World) { WorldSkipped += asks.Count; asks.Clear(); }   // the World Market: every server's listings, none of them this server's price
+        // the World Market: every server's listings of the region and faction, none of them this server's price. They go to the
+        // site on their own, as the World Market's (1.0.73), and never reach this server's board or the drops' values
         bool open = asks.Count > 0 || listingRows > 0;
         if (open && (now - SeenAt).TotalSeconds > OpeningGapSec) BeginOpening(now);
+        if (layout.World) { QueueWorld(asks, now, again: false); asks = new List<MarketAsk>(); }
         foreach (var ask in asks)
         {
             AsksRead++; _openAsks++; _openItems.Add(ask.Item);
@@ -187,6 +196,39 @@ public sealed class MarketCapture
             else { OffBoard++; CrashLog.NoteBurst($"Market: {a} not shared: no board price for it within {ListingNearX}x"); }
         }
         return (asks, l.Rows, l.Rows > 0 && l.Item == null);
+    }
+
+    /// <summary>
+    /// World Market asks (1.0.73; Steven, 2026-12-06: "compare world market vs server prices"): queued for the site under the
+    /// region and faction's World Market (<see cref="WorldKey"/>), in a batch of their own. They are never this server's
+    /// price: not observed in the PriceBook (the drops' values), never sent under the server's key. <paramref name="again"/>:
+    /// the player pressed Share, so asks shared minutes ago go again.
+    /// </summary>
+    void QueueWorld(List<MarketAsk> asks, DateTime now, bool again)
+    {
+        var world = WorldKey;
+        foreach (var ask in asks)
+        {
+            WorldRead++; AsksRead++; _openAsks++; _openItems.Add(ask.Item);
+            bool fresh, queued = false;
+            lock (_lock)
+            {
+                var key = "world|" + ask.Key;
+                fresh = again || !_seen.TryGetValue(key, out var at) || (now - at).TotalMinutes >= _cfg.RepeatMinutes;
+                if (fresh && Sharing && world != null)
+                {
+                    _seen[key] = now;
+                    _items.Add(ask.Item);
+                    if (!Shareable(ask.Item, ask.UnitPrice, ask.Qty)) Unshareable++;
+                    else
+                    {
+                        if (_pending.Count + _worldPending.Count + _sales.Count + _expired.Count == 0) _firstPendingAt = now;
+                        if (_worldPending.Count < 2000) { _worldPending.Add(new PriceAsk(ask.Item.Trim(), ask.UnitPrice, ask.Qty, now.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"))); queued = true; }
+                    }
+                }
+            }
+            if (fresh) { AsksSeen++; LastAsk = ask.ToString(); if (queued) _openQueued++; }
+        }
     }
 
     DateTime _openedAt = DateTime.MinValue;
@@ -345,9 +387,9 @@ public sealed class MarketCapture
         {
             lock (_lock)
             {
-                int n = _pending.Count + _sales.Count + _expired.Count;
+                int n = _pending.Count + _worldPending.Count + _sales.Count + _expired.Count;
                 if (DateTime.UtcNow < _holdUntil) return false;   // the site asked to wait (429)
-                return n > 0 && (_pending.Count >= _cfg.BatchSize || (DateTime.UtcNow - _firstPendingAt).TotalSeconds >= _cfg.FlushSec);
+                return n > 0 && (_pending.Count >= _cfg.BatchSize || _worldPending.Count >= _cfg.BatchSize || (DateTime.UtcNow - _firstPendingAt).TotalSeconds >= _cfg.FlushSec);
             }
         }
     }
@@ -359,8 +401,68 @@ public sealed class MarketCapture
     public async Task<bool> FlushAsync()
     {
         await _flushGate.WaitAsync();
-        try { return await FlushCoreAsync(); }
+        try
+        {
+            // the server's batch and the World Market's go out apart (two keys); true when each one that had something went out
+            int server, world;
+            lock (_lock) { server = _pending.Count + _sales.Count + _expired.Count; world = _worldPending.Count; }
+            bool any = false, failed = false;
+            if (server > 0) { if (await FlushCoreAsync()) any = true; else failed = true; }
+            if (world > 0) { if (await FlushWorldAsync()) any = true; else failed = true; }
+            return any && !failed;
+        }
         finally { _flushGate.Release(); }
+    }
+
+    /// <summary>Sends one batch of World Market asks under the region and faction's World Market key; like the server's batch, a refusal is dropped and anything else is kept for the next try.</summary>
+    async Task<bool> FlushWorldAsync()
+    {
+        List<PriceAsk> batch;
+        lock (_lock)
+        {
+            if (_worldPending.Count == 0 || DateTime.UtcNow < _holdUntil) return false;
+            batch = _worldPending.Take(_cfg.BatchSize).ToList();
+        }
+        var world = WorldKey;
+        if (string.IsNullOrWhiteSpace(_upload.PricesUrl) || world == null)
+        {
+            lock (_lock) { _worldPending.RemoveRange(0, batch.Count); NotSent += batch.Count; _firstPendingAt = DateTime.UtcNow; }
+            return false;
+        }
+        var res = await Send(new PriceBatch(RunPayload.AppVersion, world, InstallId.Get(), batch), _upload);
+        string? note = null;
+        lock (_lock)
+        {
+            if (res.Ok)
+            {
+                _worldPending.RemoveRange(0, batch.Count);
+                Shared += batch.Count; WorldShared += batch.Count; LastError = "";
+                note = $"market prices: the site took {batch.Count:N0} World Market price{(batch.Count == 1 ? "" : "s")} ({world})";
+            }
+            else if (res.Refused)
+            {
+                _worldPending.RemoveRange(0, batch.Count);
+                Refused += batch.Count;
+                var why = res.Status + (res.Field.Length > 0 ? " " + res.Field : "");
+                LastError = L.F(batch.Count == 1 ? "the site refused {0} price ({1}); not sent again" : "the site refused {0} prices ({1}); not sent again", batch.Count.ToString("N0"), why);
+                note = $"market prices: the site answered {why} to World Market prices; {batch.Count} dropped, not sent again";
+                _firstPendingAt = DateTime.UtcNow;
+            }
+            else
+            {
+                if (res.TooMany || res.RetryAfter != null)
+                {
+                    var wait = res.RetryAfter ?? TimeSpan.FromMinutes(1);
+                    _holdUntil = DateTime.UtcNow + wait;
+                    LastError = L.F("the site asked to wait {0} s", Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)));
+                }
+                else LastError = L.T("couldn't reach the site");
+                _firstPendingAt = DateTime.UtcNow;
+                if (_worldPending.Count > 500) _worldPending.RemoveRange(0, _worldPending.Count - 500);
+            }
+        }
+        if (note != null) CrashLog.NoteBurst(note);
+        return res.Ok;
     }
 
     /// <summary>
@@ -382,10 +484,14 @@ public sealed class MarketCapture
         Reads++; LastReadAt = DateTime.UtcNow;
         var now = DateTime.UtcNow; int n = 0; var names = new HashSet<string>();
         var shareAsks = ReadAsks(layout, rows).Asks;
-        if (layout.World)
+        if (layout.World && shareAsks.Count > 0)
         {
-            WorldSkipped += shareAsks.Count;
-            return (0, 0, false, L.T("This is the World Market. Its prices are every server's, so only your own server's Market is shared."));
+            // the World Market's own batch, under the region and faction's World Market: never this server's prices
+            QueueWorld(shareAsks, now, again: true);
+            bool wsent = true;
+            for (int i = 0; i < 20 && Pending > 0; i++) if (!await FlushAsync()) { wsent = false; break; }
+            return (shareAsks.Count, shareAsks.Select(a => a.Item).Distinct(StringComparer.OrdinalIgnoreCase).Count(), wsent,
+                wsent ? L.T("This is the World Market. Its prices go to the site as your region's World Market, never as your server's.") : LastError.Length > 0 ? LastError : L.T("nothing could be sent"));
         }
         foreach (var ask in shareAsks)
         {
