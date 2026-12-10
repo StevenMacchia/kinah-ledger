@@ -619,9 +619,37 @@ sealed partial class HudPrism : ModernLook
 
     // ================================================================ the fight
 
+    /// <summary>The panel's parts a hit or the clock sets in place (RefreshFight).</summary>
+    readonly FightInPlace _fp = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the rows and the foot set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        var hp = HpOf(e);
+        var (total, word, group, held) = FootOf(e, now);
+        if (!_fp.Fits(e, hp, word, held)) return false;
+        _fp.SetClock(Clock(e, now));
+        if (hp is { } h) { _fp.SetHp(h); HpGhost(_fp.HpTrack!, e, h, now, 0); HpWords(_fp.HpText!, e, h); }
+        RefreshRows(e, now);
+        if (e.HasDamage) _fp.SetFoot(total, group, e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP in words: "47%  ·  1.84M left".</summary>
+    void HpWords(TextBlock hl, Encounter e, double hp)
+    {
+        var pct = $"{Math.Round(hp * 100):0}%";
+        var left = HpLeftText(e);
+        if (!_fp.HpChanged(hl, $"{pct}|{left}|{hp < .34}")) return;
+        hl.Inlines.Clear();
+        hl.Inlines.Add(new System.Windows.Documents.Run(pct) { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0xA4)) : White });
+        if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Medium });
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _fp.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 10;
         _fight.Width = w;
@@ -646,6 +674,7 @@ sealed partial class HudPrism : ModernLook
                 right.Children.Add(st);
             }
             var clock = Tt(Clock(e, now), 18, White, FontWeights.Bold); clock.Tag = "fight-clock";
+            _fp.Clock = clock;
             right.Children.Add(clock);
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
@@ -663,9 +692,11 @@ sealed partial class HudPrism : ModernLook
             {
                 // the boss's HP: a slim cut-glass line, rose with a light along its top, diamond notches at the thirds
                 var track = new Grid { Height = 5, Margin = new Thickness(0, 7, 0, 0) };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _fp.Hp = hp;
+                // the fill reads _fp.Hp when drawn, so a hit sets it and draws the bar again in place (RefreshFight)
+                track.Children.Add(_fp.HpBar = new TacSketch((dc, s) =>
                 {
-                    double y = .5, h = 4, x1 = s.Width * Math.Clamp(hp, 0, 1);
+                    double y = .5, h = 4, x1 = s.Width * Math.Clamp(_fp.Hp, 0, 1);
                     dc.DrawRectangle(Frozen(Mod.A(Colors.Black, .45)), null, new Rect(0, y, s.Width, h));
                     dc.DrawRectangle(Frozen(Mod.A(Colors.White, .14)), null, new Rect(0, y, s.Width, h));
                     if (x1 > .5)
@@ -681,12 +712,12 @@ sealed partial class HudPrism : ModernLook
                     }
                 }));
                 HpGhost(track, e, hp, now, 0);
+                _fp.HpTrack = track;
                 _fightBody.Children.Add(track);
                 var hl = new TextBlock { FontFamily = Mod.Face, FontSize = 10.5, Foreground = Soft, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) };
                 System.Windows.Documents.Typography.SetNumeralAlignment(hl, FontNumeralAlignment.Tabular);
-                hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0xA4)) : White });
-                var left = HpLeftText(e);
-                if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Medium });
+                HpWords(hl, e, hp);
+                _fp.HpText = hl;
                 hl.Tag = "hp-text";
                 _fightBody.Children.Add(hl);
                 _fightBody.Children.Add(new Border { Height = 6 });   // the crown's prism rises into this room and the line's

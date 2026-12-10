@@ -103,21 +103,23 @@ sealed partial class HudAsmodian
             var t = new TextBlock { FontFamily = Mod.Face, FontSize = 11, FontWeight = FontWeights.Medium, Foreground = Quiet, VerticalAlignment = VerticalAlignment.Center };
             System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
             t.Inlines.Add(new System.Windows.Documents.Run(w + " "));
-            t.Inlines.Add(new System.Windows.Documents.Run(fig) { FontWeight = FontWeights.Bold, Foreground = White, FontSize = 12 });
+            t.Inlines.Add(_fp.Fig(new System.Windows.Documents.Run(fig) { FontWeight = FontWeights.Bold, Foreground = White, FontSize = 12 }));
             return t;
         }
         var tp = Pair(L.T("Total"), total);
+        var totalRun = _fp.Last;
+        System.Windows.Documents.Run? groupRun = null;
         EnergyMark.After(tp, 11, Quiet);   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(tp);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
-        if (word.Length > 0) right.Children.Add(Pair(word, group));
+        if (word.Length > 0) { right.Children.Add(Pair(word, group)); groupRun = _fp.Last; }
         if (held)
         {
             var avg = Chip(L.T("AVG"), Soft, CrimC, size: 8.5); avg.Tag = "avg-badge"; avg.ToolTip = L.T(Encounter.AvgBadge); avg.Margin = new Thickness(6, 0, 0, 0);
             right.Children.Add(avg);
         }
         Grid.SetColumn(right, 1); g.Children.Add(right);
-        return AsFoot(g, e, now);
+        return _fp.Foot(AsFoot(g, e, now), totalRun, groupRun, word, held);
     }
 
     /// <summary>The line between the party and you pinned below it: "2 MORE" between two crimson rules.</summary>

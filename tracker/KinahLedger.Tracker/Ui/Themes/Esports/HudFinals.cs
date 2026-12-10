@@ -358,9 +358,48 @@ sealed partial class HudFinals : ModernLook
 
     // ================================================================ the meter
 
+    /// <summary>The panel's parts a hit or the clock sets in place (RefreshFight).</summary>
+    readonly FightInPlace _fp = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the rows and the foot set where they are, the lead changing hands told as a build tells it (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        var hp = HpOf(e);
+        var (total, word, group, held) = FootOf(e, now);
+        if (!_fp.Fits(e, hp, word, held)) return false;
+        var before = Meter?.Members.ToDictionary(m => m.Id, m => m.Rank) ?? new Dictionary<long, int>();
+        _fp.SetClock(Clock(e, now));
+        if (hp is { } h) { _fp.SetHp(h); HpGhost(_fp.HpTrack!, e, h, now, 1.5); HpWords(_fp.HpText!, e, h); }
+        RefreshRows(e, now);
+        if (e.HasDamage) _fp.SetFoot(total, group, e, now);
+        LeadChange(e, before);
+        return true;
+    }
+
+    /// <summary>The boss's HP at its bar's right: "47%  ·  1.84M left".</summary>
+    void HpWords(TextBlock words, Encounter e, double hp)
+    {
+        var pct = $"{Math.Round(hp * 100):0}%";
+        var left = HpLeftText(e);
+        if (!_fp.HpChanged(words, $"{pct}|{left}|{hp < .34}")) return;
+        words.Inlines.Clear();
+        words.Inlines.Add(new System.Windows.Documents.Run(pct) { FontWeight = FontWeights.SemiBold, Foreground = hp < .34 ? Frozen(HpBC) : White });
+        if (left.Length > 0) words.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left));
+    }
+
+    /// <summary>The lead changing hands while the fight runs: the trophy rises onto the new leader and a glint sweeps the bars.</summary>
+    void LeadChange(Encounter e, Dictionary<long, int> before)
+    {
+        var lead = Meter?.Members.FirstOrDefault(m => m.Rank == 1 && !m.CpOnly && !m.Pvp);
+        long id = lead?.Id ?? 0;
+        if (e.Id == _leadFight && id != 0 && _leadId != 0 && id != _leadId && e.Live && !e.Waiting && Moves) LeadChanged(id, before.TryGetValue(id, out var was) ? was : Meter?.Members.Count ?? 1);
+        _leadFight = e.Id; _leadId = id;
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _fp.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); _confetti.Children.Clear(); _pyro.Children.Clear(); _plateUp = false; _leadFight = ""; _leadId = 0; PlaceTimers(); return; }
         double w = FightWidth - 8;
         _fight.Width = w;
@@ -386,6 +425,7 @@ sealed partial class HudFinals : ModernLook
                 right.Children.Add(oc);
             }
             var clock = T(Clock(e, now), 20, White, FontWeights.SemiBold); clock.Tag = "fight-clock";
+            _fp.Clock = clock;
             right.Children.Add(clock);
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
@@ -407,13 +447,15 @@ sealed partial class HudFinals : ModernLook
                 var hpLine = new Grid { Margin = new Thickness(0, 7, 0, 0) };
                 hpLine.ColumnDefinitions.Add(new ColumnDefinition()); hpLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _fp.Hp = hp;
+                // the fill reads _fp.Hp when drawn, so a hit sets it and draws the bar again in place (RefreshFight)
+                track.Children.Add(_fp.HpBar = new TacSketch((dc, s) =>
                 {
                     var r = new Rect(0, 0, s.Width, s.Height);
                     var shape = Mod.Pill(r, 1.5);
                     dc.DrawGeometry(Frozen(Color.FromRgb(0x24, 0x22, 0x22)), Mod.P(Mod.Br(AuC, .22), .8), shape);
                     dc.PushClip(shape);
-                    double x1 = s.Width * Math.Clamp(hp, 0, 1);
+                    double x1 = s.Width * Math.Clamp(_fp.Hp, 0, 1);
                     if (x1 > .5)
                     {
                         dc.DrawRectangle(Mod.Grad(false, (HpAC, 0), (HpBC, 1)), null, new Rect(0, 0, x1, s.Height));
@@ -423,12 +465,12 @@ sealed partial class HudFinals : ModernLook
                     dc.Pop();
                 }));
                 HpGhost(track, e, hp, now, 1.5);
+                _fp.HpTrack = track;
                 hpLine.Children.Add(track);
                 var words = T("", 12, Soft, FontWeights.Normal);
                 words.Margin = new Thickness(10, 0, 0, 0);
-                words.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.SemiBold, Foreground = hp < .34 ? Frozen(HpBC) : White });
-                var left = HpLeftText(e);
-                if (left.Length > 0) words.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left));
+                HpWords(words, e, hp);
+                _fp.HpText = words;
                 words.Tag = "hp-text";
                 Grid.SetColumn(words, 1); hpLine.Children.Add(words);
                 _fightBody.Children.Add(hpLine);
@@ -444,11 +486,7 @@ sealed partial class HudFinals : ModernLook
         }
         _fight.Visibility = Visibility.Visible;
         PlaceTimers();
-        // the lead changing hands while the fight runs: the trophy rises onto the new leader and a glint sweeps the bars
-        var lead = Meter?.Members.FirstOrDefault(m => m.Rank == 1 && !m.CpOnly && !m.Pvp);
-        long id = lead?.Id ?? 0;
-        if (e.Id == _leadFight && id != 0 && _leadId != 0 && id != _leadId && e.Live && !e.Waiting && Moves) LeadChanged(id, before.TryGetValue(id, out var was) ? was : Meter?.Members.Count ?? 1);
-        _leadFight = e.Id; _leadId = id;
+        LeadChange(e, before);
     }
 
     /// <summary>The rows shown now, top first, as the look built them.</summary>

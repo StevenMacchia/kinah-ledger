@@ -459,8 +459,47 @@ sealed partial class HudVhs : HudThemeLook, IThemeCard
                 e.Outcome == "wipe" ? Br(0xFF6A5C) : e.Outcome is "kill" or "cleared" ? Br(MintTextC) : Dim, Face));
     }
 
+    /// <summary>What of the panel a hit or the clock sets in place (RefreshFight): the clock, the HP row and the foot as this build shows them.</summary>
+    readonly FightInPlace _fp = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the rows and the foot set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        var hp = HpOf(e);
+        var ff = FootOf(e, now);
+        if (!_fp.Fits(e, hp, ff.Label, ff.Held)) return false;
+        _fp.SetClock(Clock(e, now));
+        if (hp is double h)
+        {
+            _hpShare = h; Share(_hpTrack, _hpFill, h);
+            var fill = HpFill(h);
+            if (_hpFill.Background != fill) _hpFill.Background = fill;
+            HpGhost(_hpTrack, e, h, now, 0);
+            HpWords(e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _fp.SetFoot(ff.Total, ff.Dps, e, now);
+        return true;
+    }
+
+    /// <summary>The HP bar's fill: red, hotter under a third.</summary>
+    Brush HpFill(double hp) => hp < .34 ? HpLow : Deck ? HpDeck : Red;
+    static readonly Brush HpLow = Br(0xFF2020), HpDeck = Br(0xFF5A3C);
+
+    /// <summary>The boss's HP in words: "47%  1.84M LEFT".</summary>
+    void HpWords(Encounter e, double hp)
+    {
+        var pct = $"{Math.Round(hp * 100):0}%";
+        var left = HpLeftText(e);
+        if (!_fp.HpChanged(_hpText, $"{pct}|{left}|{hp < .34}")) return;
+        _hpText.Inlines.Clear();
+        _hpText.Inlines.Add(Rn(pct, hp < .34 ? Br(0xFF8A7C) : _text, 12.5, FontWeights.Bold));
+        _hpText.Inlines.Add(Rn("  " + left.ToUpper(System.Globalization.CultureInfo.CurrentCulture), _label, 10, FontWeights.SemiBold));
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
+        _fp.Clear();
         if (e == null) { _cam.Root.Visibility = Visibility.Collapsed; _rowsHost.Children.Clear(); _foot.Content = null; _title.Text = ""; _hpShare = -1; return; }
         _cam.Root.Width = FightWidth;
         _channel = $"CH {1 + (int)(Hash(e.Title) * 12):00}";
@@ -482,20 +521,20 @@ sealed partial class HudVhs : HudThemeLook, IThemeCard
         _ready.Visibility = Visibility.Collapsed;
         _clock.Text = Clock(e, now); _clock.FontSize = Deck ? 20 : 19;
         _clock.Foreground = Deck ? Br(VfdC) : e.Live ? Yellow : White;
+        _fp.Clock = _clock;
         if (HpOf(e) is double hp)
         {
             _hpShare = hp; Share(_hpTrack, _hpFill, hp);
-            _hpFill.Background = hp < .34 ? Br(0xFF2020) : Deck ? Br(0xFF5A3C) : Red;
+            _hpFill.Background = HpFill(hp);
             HpGhost(_hpTrack, e, hp, now, 0);
-            _hpText.Inlines.Clear();
-            _hpText.Inlines.Add(Rn($"{Math.Round(hp * 100):0}%", hp < .34 ? Br(0xFF8A7C) : _text, 12.5, FontWeights.Bold));
-            _hpText.Inlines.Add(Rn("  " + HpLeftText(e).ToUpper(System.Globalization.CultureInfo.CurrentCulture), _label, 10, FontWeights.SemiBold));
+            _fp.HpTrack = _hpTrack; _fp.HpText = _hpText;
+            HpWords(e, hp);
             _hpRow.Visibility = Visibility.Visible;
         }
         else _hpRow.Visibility = Visibility.Collapsed;
         PutRows(_rowsHost, e, now, FightWidth - Side);
         _rowsHost.Visibility = Visibility.Visible;
-        if (e.HasDamage) _foot.Content = VhsRows.Foot(e, now, Deck);
+        if (e.HasDamage) _foot.Content = VhsRows.Foot(e, now, Deck, _fp);
         _foot.Visibility = _foot.Content != null ? Visibility.Visible : Visibility.Collapsed;
         _cam.Root.Visibility = Visibility.Visible;
     }
