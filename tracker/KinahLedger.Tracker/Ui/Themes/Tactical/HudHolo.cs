@@ -398,11 +398,49 @@ sealed partial class HudHolo : TacticalLook
 
     // ================================================================ the fight
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TextBlock? _clockText;
+    StackPanel? _hpWords;
+    Grid? _hpTrack;
+    UIElement? _hpBar;
+    double _hp;
+    readonly FightInPlace.Foot _footIn = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        FightInPlace.Put(_clockText, Clock(e, now));
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, 0);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP after its line: "47%  1.82M left".</summary>
+    static void HpWords(StackPanel words, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(words, FightInPlace.HpSig(e, hp))) return;
+        words.Children.Clear();
+        words.Children.Add(Tt($"{Math.Round(hp * 100):0}%", 14, hp < .34 ? Coral : White, Face, FontWeights.Bold));
+        var left = HpLeftText(e);
+        if (left.Length > 0) { var lt = Tt("  " + left, 12, Lite, Face, FontWeights.SemiBold); lt.Margin = new Thickness(0, 1, 0, 0); words.Children.Add(lt); }
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         StripFollowsFight(e);
         _fightBody.Children.Clear();
         _outcomeEl = _clockEl = null;
+        _clockText = null; _hpWords = null; _hpTrack = null; _hpBar = null; _footIn.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 10;
         _fight.Width = w;
@@ -423,7 +461,7 @@ sealed partial class HudHolo : TacticalLook
             var outcome = OutcomeText(e);
             if (outcome.Length > 0) { var ot = Tt(outcome.ToUpperInvariant(), 10.5, e.Outcome == "wipe" ? Coral : Green, Small, FontWeights.Bold); ot.Margin = new Thickness(0, 1, 8, 0); right.Children.Add(ot); _outcomeEl = ot; }
             var clockFig = Tt(Clock(e, now), 17, e.Live ? Amber : Pale, Face, FontWeights.Bold);
-            right.Children.Add(clockFig); _clockEl = clockFig;
+            right.Children.Add(clockFig); _clockEl = clockFig; _clockText = clockFig;
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
         _fightBody.Children.Add(head);
@@ -440,9 +478,11 @@ sealed partial class HudHolo : TacticalLook
                 var hpRow = new Grid { Margin = new Thickness(0, 4, 0, 5) };
                 hpRow.ColumnDefinitions.Add(new ColumnDefinition()); hpRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _hp = hp;
+                // the line reads _hp when drawn, so a hit sets it and draws the line again in place (RefreshFight)
+                track.Children.Add(_hpBar = new TacSketch((dc, s) =>
                 {
-                    double y = s.Height / 2, x1 = s.Width * hp;
+                    double y = s.Height / 2, x1 = s.Width * _hp;
                     dc.DrawRectangle(Frozen(Tac.A(Color.FromRgb(0xFF, 0x8A, 0x7A), .18)), null, new Rect(0, y - 2.5, s.Width, 5));
                     // the coral line glowing: a wide faint band under a bright core
                     dc.DrawRectangle(Frozen(Tac.A(CoralC, .22)), null, new Rect(0, y - 4.5, x1, 9));
@@ -452,11 +492,11 @@ sealed partial class HudHolo : TacticalLook
                     for (int k = 1; k <= 2; k++) { double x = Math.Round(s.Width * k / 3); dc.DrawRectangle(Lite, null, new Rect(x - .5, 0, 1, s.Height)); }
                 }));
                 HpGhost(track, e, hp, now, 0);
+                _hpTrack = track;
                 hpRow.Children.Add(track);
                 var words = new StackPanel { Orientation = Orientation.Horizontal };
-                words.Children.Add(Tt($"{Math.Round(hp * 100):0}%", 14, hp < .34 ? Coral : White, Face, FontWeights.Bold));
-                var left = HpLeftText(e);
-                if (left.Length > 0) { var lt = Tt("  " + left, 12, Lite, Face, FontWeights.SemiBold); lt.Margin = new Thickness(0, 1, 0, 0); words.Children.Add(lt); }
+                HpWords(words, e, hp);
+                _hpWords = words;
                 Grid.SetColumn(words, 1); hpRow.Children.Add(words);
                 _fightBody.Children.Add(hpRow);
             }

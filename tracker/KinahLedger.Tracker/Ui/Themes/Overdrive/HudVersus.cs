@@ -432,9 +432,47 @@ sealed partial class HudVersus : ModernLook
     static readonly Brush HpFill = Mod.Grad(true, (PaleYC, 0), (YellowC, .5), (OrangeC, 1)), HpLow = Mod.Grad(true, (Color.FromRgb(0xFF, 0x9A, 0x8A), 0), (RedC, .5), (BloodC, 1));
     static readonly Pen ThirdPen = Mod.P(Frozen(Mod.A(Colors.Black, .7)), 2);
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TextBlock? _clockText, _hpWords;
+    Grid? _clockBox, _hpTrack;
+    UIElement? _hpBar;
+    double _hp;
+    readonly FightInPlace.Foot _footIn = new();
+
+    /// <summary>A hit or the clock's tick: the round timer, the boss's gauge, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null || _clockBox == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        var clock = Clock(e, now);
+        if (_clockText.Text != clock) { _clockText.Text = clock; _clockBox.MinWidth = Math.Max(54, TextW(_clockText, clock) + 20); }   // the box as wide as a build makes it
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, 1.5);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP said on its dark tag: "47%  ·  12.84M left".</summary>
+    void HpWords(TextBlock hl, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(hl, FightInPlace.HpSig(e, hp))) return;
+        hl.Inlines.Clear();
+        hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0x9A)) : PaleY });
+        var left = HpLeftText(e);
+        if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left));
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _clockText = _hpWords = null; _clockBox = _hpTrack = null; _hpBar = null; _footIn.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 10;
         _fight.Width = w;
@@ -470,6 +508,7 @@ sealed partial class HudVersus : ModernLook
             box.Children.Add(new TacSketch(DrawTimerBox));
             box.Children.Add(Lit(clock));
             head.Children.Add(box);
+            _clockText = clock; _clockBox = box;
         }
         _head = head;
         _fightBody.Children.Add(head);
@@ -487,18 +526,20 @@ sealed partial class HudVersus : ModernLook
                 // (the figures on a dark tag at its drained end next to the timer, never over the fill, never mirrored)
                 var hpBox = new Grid { Height = 18, Margin = new Thickness(0, 4, 0, 0) };
                 var track = new Grid { RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform(-1, 1) };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _hp = hp;
+                // the gauge reads _hp when drawn, so a hit sets it and draws the gauge again in place (RefreshFight)
+                track.Children.Add(_hpBar = new TacSketch((dc, s) =>
                 {
                     var r = new Rect(1.5, 1, s.Width - 3, s.Height - 2);
-                    Gauge(dc, r, hp, hp < .34 ? HpLow : HpFill, null, ticks: false, k: .5);
+                    Gauge(dc, r, _hp, _hp < .34 ? HpLow : HpFill, null, ticks: false, k: .5);
                     for (int k = 1; k <= 2; k++) LeanLine(dc, ThirdPen, r.Left + r.Width * k / 3, r.Top + 1, r.Bottom - 1, .5);
                 }));
                 HpGhost(track, e, hp, now, 1.5);
+                _hpTrack = track;
                 hpBox.Children.Add(track);
                 var hl = T("", 10, Soft, FontWeights.SemiBold, italic: true); hl.Margin = new Thickness(8, 0, 12, 1);
-                hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0x9A)) : PaleY });
-                var left = HpLeftText(e);
-                if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left));
+                HpWords(hl, e, hp);
+                _hpWords = hl;
                 hl.Tag = "hp-text";
                 var tag = new Grid { Height = 12, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(13, 0, 0, 0) };
                 tag.Children.Add(new TacSketch((dc, s) => dc.DrawGeometry(Frozen(Mod.A(InkC, .86)), null, Slab(new Rect(0, 0, s.Width, s.Height), .5))));

@@ -376,10 +376,60 @@ sealed partial class HudScorebug : TacticalLook
 
     // ================================================================ the leaderboard (Arena's video board, or Studio's cards)
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this board has none
+    StackPanel? _hpWords;
+    Grid? _hpTrack;
+    UIElement? _hpBar;
+    double _hp;
+    readonly FightInPlace.Foot _footIn = new();
+
+    /// <summary>
+    /// A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight);
+    /// each row's entrance is applied again, as a build applies it (a row that came on the board wipes in with the rest).
+    /// </summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockEl is not TextBlock clockT) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        var clock = Clock(e, now);
+        if ((clock.Length > 0) != (clockT.Text.Length > 0)) return false;   // the PvP panel has no clock
+        FightInPlace.Put(clockT, clock);
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, _studio ? 3.5 : 0);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        ApplyEnter();
+        return true;
+    }
+
+    /// <summary>The boss's HP after its bar: "47%" and what's left (Arena's on the board, Studio's on its white strip).</summary>
+    void HpWords(StackPanel words, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(words, FightInPlace.HpSig(e, hp))) return;
+        words.Children.Clear();
+        if (_studio)
+        {
+            words.Children.Add(C($"{Math.Round(hp * 100):0}%", 13, hp < .34 ? PaperRed : PaperInk, FontWeights.Bold));
+            if (HpLeftText(e) is { Length: > 0 } left) words.Children.Add(C("  " + left, 11.5, PaperSub, FontWeights.SemiBold, Semi));
+        }
+        else
+        {
+            words.Children.Add(C($"{Math.Round(hp * 100):0}%", 15, hp < .34 ? Coral : Colors.White, FontWeights.Bold));
+            if (HpLeftText(e) is { Length: > 0 } left) words.Children.Add(C("  " + left, 12.5, GreyOf, FontWeights.SemiBold, Semi));
+        }
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         StripFollowsFight(e);
         _titleHost.Child = _hpHost.Child = _rowsHost.Child = _footHost.Child = null;
+        _hpWords = null; _hpTrack = null; _hpBar = null; _footIn.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); return; }
         double w = FightWidth - 10;
         _fightGrid.Width = w;
@@ -397,7 +447,12 @@ sealed partial class HudScorebug : TacticalLook
         {
             PutRows(rows, e, now, w - rows.Margin.Left - rows.Margin.Right);
             _rowsHost.Child = rows;
-            if (e.HasDamage) _footHost.Child = AsFoot(_studio ? StudioFoot(e, now) : ArenaFoot(e, now), e, now);
+            if (e.HasDamage)
+            {
+                TextBlock tv; TextBlock? gv;
+                var foot = AsFoot(_studio ? StudioFoot(e, now, out tv, out gv) : ArenaFoot(e, now, out tv, out gv), e, now);
+                _footHost.Child = _footIn.Drawn(foot, e, now, s => FightInPlace.Put(tv, s), gv == null ? null : s => FightInPlace.Put(gv, s));
+            }
         }
         _fight.Visibility = Visibility.Visible;
         ApplyEnter();
@@ -452,7 +507,9 @@ sealed partial class HudScorebug : TacticalLook
         var g = new Grid { Height = 24, Margin = new Thickness(10, 6, 10, 0) };
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var track = new Grid { Height = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-        track.Children.Add(new TacSketch((dc, s) => Leds(dc, new Rect(0, 0, s.Width, s.Height), hp, RedC, 3, 1.4)) { Effect = Glow(8, 0, .7, RedC) });
+        _hp = hp;
+        // the segments read _hp when drawn, so a hit sets it and draws them again in place (RefreshFight)
+        track.Children.Add(_hpBar = new TacSketch((dc, s) => Leds(dc, new Rect(0, 0, s.Width, s.Height), _hp, RedC, 3, 1.4)) { Effect = Glow(8, 0, .7, RedC) });
         // the thirds: a white tick above and below the segments
         track.Children.Add(new TacSketch((dc, s) =>
         {
@@ -464,10 +521,11 @@ sealed partial class HudScorebug : TacticalLook
             }
         }) { Tag = "hp-ticks" });
         HpGhost(track, e, hp, now, 0);
+        _hpTrack = track;
         g.Children.Add(track);
         var words = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(C($"{Math.Round(hp * 100):0}%", 15, hp < .34 ? Coral : Colors.White, FontWeights.Bold));
-        if (HpLeftText(e) is { Length: > 0 } left) words.Children.Add(C("  " + left, 12.5, GreyOf, FontWeights.SemiBold, Semi));
+        HpWords(words, e, hp);
+        _hpWords = words;
         Grid.SetColumn(words, 1); g.Children.Add(words);
         return g;
     }
@@ -481,8 +539,9 @@ sealed partial class HudScorebug : TacticalLook
     }
 
     /// <summary>Arena's foot on the board: TOTAL and the fight's figure, the group's word and its figure in glowing amber, the AVG. DPS badge.</summary>
-    static FrameworkElement ArenaFoot(Encounter e, DateTime now)
+    static FrameworkElement ArenaFoot(Encounter e, DateTime now, out TextBlock tv, out TextBlock? gv)
     {
+        gv = null;
         var (total, word, group, held) = FootOf(e, now);
         var fg = new Grid { Height = 30 };
         fg.ColumnDefinitions.Add(new ColumnDefinition()); fg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -494,11 +553,11 @@ sealed partial class HudScorebug : TacticalLook
         Grid.SetColumnSpan(bg, 2); fg.Children.Add(bg);
         var tl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         tl.Children.Add(C(Up(L.T("Total")), 10.5, GreyOf, FontWeights.Bold, Semi));
-        var tv = C(total, 17, Colors.White, FontWeights.Bold); tv.Margin = new Thickness(8, 0, 0, 0); tl.Children.Add(tv);
+        tv = C(total, 17, Colors.White, FontWeights.Bold); tv.Margin = new Thickness(8, 0, 0, 0); tl.Children.Add(tv);
         EnergyMark.After(tl, 12.5, Frozen(GreyOf));   // Odyle Energy (Ui/EnergyMark.cs)
         fg.Children.Add(tl);
         var rt = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        if (word.Length > 0) { rt.Children.Add(C(Up(word), 10.5, GreyOf, FontWeights.Bold, Semi)); var gv = C(group, 17, Amber, FontWeights.Bold); gv.Margin = new Thickness(8, 0, 0, 0); gv.Effect = Glow(8, 0, .6, Amber); rt.Children.Add(gv); }
+        if (word.Length > 0) { rt.Children.Add(C(Up(word), 10.5, GreyOf, FontWeights.Bold, Semi)); gv = C(group, 17, Amber, FontWeights.Bold); gv.Margin = new Thickness(8, 0, 0, 0); gv.Effect = Glow(8, 0, .6, Amber); rt.Children.Add(gv); }
         if (held)
             rt.Children.Add(new Border { Background = Frozen(GreenC), Padding = new Thickness(5, 1, 5, 2), Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                 Tag = "avg-badge", Child = C(Up(L.T(Encounter.AvgBadge)), 10, InkC0, FontWeights.Bold, Semi) });

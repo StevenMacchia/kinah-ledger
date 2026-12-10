@@ -312,9 +312,54 @@ sealed partial class HudHoloCard : WackyLook, IThemeCard
 
     // ---- the fight
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this card has none
+    Grid? _clockGrid, _hpTrack, _hpFill;
+    TextBlock? _hpWords;
+    double _hp;
+    readonly FightInPlace.Foot _footIn = new();
+
+    /// <summary>A hit or the clock's tick: the clock (and its drop), the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockGrid == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        var clock = Clock(e, now);
+        foreach (var t in _clockGrid.Children.OfType<TextBlock>()) FightInPlace.Put(t, clock);
+        if (hp is { } h && _hpTrack != null && _hpFill != null)
+        {
+            if (h != _hp)
+            {
+                if ((h < .34) != (_hp < .34) && _hpFill.Children.Count > 0 && _hpFill.Children[0] is Border tone) tone.Background = HpBrush(h < .34);
+                _hp = h;
+                if (_hpTrack.ActualWidth > 0) _hpFill.Width = HpFillW(_hpTrack.ActualWidth);
+            }
+            HpGhost(_hpTrack, e, h, now, 2);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The HP bar's tone: rose to amber, rose to red once under a third.</summary>
+    static Brush HpBrush(bool low) => low ? Wk.Lin(0, 0, 1, 0, (0xC81E44, 1, 0), (0xFF3A6A, 1, 1)) : Wk.Lin(0, 0, 1, 0, (0xFF3A6A, 1, 0), (0xFF8A3A, 1, 1));
+    double HpFillW(double trackW) => _hp <= 0 ? 0 : Math.Max(4, trackW * _hp);
+
+    /// <summary>The boss's HP said after its bar: "47% · 12.84M left".</summary>
+    static void HpWords(TextBlock words, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(words, FightInPlace.HpSig(e, hp))) return;
+        words.Inlines.Clear();
+        words.Inlines.Add(new Run($"{Math.Round(hp * 100):0}%") { FontSize = 13.5, FontWeight = FontWeights.Bold, Foreground = Wk.S(hp < .34 ? 0xFF7A90u : 0xFF9AB0u) });
+        words.Inlines.Add(new Run($" · {HpLeftText(e)}") { FontSize = 10.5, FontWeight = FontWeights.Medium, Foreground = Wk.S(Ice, .8) });
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightStack.Children.Clear();
+        _clockGrid = _hpTrack = _hpFill = null; _hpWords = null; _footIn.Clear();
         if (e == null) { _panel.Root.Visibility = Visibility.Collapsed; PlaceBean(); return; }
         _panel.Root.Width = FightWidth;
         bool beanOn = KinahHidden && _bean.Visibility == Visibility.Visible;
@@ -331,6 +376,7 @@ sealed partial class HudHoloCard : WackyLook, IThemeCard
         }
         var clk = e.Waiting ? Dropped(L.T("Ready"), 14, Wk.S(Mint), Deep, FontWeights.Bold, false) : Dropped(Clock(e, now), 18, e.Live ? Wk.S(Cyan) : WhiteB, Deep, FontWeights.Bold, true);
         if (OutcomeText(e).Length == 0) clk.Margin = new Thickness(8, 0, 0, 0);
+        if (!e.Waiting) _clockGrid = clk;
         Grid.SetColumn(clk, 2); head.Children.Add(clk);
         _fightStack.Children.Add(head);
         // the foil rule under the card's name
@@ -346,7 +392,7 @@ sealed partial class HudHoloCard : WackyLook, IThemeCard
         {
             var rows = new StackPanel { Margin = new Thickness(7, 8, 7, 6) };
             PlaceRows(rows, e, now);
-            if (e.HasDamage) { var foot = ParserFoot.Line(e, now, 12); foot.Margin = new Thickness(5, 2, 5, 0); rows.Children.Add(foot); }
+            if (e.HasDamage) { var foot = _footIn.DrawnLine(ParserFoot.Line(e, now, 12), e, now); foot.Margin = new Thickness(5, 2, 5, 0); rows.Children.Add(foot); }
             _fightStack.Children.Add(rows);
         }
         _panel.Root.Visibility = Visibility.Visible;
@@ -368,21 +414,23 @@ sealed partial class HudHoloCard : WackyLook, IThemeCard
         var bar = new Grid { Height = 12, VerticalAlignment = VerticalAlignment.Center };
         bar.Children.Add(new Border { CornerRadius = new CornerRadius(3), Background = Wk.Lin(0, 0, 0, 1, (0x03050C, 1, 0), (0x101632, 1, 1)), BorderBrush = Wk.S(0xFFFFFF, .18), BorderThickness = new Thickness(1) });
         var track = new Grid { Margin = new Thickness(1.5) };
-        bool low = hp < .34;
         var fill = new Grid { HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-        fill.Children.Add(new Border { CornerRadius = new CornerRadius(2), Background = low ? Wk.Lin(0, 0, 1, 0, (0xC81E44, 1, 0), (0xFF3A6A, 1, 1)) : Wk.Lin(0, 0, 1, 0, (0xFF3A6A, 1, 0), (0xFF8A3A, 1, 1)) });
+        fill.Children.Add(new Border { CornerRadius = new CornerRadius(2), Background = HpBrush(hp < .34) });
         fill.Children.Add(new Border { CornerRadius = new CornerRadius(2), Background = Wk.Lin(0, 0, 0, 1, (0xFFFFFF, .4, 0), (0xFFFFFF, 0, .45), (0x000000, .25, 1)) });
-        track.SizeChanged += (_, _) => fill.Width = hp <= 0 ? 0 : Math.Max(4, track.ActualWidth * hp);
+        // the fill's width reads _hp, so a hit sets it in place (RefreshFight) and a resize keeps it
+        _hp = hp;
+        track.SizeChanged += (_, _) => fill.Width = HpFillW(track.ActualWidth);
         track.Children.Add(fill);
         HpGhost(track, e, hp, now, 2);
+        _hpTrack = track; _hpFill = fill;
         bar.Children.Add(track);
         var ticks = HpTicks(); foreach (var t in ticks.Children.OfType<Border>()) { t.Width = 2.5; t.Margin = new Thickness(0, 0, -1.25, 0); t.Background = Wk.S(0x000000, .95); }
         bar.Children.Add(ticks);
         row.Children.Add(bar);
         var words = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), FontFamily = Face };
         Typography.SetNumeralAlignment(words, FontNumeralAlignment.Tabular);
-        words.Inlines.Add(new Run($"{Math.Round(hp * 100):0}%") { FontSize = 13.5, FontWeight = FontWeights.Bold, Foreground = Wk.S(low ? 0xFF7A90u : 0xFF9AB0u) });
-        words.Inlines.Add(new Run($" · {HpLeftText(e)}") { FontSize = 10.5, FontWeight = FontWeights.Medium, Foreground = Wk.S(Ice, .8) });
+        HpWords(words, e, hp);
+        _hpWords = words;
         Grid.SetColumn(words, 1); row.Children.Add(words);
         return row;
     }

@@ -437,10 +437,48 @@ sealed partial class HudModernLine : ModernLook
     /// <summary>The frame's moment host: its parts (a comet of light, a flash of the frame) are on a layer of their own (ModernFx.cs), never drawn here.</summary>
     static void DrawFrameFx(DrawingContext dc, Size s) { }
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TextBlock? _clockText, _hpWords;
+    Grid? _hpTrack;
+    UIElement? _hpBar;
+    double _hp;
+    readonly FightInPlace.Foot _footIn = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        FightInPlace.Put(_clockText, Clock(e, now));
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, 1.5);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        FitAll();   // the rows' figures moved: the share column holds or goes for every row at once, as a build fits them
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP said under its line's end: "47%  ·  12.84M left".</summary>
+    void HpWords(TextBlock words, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(words, FightInPlace.HpSig(e, hp))) return;
+        words.Inlines.Clear();
+        words.Inlines.Add(R($"{Math.Round(hp * 100):0}%", 11, hp < .34 ? RedB : WhiteB, FontWeights.Bold));
+        var left = HpLeftText(e);
+        if (left.Length > 0) words.Inlines.Add(R("  ·  " + left, 10.5, SoftB));
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightIn.Children.Clear();
         _outcome = null;
+        _clockText = _hpWords = null; _hpTrack = null; _hpBar = null; _footIn.Clear();
         if (e == null) { _fightFill.Visibility = Visibility.Collapsed; return; }
         double w = FightWidth - 14;
         _fightFill.Max = w;
@@ -477,6 +515,7 @@ sealed partial class HudModernLine : ModernLook
                 Grid.SetColumn(_outcome, 2); head.Children.Add(_outcome);
             }
             var ck = Tt(Clock(e, now), 17, WhiteB, FontWeights.Bold); ck.Margin = new Thickness(8, -1, 0, 0);
+            _clockText = ck;
             Grid.SetColumn(ck, 3); head.Children.Add(ck);
         }
         _fightIn.Children.Add(head);
@@ -512,21 +551,23 @@ sealed partial class HudModernLine : ModernLook
     {
         var sp = new StackPanel { Margin = new Thickness(0, 9, 0, 0) };
         var track = new Grid { Height = 3 };
-        track.Children.Add(new TacSketch((dc, s) =>
+        _hp = hp;
+        // the fill reads _hp when drawn, so a hit sets it and draws the line again in place (RefreshFight)
+        track.Children.Add(_hpBar = new TacSketch((dc, s) =>
         {
             dc.DrawRoundedRectangle(Mod.Br(WhiteC, .25), null, new Rect(0, 0, s.Width, s.Height), 1.5, 1.5);
-            if (hp > 0) dc.DrawRoundedRectangle(WhiteB, null, new Rect(0, 0, Math.Max(3, s.Width * hp), s.Height), 1.5, 1.5);
+            if (_hp > 0) dc.DrawRoundedRectangle(WhiteB, null, new Rect(0, 0, Math.Max(3, s.Width * _hp), s.Height), 1.5, 1.5);
         }));
         HpGhost(track, e, hp, now, 1.5);
+        _hpTrack = track;
         track.Children.Add(new TacSketch((dc, s) =>
         {
             for (int k = 1; k <= 2; k++) { double x = Math.Round(s.Width * k / 3); dc.DrawRectangle(Mod.Br(Colors.Black, .6), null, new Rect(x - 1, -1, 2, s.Height + 2)); }
         }));
         sp.Children.Add(track);
         var words = Tt("", 11, SoftB, FontWeights.SemiBold);
-        words.Inlines.Add(R($"{Math.Round(hp * 100):0}%", 11, hp < .34 ? RedB : WhiteB, FontWeights.Bold));
-        var left = HpLeftText(e);
-        if (left.Length > 0) words.Inlines.Add(R("  ·  " + left, 10.5, SoftB));
+        HpWords(words, e, hp);
+        _hpWords = words;
         words.HorizontalAlignment = HorizontalAlignment.Right; words.Margin = new Thickness(0, 3, 0, 0); words.Effect = ShadeFx;
         sp.Children.Add(words);
         return sp;
@@ -541,14 +582,17 @@ sealed partial class HudModernLine : ModernLook
         var line = new Grid { Margin = new Thickness(0, 7, 0, 0) };
         line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var lt = Tt("", 11, SoftB, FontWeights.Medium);
-        lt.Inlines.Add(R(L.T("Total") + " ", 11, SoftB, FontWeights.Medium)); lt.Inlines.Add(R(total, 12, WhiteB, FontWeights.Bold));
+        var totalRun = R(total, 12, WhiteB, FontWeights.Bold);
+        lt.Inlines.Add(R(L.T("Total") + " ", 11, SoftB, FontWeights.Medium)); lt.Inlines.Add(totalRun);
         EnergyMark.After(lt, 11, SoftB);   // Odyle Energy (Ui/EnergyMark.cs)
         line.Children.Add(lt);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
+        System.Windows.Documents.Run? groupRun = null;
         if (word.Length > 0)
         {
             var rt = Tt("", 11, SoftB, FontWeights.Medium);
-            rt.Inlines.Add(R(word + " ", 11, SoftB, FontWeights.Medium)); rt.Inlines.Add(R(group, 12, WhiteB, FontWeights.Bold));
+            groupRun = R(group, 12, WhiteB, FontWeights.Bold);
+            rt.Inlines.Add(R(word + " ", 11, SoftB, FontWeights.Medium)); rt.Inlines.Add(groupRun);
             right.Children.Add(rt);
         }
         if (held)
@@ -560,7 +604,7 @@ sealed partial class HudModernLine : ModernLook
         }
         Grid.SetColumn(right, 1); line.Children.Add(right);
         g.Children.Add(line);
-        return AsFoot(g, e, now);
+        return _footIn.Drawn(AsFoot(g, e, now), e, now, s => FightInPlace.Put(totalRun, s), groupRun == null ? null : s => FightInPlace.Put(groupRun, s));
     }
 
     /// <summary>The fight's parts as far into their entrance as <see cref="_enter"/> says: the frame traced, then the words up.</summary>

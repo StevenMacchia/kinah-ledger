@@ -380,9 +380,47 @@ sealed partial class HudModernMono : ModernLook
 
     // ================================================================ the fight
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TextBlock? _clockText;
+    StackPanel? _hpWords;
+    Grid? _hpTrack;
+    UIElement? _hpBar;
+    double _hp;
+    readonly FightInPlace.Foot _footIn = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        FightInPlace.Put(_clockText, Clock(e, now));
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, 0);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP said at its bar's right: "47%  ·  12.84M left".</summary>
+    void HpWords(StackPanel hpl, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(hpl, FightInPlace.HpSig(e, hp))) return;
+        hpl.Children.Clear();
+        hpl.Children.Add(Tt($"{Math.Round(hp * 100):0}%", 10.5, Paper, FontWeights.SemiBold));
+        var left = HpLeftText(e);
+        if (left.Length > 0) hpl.Children.Add(Tt("  ·  " + left, 10.5, Grey, FontWeights.Medium));
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _clockText = null; _hpWords = null; _hpTrack = null; _hpBar = null; _footIn.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 8;
         _fight.Width = w;
@@ -407,7 +445,7 @@ sealed partial class HudModernMono : ModernLook
                 ot.Margin = new Thickness(0, 1, 10, 0);
                 right.Children.Add(ot);
             }
-            right.Children.Add(Tt(Clock(e, now), 18, Paper, FontWeights.Bold));
+            right.Children.Add(_clockText = Tt(Clock(e, now), 18, Paper, FontWeights.Bold));
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
         _fightBody.Children.Add(head);
@@ -426,21 +464,23 @@ sealed partial class HudModernMono : ModernLook
                 var hpLine = new Grid { Margin = new Thickness(0, 7, 0, 0) };
                 hpLine.ColumnDefinitions.Add(new ColumnDefinition()); hpLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 4, VerticalAlignment = VerticalAlignment.Center };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _hp = hp;
+                // the fill reads _hp when drawn, so a hit sets it and draws the bar again in place (RefreshFight)
+                track.Children.Add(_hpBar = new TacSketch((dc, s) =>
                 {
                     dc.DrawRectangle(RuleB, null, new Rect(0, 0, s.Width, s.Height));
-                    dc.DrawRectangle(Accent, null, new Rect(0, 0, Math.Round(s.Width * Math.Clamp(hp, 0, 1)), s.Height));
+                    dc.DrawRectangle(Accent, null, new Rect(0, 0, Math.Round(s.Width * Math.Clamp(_hp, 0, 1)), s.Height));
                 }));
                 HpGhost(track, e, hp, now, 0);
+                _hpTrack = track;
                 track.Children.Add(new TacSketch((dc, s) =>
                 {
                     for (int k = 1; k <= 2; k++) dc.DrawRectangle(Dark, null, new Rect(Math.Round(s.Width * k / 3) - 1, 0, 2, s.Height));
                 }));
                 hpLine.Children.Add(track);
                 var hpl = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-                hpl.Children.Add(Tt($"{Math.Round(hp * 100):0}%", 10.5, Paper, FontWeights.SemiBold));
-                var left = HpLeftText(e);
-                if (left.Length > 0) hpl.Children.Add(Tt("  ·  " + left, 10.5, Grey, FontWeights.Medium));
+                HpWords(hpl, e, hp);
+                _hpWords = hpl;
                 Grid.SetColumn(hpl, 1); hpLine.Children.Add(hpl);
                 _fightBody.Children.Add(hpLine);
                 _fightBody.Children.Add(Hairline(new Thickness(0, 7, 0, 6)));

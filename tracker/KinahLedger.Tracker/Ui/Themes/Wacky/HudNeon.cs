@@ -306,9 +306,55 @@ sealed partial class HudNeon : WackyLook, IThemeCard
 
     // ---- the fight
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TextBlock? _clockText, _hpWords;
+    Grid? _hpTube;
+    Border? _hpFill, _hpGlow;
+    double _hp;
+    readonly FightInPlace.Foot _footIn = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP tube, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTube != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        FightInPlace.Put(_clockText, Clock(e, now));
+        if (hp is { } h && _hpTube != null && _hpFill != null && _hpGlow != null)
+        {
+            if (h != _hp)
+            {
+                if ((h < .34) != (_hp < .34)) _hpFill.Background = HpBrush(h < .34);
+                _hp = h;
+                if (_hpTube.ActualWidth > 0) { _hpFill.Width = HpFillW(_hpTube.ActualWidth); _hpGlow.Width = HpGlowW(_hpTube.ActualWidth); }
+            }
+            HpGhost(_hpTube, e, h, now, 6);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The tube's fill: magenta to red, all red once under a third.</summary>
+    static Brush HpBrush(bool low) => low ? Wk.Lin(0, 0, 1, 0, (0xFF1E3C, 1, 0), (RedC, 1, 1)) : Wk.Lin(0, 0, 1, 0, (Mag, 1, 0), (RedC, 1, 1));
+    double HpFillW(double tubeW) => _hp <= 0 ? 0 : Math.Max(12, tubeW * _hp);
+    double HpGlowW(double tubeW) => _hp <= 0 ? 0 : Math.Max(12, tubeW * _hp) + 6;
+
+    /// <summary>The boss's HP said after its tube: "47% · 1.82M left".</summary>
+    static void HpWords(TextBlock words, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(words, FightInPlace.HpSig(e, hp))) return;
+        words.Inlines.Clear();
+        words.Inlines.Add(new Run($"{Math.Round(hp * 100):0}%") { FontSize = 15, FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Wk.S(RedC) : MagB });
+        words.Inlines.Add(new Run($" · {HpLeftText(e)}") { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = LilacB });
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightStack.Children.Clear();
+        _clockText = _hpWords = null; _hpTube = null; _hpFill = _hpGlow = null; _footIn.Clear();
         if (e == null) { _fight.Root.Visibility = Visibility.Collapsed; PlaceTube(); return; }
         _fight.Root.Width = FightWidth;
         bool tubeOn = KinahHidden && _tube.Visibility == Visibility.Visible;
@@ -325,7 +371,7 @@ sealed partial class HudNeon : WackyLook, IThemeCard
             o.Margin = new Thickness(8, 1, 10, 0);
             Grid.SetColumn(o, 1); head.Children.Add(o);
         }
-        FrameworkElement clk = e.Waiting ? Slant(Wk.Words(L.T("Ready"), 14, Wk.S(TubeC), Wk.Bahn, FontWeights.Bold)) : Slant(Figure(Clock(e, now), 18, e.Live ? YelB : WhiteB, Wk.Bahn, FontWeights.Bold));
+        FrameworkElement clk = e.Waiting ? Slant(Wk.Words(L.T("Ready"), 14, Wk.S(TubeC), Wk.Bahn, FontWeights.Bold)) : Slant(_clockText = Figure(Clock(e, now), 18, e.Live ? YelB : WhiteB, Wk.Bahn, FontWeights.Bold));
         Grid.SetColumn(clk, 2); head.Children.Add(clk);
         _fightStack.Children.Add(head);
         if (!e.Waiting && HpOf(e) is double hp) _fightStack.Children.Add(HpRow(e, hp, now));
@@ -340,7 +386,7 @@ sealed partial class HudNeon : WackyLook, IThemeCard
         {
             var rows = new StackPanel { Margin = new Thickness(5, 0, 5, 5) };
             PutRows(rows, e, now);
-            if (e.HasDamage) { var foot = ParserFoot.Line(e, now, 12); foot.Margin = new Thickness(7, 3, 7, 0); rows.Children.Add(foot); }
+            if (e.HasDamage) { var foot = _footIn.DrawnLine(ParserFoot.Line(e, now, 12), e, now); foot.Margin = new Thickness(7, 3, 7, 0); rows.Children.Add(foot); }
             _fightStack.Children.Add(rows);
         }
         _fight.Root.Visibility = Visibility.Visible;
@@ -354,27 +400,29 @@ sealed partial class HudNeon : WackyLook, IThemeCard
         row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var tube = new Grid { Height = 12, VerticalAlignment = VerticalAlignment.Center };
         tube.Children.Add(new Border { Background = Wk.S(0x2A1745), BorderBrush = Wk.S(0x5A3590), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) });
-        bool low = hp < .34;
         var fill = new Border
         {
-            Background = low ? Wk.Lin(0, 0, 1, 0, (0xFF1E3C, 1, 0), (RedC, 1, 1)) : Wk.Lin(0, 0, 1, 0, (Mag, 1, 0), (RedC, 1, 1)),
+            Background = HpBrush(hp < .34),
             CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left, Width = 0,
             Child = new Border { Height = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, 2, 4, 0), CornerRadius = new CornerRadius(1), Background = Wk.S(0xFFFFFF, .55) },
         };
-        tube.SizeChanged += (_, _) => fill.Width = hp <= 0 ? 0 : Math.Max(12, tube.ActualWidth * hp);
+        // the fill's and the glow's widths read _hp, so a hit sets them in place (RefreshFight) and a resize keeps them
+        _hp = hp;
+        tube.SizeChanged += (_, _) => fill.Width = HpFillW(tube.ActualWidth);
         // the tube's glow: the fill's colour, wide and faint, under it
         var glow = new Border { Margin = new Thickness(-3, -3, 0, -3), CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Left, Background = Wk.S(Mag, .2), Width = 0 };
-        tube.SizeChanged += (_, _) => glow.Width = hp <= 0 ? 0 : Math.Max(12, tube.ActualWidth * hp) + 6;
+        tube.SizeChanged += (_, _) => glow.Width = HpGlowW(tube.ActualWidth);
         tube.Children.Insert(0, glow);
         tube.Children.Add(fill);
         HpGhost(tube, e, hp, now, 6);
+        _hpTube = tube; _hpFill = fill; _hpGlow = glow;
         var ticks = HpTicks(); foreach (var t in ticks.Children.OfType<Border>()) { t.Width = 3.5; t.Background = GroundB; t.BorderBrush = Wk.S(0xFFFFFF, .55); t.BorderThickness = new Thickness(.8, 0, .8, 0); }
         tube.Children.Add(ticks);
         row.Children.Add(tube);
         var words = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), FontFamily = Wk.Bahn };
         Typography.SetNumeralAlignment(words, FontNumeralAlignment.Tabular);
-        words.Inlines.Add(new Run($"{Math.Round(hp * 100):0}%") { FontSize = 15, FontWeight = FontWeights.Bold, Foreground = low ? Wk.S(RedC) : MagB });
-        words.Inlines.Add(new Run($" · {HpLeftText(e)}") { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = LilacB });
+        HpWords(words, e, hp);
+        _hpWords = words;
         Grid.SetColumn(Slant(words), 1); row.Children.Add(words);
         return row;
     }

@@ -22,10 +22,11 @@ sealed partial class HudModernMono
         EnergyMark.After(left, 11, Grey);   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
+        TextBlock? gv = null;
         if (word.Length > 0)
         {
             right.Children.Add(Tt(word, 11, Grey, FontWeights.Medium));
-            var gv = Tt(group, 12, Paper, FontWeights.Bold); gv.Margin = new Thickness(6, 0, 0, 0); right.Children.Add(gv);
+            gv = Tt(group, 12, Paper, FontWeights.Bold); gv.Margin = new Thickness(6, 0, 0, 0); right.Children.Add(gv);
         }
         if (held)
         {
@@ -34,7 +35,7 @@ sealed partial class HudModernMono
             right.Children.Add(avg);
         }
         Grid.SetColumn(right, 1); g.Children.Add(right);
-        return AsFoot(g, e, now);
+        return _footIn.Drawn(AsFoot(g, e, now), e, now, s => FightInPlace.Put(tv, s), gv == null ? null : s => FightInPlace.Put(gv, s));
     }
 
     /// <summary>The line between the party and you pinned below it: "2 MORE", small, grey, centred.</summary>

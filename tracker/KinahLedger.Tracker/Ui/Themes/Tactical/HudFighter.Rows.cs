@@ -29,10 +29,11 @@ sealed partial class HudFighter
         });
         Grid.SetColumn(lead, 1); g.Children.Add(lead);
         var right = new StackPanel { Orientation = Orientation.Horizontal };
+        TextBlock? gv = null;
         if (word.Length > 0)
         {
             right.Children.Add(Tt(word.ToUpperInvariant(), 10.5, PhosDim, Face, FontWeights.Bold));
-            var gv = Tt(group, 14, Phos, Face, FontWeights.Bold); gv.Margin = new Thickness(6, 0, 0, 0); right.Children.Add(gv);
+            gv = Tt(group, 14, Phos, Face, FontWeights.Bold); gv.Margin = new Thickness(6, 0, 0, 0); right.Children.Add(gv);
         }
         if (held)
         {
@@ -41,8 +42,33 @@ sealed partial class HudFighter
             right.Children.Add(badge);
         }
         Grid.SetColumn(right, 2); g.Children.Add(right);
-        EnergyMark.DropIfWide(left, g, FightWidth - 40 - 12);   // a run's long "GROUP DPS (BOSS PULLS)" keeps its figure whole
-        return AsFoot(g, e, now);
+        var mark = left.Children.OfType<FrameworkElement>().FirstOrDefault(c => Equals(c.Tag, "odyle-energy"));
+        EnergyMark.DropIfWide(left, g, FootRoom);   // a run's long "GROUP DPS (BOSS PULLS)" keeps its figure whole
+        _footGrid = g; _footMarked = mark != null && mark.Parent != null; _footDropped = mark != null && mark.Parent == null;
+        return _footIn.Drawn(AsFoot(g, e, now), e, now, s => FightInPlace.Put(tv, s), gv == null ? null : s => FightInPlace.Put(gv, s));
+    }
+
+    // the foot's figures, set in place by a hit or the clock (RefreshFight)
+    readonly FightInPlace.Foot _footIn = new();
+    Grid? _footGrid;
+    bool _footMarked, _footDropped;
+    double FootRoom => FightWidth - 40 - 12;
+
+    /// <summary>
+    /// The foot drawn says the same words as the fight now: it can be set in place. Not when its Odyle Energy mark gave way to
+    /// long words (a build decides again whether it fits).
+    /// </summary>
+    bool FootFits(Encounter e, DateTime now) => !_footDropped && _footIn.Fits(e, now);
+
+    /// <summary>The foot's figures set in place; false when they now crowd the Energy mark out (the panel is built anew, the mark dropped there).</summary>
+    bool SetFoot(Encounter e, DateTime now)
+    {
+        _footIn.Set(e, now);
+        if (!_footMarked || _footGrid == null) return true;
+        _footGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double w = _footGrid.DesiredSize.Width;
+        _footGrid.InvalidateMeasure();   // laid out again in its real room on the next pass
+        return w <= FootRoom;
     }
 
     /// <summary>The line between the party and you pinned below it: "▼ 2 MORE" between dashes.</summary>

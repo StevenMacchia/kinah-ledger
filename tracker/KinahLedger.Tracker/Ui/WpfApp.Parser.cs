@@ -426,6 +426,7 @@ public static partial class WpfApp
                 $"Parser: a hit and 7 s of clock set the Hype meter in place ({set} set, {built} built) and it reads as one built anew ({inPlace.Count} words{(diff.Count > 0 ? "; differ: " + string.Join(" | ", diff) : "")})");
             o.Look = ParserPrefs.StandardLook; o.Draw(sample!, at0); DoEvents();
         }
+        InPlaceLookChecks(o, sample!, check);   // the same for the Modern, Overdrive, Tactical and Wacky looks (Ui/WpfApp.InPlace.cs)
         MeterResizeChecks(check);   // every edge and corner (Ui/WpfApp.MeterResize.cs)
         // a row's hover card: the member's figures and top abilities by damage (at most six), only from what the record has
         {

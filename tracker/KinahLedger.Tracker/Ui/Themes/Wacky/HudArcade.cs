@@ -505,9 +505,54 @@ sealed partial class HudArcade : ModernLook
 
     // ================================================================ the fight
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TextBlock? _clockText;
+    StackPanel? _hpWords;
+    Grid? _hpTrack;
+    UIElement? _hpBar;
+    double _hp;
+    readonly FightInPlace.Foot _footIn = new();
+
+    /// <summary>A hit or the clock's tick: the LED clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        FightInPlace.Put(_clockText, Clock(e, now));
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, 0);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP after its LED bar: "47%" in red LED digits, what's left beside it.</summary>
+    static void HpWords(StackPanel hl, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(hl, FightInPlace.HpSig(e, hp))) return;
+        hl.Children.Clear();
+        var pct = Fig($"{Math.Round(hp * 100):0}%", 1.4, hp < .34 ? Color.FromRgb(0xFF, 0x8A, 0x9A) : Color.FromRgb(0xFF, 0x5A, 0x72), .4, textSize: 10.5);
+        hl.Children.Add(pct);
+        var left = HpLeftText(e);
+        if (left.Length > 0)
+        {
+            var lt = new TextBlock { FontFamily = Face, FontSize = 10.5, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), FontWeight = FontWeights.Medium, Text = left };
+            System.Windows.Documents.Typography.SetNumeralAlignment(lt, FontNumeralAlignment.Tabular);
+            lt.Tag = "hp-text";
+            hl.Children.Add(lt);
+        }
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _clockText = null; _hpWords = null; _hpTrack = null; _hpBar = null; _footIn.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 10, inner = w - 2 * BodyX;
         _fight.Width = w;
@@ -533,6 +578,7 @@ sealed partial class HudArcade : ModernLook
             // the clock in LED digits (a scoreboard's): white with a blue phosphor glow, no effect needed
             var clock = Fig(Clock(e, now), 2.2, Color.FromRgb(0x9F, 0xB4, 0xFF), .45, White, 18);
             clock.Tag = "fight-clock";
+            _clockText = clock;
             right.Children.Add(clock);
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
@@ -552,9 +598,11 @@ sealed partial class HudArcade : ModernLook
                 var hpLine = new Grid { Margin = new Thickness(0, 6, 0, 0) };
                 hpLine.ColumnDefinitions.Add(new ColumnDefinition()); hpLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 8, VerticalAlignment = VerticalAlignment.Center };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _hp = hp;
+                // the cells read _hp when drawn, so a hit sets it and draws them again in place (RefreshFight)
+                track.Children.Add(_hpBar = new TacSketch((dc, s) =>
                 {
-                    DrawLed(dc, new Rect(0, 1.5, s.Width, 5), hp, HpC, 3, 1, .12);
+                    DrawLed(dc, new Rect(0, 1.5, s.Width, 5), _hp, HpC, 3, 1, .12);
                     for (int k = 1; k <= 2; k++)
                     {
                         double x = Math.Round(s.Width * k / 3) - 1;
@@ -563,18 +611,11 @@ sealed partial class HudArcade : ModernLook
                     }
                 }));
                 HpGhost(track, e, hp, now, 0);
+                _hpTrack = track;
                 hpLine.Children.Add(track);
                 var hl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-                var pct = Fig($"{Math.Round(hp * 100):0}%", 1.4, hp < .34 ? Color.FromRgb(0xFF, 0x8A, 0x9A) : Color.FromRgb(0xFF, 0x5A, 0x72), .4, textSize: 10.5);
-                hl.Children.Add(pct);
-                var left = HpLeftText(e);
-                if (left.Length > 0)
-                {
-                    var lt = new TextBlock { FontFamily = Face, FontSize = 10.5, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), FontWeight = FontWeights.Medium, Text = left };
-                    System.Windows.Documents.Typography.SetNumeralAlignment(lt, FontNumeralAlignment.Tabular);
-                    lt.Tag = "hp-text";
-                    hl.Children.Add(lt);
-                }
+                HpWords(hl, e, hp);
+                _hpWords = hl;
                 Grid.SetColumn(hl, 1); hpLine.Children.Add(hl);
                 _fightBody.Children.Add(hpLine);
                 _fightBody.Children.Add(new Border { Height = 5 });
