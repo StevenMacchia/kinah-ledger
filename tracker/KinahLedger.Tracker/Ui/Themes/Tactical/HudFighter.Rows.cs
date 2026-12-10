@@ -49,7 +49,7 @@ sealed partial class HudFighter
     }
 
     // the foot's figures, set in place by a hit or the clock (RefreshFight)
-    readonly FightInPlace.Foot _footIn = new();
+    readonly FightInPlace.FootSet _footIn = new();
     Grid? _footGrid;
     bool _footMarked, _footDropped;
     double FootRoom => FightWidth - 40 - 12;

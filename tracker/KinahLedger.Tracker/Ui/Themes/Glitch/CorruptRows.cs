@@ -165,7 +165,8 @@ static class CorruptRows
     }
 
     /// <summary>The foot: a torn magenta rule, "total 2.03M" and "group_dps 12.7K", AVG stamped once the fight is held.</summary>
-    public static FrameworkElement Foot(Encounter e, DateTime now)
+    /// <param name="fp">Keeps the figures' runs, so a hit sets them in place (HudCorrupt.RefreshFight).</param>
+    public static FrameworkElement Foot(Encounter e, DateTime now, FightInPlace? fp = null)
     {
         var ff = FootOf(e, now);
         var sp = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -183,7 +184,9 @@ static class CorruptRows
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = Txt("", 13.5, White, Face);
         left.Inlines.Add(Rn(Words(L.T("Total ").Trim()) + " ", LilacDim, 11));
-        left.Inlines.Add(Rn(ff.Total, White));
+        var totalRun = Rn(ff.Total, White);
+        left.Inlines.Add(totalRun);
+        System.Windows.Documents.Run? groupRun = null;
         EnergyMark.After(left, 12, LilacDim, Face);   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal };
@@ -191,13 +194,14 @@ static class CorruptRows
         if (ff.Label.Length > 0)
         {
             r.Inlines.Add(Rn(Words(ff.Label) + " ", LilacDim, 11));
-            r.Inlines.Add(Rn(ff.Dps, White));
+            r.Inlines.Add(groupRun = Rn(ff.Dps, White));
         }
         right.Children.Add(r);
         if (ff.Held) right.Children.Add(Tag(L.T("AVG"), Mag, White, Face, 9.5, new Thickness(6, 0, 0, 0)));
         Grid.SetColumn(right, 1); g.Children.Add(right);
         sp.Children.Add(g);
         TagFoot(sp, e, now);
+        fp?.Foot(sp, totalRun, groupRun, ff.Label, ff.Held);
         return sp;
     }
 

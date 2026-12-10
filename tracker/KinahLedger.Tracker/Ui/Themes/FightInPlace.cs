@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -7,17 +6,85 @@ using KinahLedger.Parser;
 namespace KinahLedger.Ui;
 
 /// <summary>
-/// What a look's <see cref="HudThemeLook"/> RefreshFight sets its fight with in place (1.0.72's in-place path, Hype first;
-/// the Modern, Overdrive, Tactical and Wacky looks after it): a figure's text set only when it changed, a block's words
-/// built again only when they say something new, and the foot's figures where the look's foot put them.
+/// The parts of a look's fight panel that a hit or the clock's tick sets where they are (HudThemeLook.RefreshFight), kept by
+/// the look's DrawFight as it builds them: the clock, the boss's HP bar (a part that paints itself from <see cref="Hp"/>) and
+/// its words, the foot's two figures. The look asks <see cref="Fits"/> first; where the panel has no place for what the fight
+/// now shows (no HP bar for an HP now known, a foot with other words), it is built anew.
 /// </summary>
-static class FightInPlace
+sealed class FightInPlace
 {
+    public TextBlock? Clock;
+    /// <summary>The HP bar's track (the ghost's host) and the part that paints the fill from <see cref="Hp"/>.</summary>
+    public Grid? HpTrack;
+    public UIElement? HpBar;
+    public double Hp;
+    public TextBlock? HpText;
+
+    string _hpKey = "";
+    TextBlock? _hpKeyOn;
+    Run? _total, _group, _last;
+    string _word = "";
+    bool _held;
+    FrameworkElement? _foot;
+
+    /// <summary>A new panel: nothing of the last one is set in place.</summary>
+    public void Clear() { Clock = null; HpTrack = null; HpBar = null; HpText = null; _foot = null; _total = _group = _last = null; }
+
+    /// <summary>A foot figure's run as it is made (the pair's figure): <see cref="Foot"/> keeps the last two.</summary>
+    public Run Fig(Run r) => _last = r;
+
+    /// <summary>The run <see cref="Fig"/> took last (the total's, then the group's).</summary>
+    public Run? Last => _last;
+
+    /// <summary>The foot built (null: none in this panel).</summary>
+    public FrameworkElement? FootElement => _foot;
+
+    /// <summary>The foot built: its element, the total's and group's runs, the words it says.</summary>
+    public T Foot<T>(T foot, Run? total, Run? group, string word, bool held) where T : FrameworkElement
+    {
+        _foot = foot; _total = total; _group = group; _word = word; _held = held;
+        return foot;
+    }
+
+    /// <summary>
+    /// The panel built can show the fight now with its figures set in place: not the ready card, a clock, an HP bar exactly
+    /// when there is HP, and a foot with the same words (<paramref name="word"/>, <paramref name="held"/>) when there is damage.
+    /// </summary>
+    public bool Fits(Encounter e, double? hp, string word, bool held)
+    {
+        if (e.Waiting || Clock == null || (hp != null) != (HpTrack != null)) return false;
+        if (!e.HasDamage) return true;
+        return _foot != null && _total != null && word == _word && held == _held && (word.Length > 0) == (_group != null);
+    }
+
+    public void SetClock(string s) { if (Clock != null && Clock.Text != s) Clock.Text = s; }
+
+    /// <summary>The fill's share: the bar paints itself again only when it moved.</summary>
+    public void SetHp(double h) { if (h != Hp) { Hp = h; HpBar?.InvalidateVisual(); } }
+
+    /// <summary>Whether the HP words on <paramref name="hl"/> change (<paramref name="key"/>: their text and tone); the caller then sets them.</summary>
+    public bool HpChanged(TextBlock hl, string key)
+    {
+        if (ReferenceEquals(hl, _hpKeyOn) && key == _hpKey) return false;
+        _hpKeyOn = hl; _hpKey = key;
+        return true;
+    }
+
+    /// <summary>The foot's total and group figure set in place, and its words for a screen reader.</summary>
+    public void SetFoot(string total, string group, Encounter e, DateTime now)
+    {
+        if (_total != null && _total.Text != total) _total.Text = total;
+        if (_group != null && _group.Text != group) _group.Text = group;
+        if (_foot != null) System.Windows.Automation.AutomationProperties.SetName(_foot, e.FootText(now));
+    }
+
+    // ---- the Modern, Overdrive, Tactical and Wacky looks' setters (each look keeps its own parts; these set them)
+
     /// <summary>The block's text, set only when it changed (no layout pass for the same words).</summary>
     public static void Put(TextBlock? t, string s) { if (t != null && t.Text != s) t.Text = s; }
     public static void Put(Run? r, string s) { if (r != null && r.Text != s) r.Text = s; }
 
-    static readonly ConditionalWeakTable<DependencyObject, string> Said = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, string> Said = new();
 
     /// <summary>
     /// Whether <paramref name="host"/>'s words (a block's runs or a panel's parts) must be made again to say <paramref name="sig"/>:
@@ -35,11 +102,11 @@ static class FightInPlace
     public static string HpSig(Encounter e, double hp) => $"{Math.Round(hp * 100):0}|{ParserPanel.HpLeft(e)}|{hp < .34}";
 
     /// <summary>
-    /// The foot's figures a hit or the clock sets in place: where the look's foot put the fight's total and the group's figure
-    /// (the Parser's foot: <see cref="ParserFoot.Right"/>), and the words it was drawn with. A foot whose words would change
-    /// (the group's word, the held average) is drawn again with the panel.
+    /// The foot's figures a hit or the clock sets in place, for a look whose figures are runs or blocks of their own: where
+    /// the look's foot put the fight's total and the group's figure (the Parser's foot: <see cref="ParserFoot.Right"/>), and
+    /// the words it was drawn with. A foot whose words would change (the group's word, the held average) is drawn again.
     /// </summary>
-    public sealed class Foot
+    public sealed class FootSet
     {
         FrameworkElement? _foot;
         Action<string>? _total, _group;

@@ -406,11 +406,14 @@ public static partial class WpfApp
             HudStackLook.FightWidth = w0;
         }
         // 1.0.72: a hit and the clock set the Hype meter in place (HudThemeLook.RefreshFight) instead of building it again, and
-        // what it then shows is word for word what a meter built anew for the same moment shows
+        // what it then shows is word for word what a meter built anew for the same moment shows; since then every Atreia,
+        // Elements, Esports and Glitch look does too, and each is also pixel for pixel its own panel built again at that moment
+        // (the same look, so the rows' own state, a PB ghost's glide or a figure's glow, is the same on both sides)
+        foreach (var look in InPlaceLooks)
         {
             var at0 = new DateTime(2026, 11, 13, 21, 30, 0, DateTimeKind.Utc);
             var hit = BossParser.Copy(sample!);
-            o.Look = "hype"; o.Draw(hit, at0); DoEvents();
+            o.Look = look; o.Draw(hit, at0); DoEvents();
             int built0 = HudThemeLook.FightsBuilt, set0 = HudThemeLook.FightsSet;
             foreach (var f in hit.Roster.Where(f => !f.Other && f.Damage > 0)) { f.Damage += 1_234_567; f.BossDamage += 1_234_567; }
             if (hit.BossMaxHp > 0) hit.BossHp = Math.Max(1, hit.BossHp - hit.BossMaxHp / 7);
@@ -418,15 +421,19 @@ public static partial class WpfApp
             o.Draw(hit, at1); DoEvents();
             List<string> Words() => FindTexts((DependencyObject)o.Content).Where(t => t.IsVisible).Select(BlockText).Where(x => x.Trim().Length > 0).ToList();
             var inPlace = Words();
+            var inPlacePx = OverlayPixels(o);
             int built = HudThemeLook.FightsBuilt - built0, set = HudThemeLook.FightsSet - set0;
-            o.Look = "prism"; o.Look = "hype"; o.Draw(hit, at1); DoEvents();
+            o.ApplyFightWidth(); DoEvents();   // the same look builds its panel again for the same moment
+            var rebuiltPx = OverlayPixels(o);
+            int px = PixelsDiffer(inPlacePx, rebuiltPx);
+            o.Look = ParserPrefs.StandardLook; o.Look = look; o.Draw(hit, at1); DoEvents();
             var fresh = Words();
             var diff = inPlace.Except(fresh).Concat(fresh.Except(inPlace)).Take(6).ToList();
-            check(set >= 1 && built == 0 && inPlace.SequenceEqual(fresh) && hit.BossHpLeft is not null,
-                $"Parser: a hit and 7 s of clock set the Hype meter in place ({set} set, {built} built) and it reads as one built anew ({inPlace.Count} words{(diff.Count > 0 ? "; differ: " + string.Join(" | ", diff) : "")})");
-            o.Look = ParserPrefs.StandardLook; o.Draw(sample!, at0); DoEvents();
+            check(set >= 1 && built == 0 && inPlace.SequenceEqual(fresh) && px == 0 && hit.BossHpLeft is not null,
+                $"Parser: a hit and 7 s of clock set the {look} meter in place ({set} set, {built} built) and it reads as one built anew and draws as its panel built again ({inPlace.Count} words, {px} pixels differ{(diff.Count > 0 ? "; differ: " + string.Join(" | ", diff) : "")})");
         }
-        InPlaceLookChecks(o, sample!, check);   // the same for the Modern, Overdrive, Tactical and Wacky looks (Ui/WpfApp.InPlace.cs)
+        o.Look = ParserPrefs.StandardLook; o.Draw(sample!, new DateTime(2026, 11, 13, 21, 30, 0, DateTimeKind.Utc)); DoEvents();
+        InPlaceLookChecks(o, sample!, check);   // every in-place look again, with the boss under a third at 10:02 too, the Modern, Overdrive, Tactical and Wacky looks with them (Ui/WpfApp.InPlace.cs)
         MeterResizeChecks(check);   // every edge and corner (Ui/WpfApp.MeterResize.cs)
         // a row's hover card: the member's figures and top abilities by damage (at most six), only from what the record has
         {
@@ -1064,6 +1071,39 @@ public static partial class WpfApp
         }
         Walk(root);
         return all;
+    }
+
+    /// <summary>The looks whose fight panel a hit and the clock set in place (HudThemeLook.RefreshFight), checked against one built anew.</summary>
+    static readonly string[] InPlaceLooks =
+    {
+        HudThemes.Hype, HudThemes.Broadcast, HudThemes.Telestrator, HudThemes.Finals,
+        HudThemes.Rift, HudThemes.Elyos, HudThemes.Asmodian, HudThemes.Prism,
+        HudThemes.Frost, HudThemes.Storm, HudThemes.Magma, HudThemes.Tide,
+        HudThemes.Vhs, HudThemes.Deck, HudThemes.Corrupt, HudThemes.Terminal,
+    };
+
+    /// <summary>The overlay's face drawn to pixels (96 dpi, premultiplied BGRA), with its size.</summary>
+    static (int W, int H, byte[] Px) OverlayPixels(ParserOverlay o)
+    {
+        var el = (FrameworkElement)o.Content;
+        el.UpdateLayout();
+        int w = (int)Math.Ceiling(el.ActualWidth), h = (int)Math.Ceiling(el.ActualHeight);
+        if (w < 1 || h < 1) return (0, 0, Array.Empty<byte>());
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(el);
+        var px = new byte[w * h * 4];
+        rtb.CopyPixels(px, w * 4, 0);
+        return (w, h, px);
+    }
+
+    /// <summary>How many pixels two drawings differ in (all of them when their sizes differ).</summary>
+    static int PixelsDiffer((int W, int H, byte[] Px) a, (int W, int H, byte[] Px) b)
+    {
+        if (a.W != b.W || a.H != b.H) return Math.Max(a.W * a.H, b.W * b.H);
+        int n = 0;
+        for (int i = 0; i < a.Px.Length; i += 4)
+            if (a.Px[i] != b.Px[i] || a.Px[i + 1] != b.Px[i + 1] || a.Px[i + 2] != b.Px[i + 2] || a.Px[i + 3] != b.Px[i + 3]) n++;
+        return n;
     }
 
     /// <summary>A text block's words, its runs too (Text alone misses runs added in code).</summary>

@@ -311,7 +311,7 @@ sealed partial class HudNeon : WackyLook, IThemeCard
     Grid? _hpTube;
     Border? _hpFill, _hpGlow;
     double _hp;
-    readonly FightInPlace.Foot _footIn = new();
+    readonly FightInPlace.FootSet _footIn = new();
 
     /// <summary>A hit or the clock's tick: the clock, the boss's HP tube, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
     protected override bool RefreshFight(Encounter e, DateTime now)

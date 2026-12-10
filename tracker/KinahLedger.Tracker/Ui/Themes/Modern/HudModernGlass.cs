@@ -473,7 +473,7 @@ sealed partial class HudModernGlass : ModernLook, IThemeCard
     Grid? _hpTrack;
     UIElement? _hpBar;
     double _hp;
-    readonly FightInPlace.Foot _footIn = new();
+    readonly FightInPlace.FootSet _footIn = new();
 
     /// <summary>A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
     protected override bool RefreshFight(Encounter e, DateTime now)

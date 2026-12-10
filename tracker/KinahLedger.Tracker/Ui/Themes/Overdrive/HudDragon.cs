@@ -447,7 +447,7 @@ sealed partial class HudDragon : ModernLook
         if (_title == null) return;
         _title.FontSize = _titleW > room && room > 40 ? Math.Max(11.5, Math.Floor(_titleSize * room / _titleW * 10) / 10) : _titleSize;
     }
-    readonly FightInPlace.Foot _footIn = new();
+    readonly FightInPlace.FootSet _footIn = new();
 
     /// <summary>
     /// A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).

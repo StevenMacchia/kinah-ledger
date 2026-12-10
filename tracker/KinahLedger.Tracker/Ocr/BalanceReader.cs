@@ -120,17 +120,18 @@ public sealed partial class BalanceReader
     /// </summary>
     public static unsafe Bitmap WhiteText(Bitmap src, int satMax = 60, int lo = 90, int hi = 230)
     {
-        var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb);
-        var rect = new Rectangle(0, 0, src.Width, src.Height);
+        int w = src.Width, h = src.Height;
+        var dst = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+        var rect = new Rectangle(0, 0, w, h);
         var rs = src.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         var ds = dst.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
         try
         {
-            for (int y = 0; y < src.Height; y++)
+            for (int y = 0; y < h; y++)
             {
                 byte* s = (byte*)rs.Scan0 + y * rs.Stride;
                 byte* d = (byte*)ds.Scan0 + y * ds.Stride;
-                for (int x = 0; x < src.Width; x++, s += 4, d += 3)
+                for (int x = 0; x < w; x++, s += 4, d += 3)
                 {
                     int mx = Math.Max(s[0], Math.Max(s[1], s[2])), mn = Math.Min(s[0], Math.Min(s[1], s[2]));
                     int v = mx - mn > satMax ? 0 : (mn - lo) * 255 / (hi - lo);
@@ -142,6 +143,37 @@ public sealed partial class BalanceReader
         }
         finally { src.UnlockBits(rs); dst.UnlockBits(ds); }
         return dst;
+    }
+
+    /// <summary>
+    /// The counters' cuts recognized lately, by their pixels' fingerprint, place and factor (the last few, newest first):
+    /// the strip is read every 10 s and its numbers rarely change between two reads.
+    /// </summary>
+    static class Recent
+    {
+        const int Keep = 12;
+        static readonly List<((ulong, Rectangle, double) Key, List<OcrLineBox> Lines)> Reads = new();
+
+        public static List<OcrLineBox>? Get((ulong, Rectangle, double) key)
+        {
+            lock (Reads)
+            {
+                int i = Reads.FindIndex(r => r.Key == key);
+                if (i < 0) return null;
+                var hit = Reads[i]; Reads.RemoveAt(i); Reads.Insert(0, hit);
+                return new List<OcrLineBox>(hit.Lines);
+            }
+        }
+
+        public static void Put((ulong, Rectangle, double) key, List<OcrLineBox> lines)
+        {
+            lock (Reads)
+            {
+                Reads.RemoveAll(r => r.Key == key);
+                Reads.Insert(0, (key, new List<OcrLineBox>(lines)));
+                if (Reads.Count > Keep) Reads.RemoveRange(Keep, Reads.Count - Keep);
+            }
+        }
     }
 
     /// <summary>
@@ -165,7 +197,15 @@ public sealed partial class BalanceReader
         foreach (var p in parts)
         {
             using var one = wt.Clone(p, wt.PixelFormat);
-            found.AddRange(await ScreenReader.ReadBoxesAsync(one, new Point(origin.X + p.X, origin.Y + p.Y), scale));
+            var at = new Point(origin.X + p.X, origin.Y + p.Y);
+            // a counter cut to the very pixels of one read lately (same place, same factor): the recognizer would say the
+            // same again, so its lines stand. The cut is white text alone, cut at one level, so it holds still while the
+            // scenery behind the strip moves, until the number itself changes
+            var key = (ScreenReader.PixelHash(one), new Rectangle(at, p.Size), scale);
+            if (Recent.Get(key) is { } kept) { found.AddRange(kept); continue; }
+            var read = await ScreenReader.ReadBoxesAsync(one, at, scale);
+            Recent.Put(key, read);
+            found.AddRange(read);
         }
         if (Counters(found).Count > 0) return found;
         return await ScreenReader.ReadBoxesAsync(raw, origin, 3, boost: true);
@@ -243,14 +283,15 @@ public sealed partial class BalanceReader
     /// <summary>A cheap fingerprint of the strip (every fourth pixel), so an unchanged strip isn't recognized again.</summary>
     static unsafe ulong Hash(Bitmap bmp)
     {
-        var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        int w = bmp.Width, ht = bmp.Height;
+        var data = bmp.LockBits(new Rectangle(0, 0, w, ht), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
             ulong h = 14695981039346656037;
-            for (int y = 0; y < bmp.Height; y += 2)
+            for (int y = 0; y < ht; y += 2)
             {
                 uint* row = (uint*)((byte*)data.Scan0 + y * data.Stride);
-                for (int x = 0; x < bmp.Width; x += 4) { h ^= row[x] & 0xF0F0F0; h *= 1099511628211; }
+                for (int x = 0; x < w; x += 4) { h ^= row[x] & 0xF0F0F0; h *= 1099511628211; }
             }
             return h;
         }

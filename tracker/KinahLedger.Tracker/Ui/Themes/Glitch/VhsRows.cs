@@ -325,7 +325,8 @@ static class VhsRows
     }
 
     /// <summary>The foot: a rule, "TOTAL 766.26M" and "GROUP 999K" (alone: your best or peak), AVG stamped once the fight is held.</summary>
-    public static FrameworkElement Foot(Encounter e, DateTime now, bool deck)
+    /// <param name="fp">Keeps the figures' runs, so a hit sets them in place (HudVhs.RefreshFight).</param>
+    public static FrameworkElement Foot(Encounter e, DateTime now, bool deck, FightInPlace? fp = null)
     {
         Brush label = deck ? Br(VfdC, .7) : Faint, value = White, tag = deck ? Br(VfdC) : Yellow, rule = Br(0xFFFFFF, deck ? .14 : .22);
         var ff = FootOf(e, now);
@@ -335,7 +336,9 @@ static class VhsRows
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = Txt("", 14, value, Sans);
         left.Inlines.Add(Rn(L.T("Total ").Trim().ToUpper(CultureInfo.CurrentCulture) + "  ", label, 9.5, FontWeights.SemiBold));
-        left.Inlines.Add(Rn(ff.Total, value));
+        var totalRun = Rn(ff.Total, value);
+        left.Inlines.Add(totalRun);
+        System.Windows.Documents.Run? groupRun = null;
         EnergyMark.After(left, 12, label, Sans);   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
@@ -343,13 +346,14 @@ static class VhsRows
         {
             var r = Txt("", 14, value, Sans);
             r.Inlines.Add(Rn(ff.Label.ToUpper(CultureInfo.CurrentCulture) + "  ", label, 9.5, FontWeights.SemiBold));
-            r.Inlines.Add(Rn(ff.Dps, value));
+            r.Inlines.Add(groupRun = Rn(ff.Dps, value));
             right.Children.Add(r);
         }
         if (ff.Held) right.Children.Add(Mark(L.T("AVG"), tag, Black, 8.5, new Thickness(6, 0, 0, 0)));
         Grid.SetColumn(right, 1); g.Children.Add(right);
         sp.Children.Add(g);
         TagFoot(sp, e, now);
+        fp?.Foot(sp, totalRun, groupRun, ff.Label, ff.Held);
         return sp;
     }
 }
