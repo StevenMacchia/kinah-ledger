@@ -1519,6 +1519,30 @@ public static class ParserTests
                       && System.Text.Json.JsonSerializer.Serialize(ts, one) == System.Text.Json.JsonSerializer.Serialize(ts) && tsBack.Source == ts.Source,
                     "kept fights read back one copy of each hit kind's key, and are written byte for byte as before");
             }
+            {
+                // a kept fight's kind tables packed in memory (2026-12-10: Steven's 469 fights held 48 MB of them): read back
+                // the same entries in the same order, an empty table and a missing one as they were, and written as before
+                const string ab = "{\"Skill\":11020000,\"Damage\":9000000000,\"Hits\":3,\"StreamHits\":3,\"Kinds\":{\"side:2\":2,\"result:3\":1,\"multi\":0},\"KindDamage\":{},\"KindMax\":{\"result:3\":-4,\"side:2\":8999999999}}";
+                var a1 = System.Text.Json.JsonSerializer.Deserialize<AbilityShare>(ab)!;
+                string before = System.Text.Json.JsonSerializer.Serialize(a1);
+                a1.Pack();
+                bool packed = a1.PackedForTest;
+                string after = System.Text.Json.JsonSerializer.Serialize(a1);
+                Check(packed && !a1.PackedForTest && after == before && string.Join(",", a1.Kinds!.Keys) == "side:2,result:3,multi" && a1.KindDamage!.Count == 0 && a1.KindMax!["side:2"] == 8999999999,
+                    $"a kept fight's kind tables are packed in memory and read back as they were: {after}");
+                var a2 = new AbilityShare { Skill = 1, Kinds = new() { ["result:3"] = 4 } };
+                a2.Pack();
+                a2.KindMax = new() { ["result:3"] = 7 };   // set while packed: the others come back first
+                Check(a2.Kinds!["result:3"] == 4 && a2.KindDamage == null && a2.KindMax["result:3"] == 7, "...a table set while packed keeps the others as they were");
+                var one = new AbilityShare { Skill = 2 };
+                one.Pack();
+                Check(!one.PackedForTest && one.Kinds == null, "...an ability with no kinds stays as it is");
+                // the store's cache: every fight packed, and the same fights as the file says
+                var cached = new EncounterStore(() => dir).All();
+                var fresh = File.ReadLines(Path.Combine(dir, EncounterStore.FileName)).Select(l => { try { return System.Text.Json.JsonSerializer.Deserialize<Encounter>(l); } catch (System.Text.Json.JsonException) { return null; } }).OfType<Encounter>().Where(e => e.End != null).GroupBy(e => e.Id).Select(g => g.Last()).OrderBy(e => e.Start).ToList();
+                Check(cached.Count == fresh.Count && cached.Zip(fresh).All(x => System.Text.Json.JsonSerializer.Serialize(x.First) == System.Text.Json.JsonSerializer.Serialize(x.Second)),
+                    $"...the kept fights read back from memory as the file has them ({cached.Count})");
+            }
             // the first builds kept one record, not a list: still read
             File.WriteAllText(Path.Combine(dir, EncounterStore.LiveName), System.Text.Json.JsonSerializer.Serialize(live[0]));
             var old = new EncounterStore(() => dir).LoadLive();

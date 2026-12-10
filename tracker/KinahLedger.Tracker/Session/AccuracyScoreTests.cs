@@ -175,6 +175,37 @@ public static class AccuracyScoreTests
                 finally { ReportBuffer.KeepFrames = wasFrames; }
             }
 
+            // 9c. the session's pinned pictures wait on disk, not in memory, and its report has them byte for byte; let go
+            // over the cap, their files go too (2026-12-10: Steven's tracker held 42 MB of pinned pictures in memory)
+            {
+                bool wasFrames = ReportBuffer.KeepFrames; ReportBuffer.KeepFrames = true;
+                var root = Path.Combine(dir, "pins-root");
+                try
+                {
+                    using var pic = new System.Drawing.Bitmap(300, 200);
+                    for (int y = 0; y < 200; y += 3) for (int x = 0; x < 300; x += 3) pic.SetPixel(x, y, System.Drawing.Color.FromArgb(x % 256, y % 256, (x * y) % 256));
+                    byte[] png; using (var ms = new MemoryStream()) { pic.Save(ms, System.Drawing.Imaging.ImageFormat.Png); png = ms.ToArray(); }
+                    var sb = new ReportBuffer { PinRoot = () => root };
+                    sb.Picture("chat", pic, new System.Drawing.Point(5, 6), t0);
+                    sb.Pin(t0);
+                    sb.Pin(t0.AddSeconds(1));   // the same moment again: pinned once
+                    var files = Directory.GetFiles(Path.Combine(root, "report-pins"), "*.png", SearchOption.AllDirectories);
+                    var later = sb.Write(dir, "test", Array.Empty<string>(), t0.AddMinutes(5), focus: t0);
+                    var saved = Directory.GetFiles(Path.Combine(later, "frames"), "*.png");
+                    Check("pinned pictures: kept on disk, in the report minutes later byte for byte",
+                        $"{sb.PinnedOnDiskForTest} {files.Length} | {saved.Length} {saved.Length == 1 && File.ReadAllBytes(saved[0]).AsSpan().SequenceEqual(png)}",
+                        "(1, 1) 1 | 1 True");
+                    // within the minute the picture is both held and pinned: the report has it once
+                    var soon = sb.Write(dir, "test", Array.Empty<string>(), t0.AddSeconds(2), focus: t0);
+                    Check("...within the minute, once", $"{Directory.GetFiles(Path.Combine(soon, "frames"), "*.png").Length}", "1");
+                    var mem = new ReportBuffer();
+                    mem.Picture("chat", pic, new System.Drawing.Point(5, 6), t0);
+                    mem.Pin(t0);
+                    Check("...a buffer with no folder keeps them in memory, as before", $"{mem.PinnedOnDiskForTest}", "(0, 1)");
+                }
+                finally { ReportBuffer.KeepFrames = wasFrames; }
+            }
+
             // 10. the run payload's acc: the coordinator's names, and none when nothing was judged. Since 2026-10-25 three
             // names follow them (checked, matched, not_checked: the player's measure); the eight before keep their meaning
             // and order, and the site's accBlock drops names it doesn't know

@@ -41,23 +41,37 @@ public sealed class ReportBuffer
     {
         public const int Size = 64 * 1024;
         readonly byte[][] _parts;
+        /// <summary>A picture kept on disk instead (<see cref="PinRoot"/>): its file.</summary>
+        readonly string? _file;
         public int Length { get; }
         /// <summary>The biggest piece (the tests: never a large object).</summary>
         internal int Largest => _parts.Length == 0 ? 0 : _parts.Max(p => p.Length);
+        internal bool OnDisk => _file != null;
         public Pieces(byte[] buf, int length)
         {
             Length = length;
             _parts = new byte[(length + Size - 1) / Size][];
             for (int i = 0; i < _parts.Length; i++) _parts[i] = buf.AsSpan(i * Size, Math.Min(Size, length - i * Size)).ToArray();
         }
+        Pieces(string file, int length) { _file = file; Length = length; _parts = Array.Empty<byte[]>(); }
+        /// <summary>These bytes written to <paramref name="file"/>, and the picture as that file; null when it can't be written.</summary>
+        public Pieces? Spill(string file)
+        {
+            try { WriteTo(file); return new Pieces(file, Length); }
+            catch (Exception) { try { File.Delete(file); } catch (Exception) { } return null; }
+        }
         public void WriteTo(string path)
         {
+            if (_file != null) { File.Copy(_file, path); return; }
             using var f = File.Create(path);
             foreach (var p in _parts) f.Write(p, 0, p.Length);
         }
+        /// <summary>The file goes (a picture on disk let go).</summary>
+        public void Forget() { if (_file != null) try { File.Delete(_file); } catch (Exception) { } }
     }
-    // the encoder's buffer, kept per thread: grown once to the biggest picture instead of a new large array per picture
-    [ThreadStatic] static MemoryStream? _encode;
+    // the encoder's buffers: grown once to the biggest picture instead of a new large array per picture, and shared by the
+    // threads that save pictures (one per thread held 5 of them, ~2 MB each, on Steven's tracker after 27 hours: 2026-12-10)
+    static readonly System.Collections.Concurrent.ConcurrentBag<MemoryStream> Encoders = new();
     readonly List<Shot> _shots = new();
     readonly List<(DateTime At, string Kind, string[] Lines)> _reads = new();
     readonly List<(DateTime At, string What, string Via, string Where)> _counted = new();
@@ -108,10 +122,15 @@ public sealed class ReportBuffer
             if (_last.TryGetValue(kind, out var l) && (l.Hash == h || (at - l.At).TotalSeconds < minGapSeconds)) return;
             _last[kind] = (h, at);
         }
-        var ms = _encode ??= new MemoryStream();
-        ms.SetLength(0);
-        bmp.Save(ms, ImageFormat.Png);
-        var png = new Pieces(ms.GetBuffer(), (int)ms.Length);
+        var ms = Encoders.TryTake(out var free) ? free : new MemoryStream();
+        Pieces png;
+        try
+        {
+            ms.SetLength(0);
+            bmp.Save(ms, ImageFormat.Png);
+            png = new Pieces(ms.GetBuffer(), (int)ms.Length);
+        }
+        finally { Encoders.Add(ms); }
         lock (_lock) { _shots.Add(new Shot(at, kind, origin, png)); _bytes += png.Length; Trim(at); }
     }
 
@@ -142,18 +161,86 @@ public sealed class ReportBuffer
     /// </summary>
     public void Pin(DateTime at)
     {
+        bool In(DateTime t) => t >= at.AddSeconds(-PinBefore) && t <= at.AddSeconds(PinAfter);
+        // the pictures to keep go to disk first, outside the lock (the reads go on meanwhile)
+        List<Shot> toPin;
+        lock (_lock) toPin = _shots.Where(s => In(s.At) && !_pinShots.Any(p => SameShot(p, s))).ToList();
+        if (PinRoot != null) toPin = toPin.Select(Spilled).ToList();
         lock (_lock)
         {
-            bool In(DateTime t) => t >= at.AddSeconds(-PinBefore) && t <= at.AddSeconds(PinAfter);
-            foreach (var s in _shots.Where(s => In(s.At) && !_pinShots.Contains(s))) { _pinShots.Add(s); _pinBytes += s.Png.Length; }
+            foreach (var s in toPin)
+            {
+                if (_pinShots.Any(p => SameShot(p, s))) { if (s.Png.OnDisk) s.Png.Forget(); continue; }
+                _pinShots.Add(s); _pinBytes += s.Png.Length;
+            }
             foreach (var r in _reads.Where(r => In(r.At) && !_pinReads.Contains(r))) _pinReads.Add(r);
             foreach (var c in _counted.Where(c => In(c.At) && !_pinCounted.Contains(c))) _pinCounted.Add(c);
             _pinShots.Sort((a, b) => a.At.CompareTo(b.At));
-            while (_pinShots.Count > 0 && _pinBytes > MaxPinnedBytes) { _pinBytes -= _pinShots[0].Png.Length; _pinShots.RemoveAt(0); }
+            while (_pinShots.Count > 0 && _pinBytes > MaxPinnedBytes) { _pinBytes -= _pinShots[0].Png.Length; _pinShots[0].Png.Forget(); _pinShots.RemoveAt(0); }
             if (_pinReads.Count > 5000) _pinReads.RemoveRange(0, _pinReads.Count - 5000);
             if (_pinCounted.Count > 5000) _pinCounted.RemoveRange(0, _pinCounted.Count - 5000);
         }
     }
+
+    /// <summary>The same picture, whether held in memory or kept on disk.</summary>
+    static bool SameShot(Shot a, Shot b) => a.At == b.At && a.Kind == b.Kind && a.Origin == b.Origin;
+
+    /// <summary>
+    /// Where the pictures pinned for the rest of the session wait on disk instead of in memory: a report-pins folder under
+    /// this (the session's own buffer: the logs' folder); null keeps them in memory. Pinned, they stay up to
+    /// <see cref="MaxPinnedBytes"/> for hours: Steven's tracker held 42 MB of them in memory after 27 hours (2026-12-10). A
+    /// report copies them from there; a picture that can't be written stays in memory.
+    /// </summary>
+    public Func<string>? PinRoot { get; init; }
+    static int _buffers;
+    readonly int _bufferNo = Interlocked.Increment(ref _buffers);
+    string? _pinDir;
+
+    /// <summary>The folder this buffer's pinned pictures go in, under the logs: made (and the folders of tracker runs that ended cleared) on first use.</summary>
+    string PinDir()
+    {
+        if (_pinDir != null) return _pinDir;
+        var root = Path.Combine(PinRoot!(), "report-pins");
+        try
+        {
+            if (Directory.Exists(root))
+                foreach (var d in Directory.GetDirectories(root))
+                {
+                    var name = Path.GetFileName(d);
+                    int dash = name.IndexOf('-');
+                    int pid = dash > 0 && int.TryParse(name[..dash], out var p) ? p : 0;
+                    if (pid == Environment.ProcessId || (pid > 0 && Running(pid))) continue;   // this run's, or a tracker still running
+                    try { Directory.Delete(d, true); } catch (Exception) { }
+                }
+        }
+        catch (Exception) { }
+        var dir = Path.Combine(root, $"{Environment.ProcessId}-{_bufferNo}");
+        Directory.CreateDirectory(dir);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(dir, true); } catch (Exception) { } };
+        return _pinDir = dir;
+    }
+
+    static bool Running(int pid)
+    {
+        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return !p.HasExited; }
+        catch (Exception) { return false; }
+    }
+
+    static long _spilled;
+    /// <summary>A picture to pin as a file of its own; the picture as it was when it can't be written.</summary>
+    Shot Spilled(Shot s)
+    {
+        if (s.Png.OnDisk) return s;
+        try
+        {
+            var file = Path.Combine(PinDir(), $"{Interlocked.Increment(ref _spilled)}.png");
+            return s.Png.Spill(file) is { } onDisk ? s with { Png = onDisk } : s;
+        }
+        catch (Exception) { return s; }
+    }
+
+    /// <summary>The pinned pictures kept on disk, and their count (the tests).</summary>
+    internal (int OnDisk, int Pinned) PinnedOnDiskForTest { get { lock (_lock) return (_pinShots.Count(s => s.Png.OnDisk), _pinShots.Count); } }
 
     /// <summary>What was kept around a moment: pictures, reads, pickups (the tests; a Report's folder).</summary>
     public (int Pictures, int Reads, int Counted) PinnedAround(DateTime at)
@@ -190,7 +277,7 @@ public sealed class ReportBuffer
             if (focus is DateTime f)
             {
                 bool In(DateTime t) => t >= f.AddSeconds(-PinBefore) && t <= f.AddSeconds(PinAfter);
-                shots = _pinShots.Where(s => In(s.At)).Concat(shots).Distinct().OrderBy(s => s.At).ToList();
+                shots = _pinShots.Where(s => In(s.At)).Concat(shots).DistinctBy(s => (s.At, s.Kind, s.Origin)).OrderBy(s => s.At).ToList();
                 reads = _pinReads.Where(r => In(r.At)).Concat(reads).Distinct().OrderBy(r => r.At).ToList();
                 counted = _pinCounted.Where(c => In(c.At)).Concat(counted).Distinct().OrderBy(c => c.At).ToList();
             }
@@ -207,7 +294,8 @@ public sealed class ReportBuffer
             {
                 var file = $"{s.Kind}-{s.At.ToLocalTime():HHmmss-fff}.png";
                 for (int i = 2; File.Exists(Path.Combine(frames, file)); i++) file = $"{s.Kind}-{s.At.ToLocalTime():HHmmss-fff}-{i}.png";
-                s.Png.WriteTo(Path.Combine(frames, file));
+                try { s.Png.WriteTo(Path.Combine(frames, file)); }
+                catch (IOException) when (s.Png.OnDisk) { continue; }   // let go (over the cap) while the report was being written
                 index.Add(JsonSerializer.Serialize(new { t = s.At.ToString("O"), k = s.Kind, f = "frames/" + file, x = s.Origin.X, y = s.Origin.Y }));
             }
             File.WriteAllLines(Path.Combine(dir, "frames.jsonl"), index);
