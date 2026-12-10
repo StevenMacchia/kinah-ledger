@@ -42,6 +42,9 @@ public partial class MainWindow
 
     static string RunKey(DateTime start, string zone) => $"{start.Ticks}|{zone.ToLowerInvariant()}";
 
+    /// <summary>A run hidden by a Clear or a Remove that can still be undone; no key is built while none is (the ticks ask for every run).</summary>
+    bool HiddenRun(InstanceRun r) => _hiddenRuns.Count > 0 && _hiddenRuns.Contains(RunKey(r.Start, r.Zone));
+
     /// <summary>The bar's button, its timer and Ctrl+Z, wired once from the constructor.</summary>
     void WireUndo()
     {

@@ -196,7 +196,7 @@ public partial class MainWindow
     {
         var log = _watcher.Chat?.Instances ?? _demoInst;
         if (log == null) return null;
-        return log.Snapshot().Where(r => r.LastLoot != null && !_hiddenRuns.Contains(RunKey(r.Start, r.Zone))).OrderByDescending(r => r.LastLoot).FirstOrDefault();
+        return log.Snapshot().Where(r => r.LastLoot != null && !HiddenRun(r)).OrderByDescending(r => r.LastLoot).FirstOrDefault();
     }
 
     ShareFacts EventShareFacts(InstanceRun r)

@@ -41,7 +41,7 @@ public partial class MainWindow
         var log = _watcher.Chat?.Instances ?? _demoInst;
         if (log == null) return new();
         var midnight = DateTime.Today;
-        return log.Snapshot().Where(r => !_hiddenRuns.Contains(RunKey(r.Start, r.Zone)) && TodayLoot.IsToday(r, midnight)).ToList();
+        return log.Snapshot().Where(r => !HiddenRun(r) && TodayLoot.IsToday(r, midnight)).ToList();
     }
 
     void InitToday()

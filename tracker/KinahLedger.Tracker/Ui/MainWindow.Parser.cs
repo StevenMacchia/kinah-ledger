@@ -516,18 +516,28 @@ public partial class MainWindow
     /// <summary>For the options test: the meter's clock ticks and the live meters it drew.</summary>
     internal static int MeterClockDraws;
 
+    /// <summary>
+    /// The clock runs only while it has a live meter to draw (the overlay's or the pop-out's): stopped, it no longer wakes the
+    /// window 20 times a second for nothing. Every hit's redraw comes through here (ParserOverlayTick) and starts it again.
+    /// </summary>
     void StartMeterClock()
     {
-        if (_meterClock != null || _demo) return;
-        _meterClock = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(MeterClockMs) };
-        _meterClock.Tick += (_, _) => MeterClockTick(DateTime.UtcNow);
-        _meterClock.Start();
+        if (_demo) return;
+        if (_meterClock == null)
+        {
+            _meterClock = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(MeterClockMs) };
+            _meterClock.Tick += (_, _) => MeterClockTick(DateTime.UtcNow);
+        }
+        if (!_meterClock.IsEnabled && MeterClockWanted) _meterClock.Start();
     }
+
+    /// <summary>A live record on a meter the clock draws: the overlay's, or the meter's own window's.</summary>
+    bool MeterClockWanted => _meterShown is { Live: true, End: null } || _meterPop is { IsVisible: true, Shown: { Live: true, End: null } };
 
     internal void MeterClockTick(DateTime now)
     {
         MeterPopOutClock(now);   // the meter's own window (Ui/MainWindow.PopOuts.cs)
-        if (_demo || _meterShown is not { Live: true, End: null } e) return;
+        if (_demo || _meterShown is not { Live: true, End: null } e) { if (!MeterClockWanted) _meterClock?.Stop(); return; }
         long drawStart = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
@@ -651,11 +661,15 @@ public partial class MainWindow
         _farmTicker.Start();
     }
 
+    /// <summary>A live readout was drawn: its clock runs again (it stops itself when the readout goes).</summary>
+    void FarmTickerWake() { if (_farmTicker is { IsEnabled: false } t) t.Start(); }
+
     void FarmTick()
     {
         try
         {
-            if (_parserFarmNow == null) return;
+            // nothing to roll (the readout is drawn only while you farm on the Parser page): asleep until one is (FarmTickerWake)
+            if (_parserFarmNow == null) { _farmTicker?.Stop(); return; }
             var text = FarmDpsText(DateTime.UtcNow);
             if (_parserFarmNow != null)
             {
@@ -754,6 +768,7 @@ public partial class MainWindow
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(PT("  ·  " + L.T("Your DPS now") + "  ", 12, FontWeights.Medium, "Faint"));
             _parserFarmNow = PT(FarmDpsText(now) is { Length: > 0 } t0 ? t0 : FarmFigure(f.FarmDps()), 12, FontWeights.Bold, "Ink");
+            FarmTickerWake();
             System.Windows.Documents.Typography.SetNumeralAlignment(_parserFarmNow, FontNumeralAlignment.Tabular);
             _parserFarmNow.MinWidth = 40;
             sp.Children.Add(_parserFarmNow);

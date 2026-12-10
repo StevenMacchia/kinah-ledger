@@ -103,7 +103,7 @@ public partial class MainWindow
         try { foreach (var d in FarmWeekDays().Where(d => d.Date.Date >= monday)) { wk += d.Farm.Kinah; ws += d.Farm.Active; } } catch (Exception) { }
         var log = _watcher.Chat?.Instances ?? _demoInst;
         var all = log?.Snapshot() ?? new List<InstanceRun>();
-        var weekRuns = all.Where(r => r.Start.ToLocalTime() >= monday && !_hiddenRuns.Contains(RunKey(r.Start, r.Zone))).ToList();
+        var weekRuns = all.Where(r => r.Start.ToLocalTime() >= monday && !HiddenRun(r)).ToList();
         var week = new QuestCounts(wk, ws, new Dictionary<string, long>(), RunsByPlace(weekRuns), 0);
         // beat your best run here: the best before today against today's best, for the places run today
         var best = new List<BestHere>();

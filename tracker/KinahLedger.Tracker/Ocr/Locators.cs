@@ -24,7 +24,7 @@ public static class GameWindow
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out int value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out RECT value, int size);
 
-    const uint GW_HWNDPREV = 3, LWA_ALPHA = 2;
+    const uint GW_HWNDPREV = 3, GW_OWNER = 4, LWA_ALPHA = 2;
     const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
 
     /// <summary>The game's window and every process id that belongs to the game, from the last successful <see cref="Find"/>.</summary>
@@ -38,9 +38,49 @@ public static class GameWindow
     /// <summary>The game's process ids at the last <see cref="Find"/>, window or not: the packet reader finds the game's server connection by them.</summary>
     public static IReadOnlyCollection<uint> Pids { get; private set; } = Array.Empty<uint>();
 
+    // ---- the window found is kept (2026-12-10): every pass asked for it, and each ask listed every process on the PC (a few
+    // hundred Process objects, ~0.15 MB/s of garbage and the CPU to fill them). While the window found last is still the
+    // game's, shown and big enough, its place is read from it; the processes are listed again when it is gone or minimized,
+    // when another list of names is asked for, and every FullScanSeconds all the same (a game process started beside it). ----
+    static readonly object ScanGate = new();
+    static string _scanHints = "";
+    static long _scanAt, _missAt;
+    /// <summary>How long the window found is trusted before the processes are listed again anyway.</summary>
+    const double FullScanSeconds = 30;
+    /// <summary>After a listing that found no window, how long Find answers "none" before listing again.</summary>
+    const double MissSeconds = 2;
+    /// <summary>For the tests: process listings so far.</summary>
+    internal static int Scans;
+
     public static Rectangle? Find(IEnumerable<string> processHints)
     {
         var hints = processHints.Select(h => h.ToLowerInvariant()).ToArray();
+        var key = string.Join("\n", hints);
+        lock (ScanGate)
+        {
+            if (key == _scanHints && _scanAt != 0 && Stopwatch.GetElapsedTime(_scanAt).TotalSeconds < FullScanSeconds)
+            {
+                if (_found is { } f && Usable(f) is { } kept) return kept;
+                if (_missAt != 0 && Stopwatch.GetElapsedTime(_missAt).TotalSeconds < MissSeconds) return null;
+            }
+            return Scan(hints, key);
+        }
+    }
+
+    /// <summary>The window found last, where it is now: null when it is gone, minimized, too small, no longer a main window, or another process's.</summary>
+    static Rectangle? Usable(Found f)
+    {
+        var h = f.Handle;
+        if (!IsWindow(h) || IsIconic(h) || !IsWindowVisible(h) || GetWindow(h, GW_OWNER) != IntPtr.Zero || !GetWindowRect(h, out var r)) return null;
+        GetWindowThreadProcessId(h, out var pid);
+        if (!f.Pids.Contains(pid)) return null;
+        var rect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+        return rect.Width >= 640 && rect.Height >= 360 ? rect : null;
+    }
+
+    static Rectangle? Scan(string[] hints, string key)
+    {
+        Scans++;
         var pids = new HashSet<uint>();
         Rectangle? found = null; var handle = IntPtr.Zero;
         foreach (var p in Process.GetProcesses())
@@ -56,10 +96,13 @@ public static class GameWindow
                 if (rect.Width >= 640 && rect.Height >= 360) { found = rect; handle = h; }
             }
             catch (Exception) { /* process went away */ }
+            finally { p.Dispose(); }
         }
         if (found != null) _found = new Found(handle, pids);
         ProcessSeen = pids.Count > 0;
         Pids = pids;
+        _scanHints = key; _scanAt = Stopwatch.GetTimestamp();
+        _missAt = found == null ? _scanAt : 0;
         return found;
     }
 

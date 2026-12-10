@@ -26,7 +26,19 @@ public sealed class EncounterStore
     {
         static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Pool = new();
         internal static int Pooled => Pool.Count;
-        static string One(string s) => s.Length > 48 || Pool.Count > 50_000 ? s : Pool.GetOrAdd(s, s);
+        /// <summary>
+        /// The pool's size, counted as strings go in: ConcurrentDictionary.Count takes every one of its locks, and asked for each
+        /// string read it made reading Steven's 469 fights (33 MB) take ~5 s instead of ~0.5 s (2026-12-10).
+        /// </summary>
+        static int _pooled;
+        static string One(string s)
+        {
+            if (s.Length > 48) return s;
+            if (Pool.TryGetValue(s, out var had)) return had;
+            if (Volatile.Read(ref _pooled) > 50_000) return s;
+            if (Pool.TryAdd(s, s)) { Interlocked.Increment(ref _pooled); return s; }
+            return Pool.TryGetValue(s, out had) ? had : s;
+        }
         public override string? Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o) => r.GetString() is { } s ? One(s) : null;
         public override void Write(Utf8JsonWriter w, string v, JsonSerializerOptions o) => w.WriteStringValue(v);
         public override string ReadAsPropertyName(ref Utf8JsonReader r, Type t, JsonSerializerOptions o) => One(r.GetString()!);
@@ -47,13 +59,65 @@ public sealed class EncounterStore
     static IEnumerable<Encounter> ReadEvery(string dir)
     {
         var p = System.IO.Path.Combine(dir, FileName);
-        if (!File.Exists(p)) yield break;
-        foreach (var line in File.ReadLines(p))
+        if (!File.Exists(p)) return Array.Empty<Encounter>();
+        var list = new List<Encounter>();
+        EachFight(p, e => { if (e is { End: not null, OpenWorld: false }) list.Add(e); });
+        return list;
+    }
+
+    /// <summary>
+    /// Each line of a fights file read as a fight, in order; a line that doesn't read gives null. The file is read as
+    /// UTF-8 bytes and each line parsed from them (2026-12-10: reading it as text lines first made a second, UTF-16 copy of
+    /// all 33 MB of Steven's fights and twice the work). Lines end at \n, \r or \r\n and a line under two bytes is skipped,
+    /// as File.ReadLines did; a line that doesn't read from its bytes is read as text the old way before it counts as
+    /// unreadable (a stray invalid byte reads as U+FFFD there, as before).
+    /// </summary>
+    static void EachFight(string path, Action<Encounter?> take)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16, FileOptions.SequentialScan);
+        var buf = System.Buffers.ArrayPool<byte>.Shared.Rent(1 << 20);
+        try
         {
-            if (line.Length < 2) continue;
-            Encounter? e = null;
-            try { e = JsonSerializer.Deserialize<Encounter>(line, Json); } catch (JsonException) { }
-            if (e is { End: not null, OpenWorld: false }) yield return e;
+            int len = 0; bool eof = false, first = true;
+            while (!eof)
+            {
+                if (len == buf.Length)
+                {
+                    var bigger = System.Buffers.ArrayPool<byte>.Shared.Rent(buf.Length * 2);
+                    Buffer.BlockCopy(buf, 0, bigger, 0, len);
+                    System.Buffers.ArrayPool<byte>.Shared.Return(buf);
+                    buf = bigger;
+                }
+                int n = fs.Read(buf, len, buf.Length - len);
+                if (n == 0) eof = true; else len += n;
+                int start = 0;
+                if (first && len >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF) start = 3;   // a byte order mark, as a text reader drops it
+                if (len >= 3 || eof) first = false;
+                while (start < len)
+                {
+                    int end = Array.IndexOf(buf, (byte)'\n', start, len - start);
+                    int cr = Array.IndexOf(buf, (byte)'\r', start, (end < 0 ? len : end) - start);
+                    if (cr >= 0) end = cr;
+                    if (end < 0) { if (!eof) break; end = len; }
+                    // "\r\n" is one line end; a "\r" at the end of what has been read may yet be followed by its "\n"
+                    if (cr >= 0 && cr == len - 1 && !eof) break;
+                    if (end - start >= 2) take(Parse(new ReadOnlySpan<byte>(buf, start, end - start)));
+                    start = end + (end < len && buf[end] == '\r' && end + 1 < len && buf[end + 1] == '\n' ? 2 : 1);
+                }
+                if (start >= len) len = 0;
+                else if (start > 0) { Buffer.BlockCopy(buf, start, buf, 0, len - start); len -= start; }
+            }
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buf); }
+    }
+
+    static Encounter? Parse(ReadOnlySpan<byte> line)
+    {
+        try { return JsonSerializer.Deserialize<Encounter>(line, Json); }
+        catch (Exception)
+        {
+            try { return JsonSerializer.Deserialize<Encounter>(System.Text.Encoding.UTF8.GetString(line), Json); }
+            catch (JsonException) { return null; }
         }
     }
 
@@ -90,21 +154,18 @@ public sealed class EncounterStore
             if (_cache != null && _cacheDir == dir) return _cache.ToList();
             var list = new List<Encounter>();
             int openWorld = 0;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 var p = System.IO.Path.Combine(dir, FileName);
                 if (File.Exists(p))
-                    foreach (var line in File.ReadLines(p))
+                    EachFight(p, e =>
                     {
-                        if (line.Length < 2) continue;
-                        try
-                        {
-                            if (JsonSerializer.Deserialize<Encounter>(line, Json) is not { End: not null } e) continue;
-                            if (e.OpenWorld) { openWorld++; continue; }   // kept by 0.10.87 to 0.10.89: dropped below
-                            if (e.Boss.Length > 0 || e.ModeKind != ParserMode.Bosses) list.Add(e);
-                        }
-                        catch (JsonException) { /* a line cut by a crash: the rest still reads */ }
-                    }
+                        // a line cut by a crash reads as null: the rest still reads
+                        if (e is not { End: not null }) return;
+                        if (e.OpenWorld) { openWorld++; return; }   // kept by 0.10.87 to 0.10.89: dropped below
+                        if (e.Boss.Length > 0 || e.ModeKind != ParserMode.Bosses) list.Add(e);
+                    });
                 // open-world fights an older version kept are taken out of the file, so none stays on this PC
                 if (openWorld > 0) DropOpenWorld(p);
             }
@@ -115,6 +176,7 @@ public sealed class EncounterStore
             if (unique.Count > ReadMax) unique = unique.Skip(unique.Count - ReadMax).ToList();
             foreach (var e in unique) Compact(e);
             _cache = unique; _cacheDir = dir;
+            if (unique.Count > 0) CrashLog.Note($"parser: {unique.Count} kept fights read in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
             return unique.ToList();
         }
     }

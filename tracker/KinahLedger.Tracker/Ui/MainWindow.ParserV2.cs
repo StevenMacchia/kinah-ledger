@@ -136,6 +136,7 @@ public partial class MainWindow
             // farming: your live DPS, rolling (refreshed ten times a second by FarmTick)
             var stat = PStat(L.T("Your DPS now"), FarmDpsText(now) is { Length: > 0 } t0 ? t0 : FarmFigure(e.FarmDps()), "Ink", L.F("last {0:0} s", BossParser.RollSeconds));
             _parserFarmNow = ((StackPanel)stat.Child).Children.OfType<TextBlock>().ElementAt(1);
+            FarmTickerWake();
             System.Windows.Documents.Typography.SetNumeralAlignment(_parserFarmNow, FontNumeralAlignment.Tabular);
             _parserFarmNow.MinWidth = 44;
             extras.Add(Margin(stat, 0, 10, 0, 0));

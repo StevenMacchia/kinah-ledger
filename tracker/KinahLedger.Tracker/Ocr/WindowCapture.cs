@@ -565,9 +565,62 @@ public static class WindowCapture
     /// as drawing into a new bitmap and copying its rows over, as reads did until 2026-12-10, without that second picture
     /// and copy (ScreenReader.EnlargedForTest checks the two agree).
     /// </summary>
-    public static unsafe SoftwareBitmap DrawSoftware(int w, int h, Action<Bitmap> draw)
+    public static SoftwareBitmap DrawSoftware(int w, int h, Action<Bitmap> draw) => Fill(new SoftwareBitmap(BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Premultiplied), w, h, draw);
+
+    // ---- the recognizer's bitmaps kept for the next read of the same size (2026-12-10): a new one for every read cost the
+    // fresh memory's first touch and a WinRT object each time (~1 to 15 ms of a core a read, by size). A bitmap goes back
+    // only after its recognition finished, so no two reads ever share one; each is cleared and drawn over in full (Fill). ----
+    static readonly object SoftGate = new();
+    static readonly List<(SoftwareBitmap Soft, int W, int H, long At)> SoftFree = new();
+    /// <summary>The most the kept bitmaps may hold between reads, and how long one is kept unused.</summary>
+    const long SoftKeepBytes = 32L << 20;
+    const double SoftIdleSeconds = 20;
+    /// <summary>For the tests: reads that drew into a kept bitmap.</summary>
+    internal static int SoftReused;
+
+    /// <summary>
+    /// As <see cref="DrawSoftware"/>, into a kept bitmap of this size when there is one. Hand it back with
+    /// <see cref="GiveBack"/> once the recognizer is done with it (or dispose it).
+    /// </summary>
+    public static SoftwareBitmap DrawKept(int w, int h, Action<Bitmap> draw)
     {
-        var soft = new SoftwareBitmap(BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Premultiplied);
+        SoftwareBitmap? soft = null;
+        lock (SoftGate)
+        {
+            TrimSoftLocked(System.Diagnostics.Stopwatch.GetTimestamp());
+            int i = SoftFree.FindIndex(x => x.W == w && x.H == h);
+            if (i >= 0) { soft = SoftFree[i].Soft; SoftFree.RemoveAt(i); SoftReused++; }
+        }
+        return Fill(soft ?? new SoftwareBitmap(BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Premultiplied), w, h, draw);
+    }
+
+    /// <summary>A bitmap from <see cref="DrawKept"/> the recognizer is done with: kept for the next read of its size, or let go.</summary>
+    public static void GiveBack(SoftwareBitmap soft)
+    {
+        int w, h;
+        try { w = soft.PixelWidth; h = soft.PixelHeight; } catch (Exception) { soft.Dispose(); return; }
+        long bytes = (long)w * h * 4;
+        if (bytes > SoftKeepBytes) { soft.Dispose(); return; }
+        lock (SoftGate)
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            TrimSoftLocked(now);
+            long held = 0;
+            foreach (var x in SoftFree) held += (long)x.W * x.H * 4;
+            while (SoftFree.Count > 0 && held + bytes > SoftKeepBytes) { var old = SoftFree[0]; SoftFree.RemoveAt(0); held -= (long)old.W * old.H * 4; old.Soft.Dispose(); }
+            SoftFree.Add((soft, w, h, now));
+        }
+    }
+
+    static void TrimSoftLocked(long now)
+    {
+        for (int i = SoftFree.Count - 1; i >= 0; i--)
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(SoftFree[i].At, now).TotalSeconds > SoftIdleSeconds) { SoftFree[i].Soft.Dispose(); SoftFree.RemoveAt(i); }
+    }
+
+    /// <summary><paramref name="soft"/> cleared and drawn by <paramref name="draw"/> (DrawSoftware); disposed if the drawing fails.</summary>
+    static unsafe SoftwareBitmap Fill(SoftwareBitmap soft, int w, int h, Action<Bitmap> draw)
+    {
         try
         {
             using var buf = soft.LockBuffer(BitmapBufferAccessMode.Write);
