@@ -560,25 +560,27 @@ public static class WindowCapture
     }
 
     /// <summary>
-    /// A bitmap as a Bgra8 SoftwareBitmap for the recognizer, its rows copied straight into the SoftwareBitmap's own
-    /// memory: no managed buffer, no stream, nothing pinned (ScreenReader.Recognize).
+    /// A <paramref name="w"/> by <paramref name="h"/> Bgra8 SoftwareBitmap for the recognizer, cleared, with
+    /// <paramref name="draw"/> painting it through a 32-bit GDI+ bitmap over the SoftwareBitmap's own memory: the same bytes
+    /// as drawing into a new bitmap and copying its rows over, as reads did until 2026-12-10, without that second picture
+    /// and copy (ScreenReader.EnlargedForTest checks the two agree).
     /// </summary>
-    public static unsafe SoftwareBitmap ToSoftware(Bitmap src)
+    public static unsafe SoftwareBitmap DrawSoftware(int w, int h, Action<Bitmap> draw)
     {
-        int w = src.Width, h = src.Height;
         var soft = new SoftwareBitmap(BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Premultiplied);
-        var data = src.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
             using var buf = soft.LockBuffer(BitmapBufferAccessMode.Write);
             using var reference = buf.CreateReference();
             var plane = buf.GetPlaneDescription(0);
             reference.As<IMemoryBufferByteAccess>().GetBuffer(out byte* p, out _);
-            for (int y = 0; y < h; y++)
-                Buffer.MemoryCopy((byte*)data.Scan0 + y * data.Stride, p + plane.StartIndex + y * plane.Stride, plane.Stride, w * 4);
+            byte* first = p + plane.StartIndex;
+            // a new bitmap starts transparent black, and the drawing's edges blend with what is under them
+            for (int y = 0; y < h; y++) new Span<byte>(first + (long)y * plane.Stride, w * 4).Clear();
+            using var over = new Bitmap(w, h, plane.Stride, PixelFormat.Format32bppArgb, (IntPtr)first);
+            draw(over);
         }
         catch { soft.Dispose(); throw; }
-        finally { src.UnlockBits(data); }
         return soft;
     }
 

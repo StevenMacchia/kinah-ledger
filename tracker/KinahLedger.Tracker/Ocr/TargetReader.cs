@@ -305,6 +305,10 @@ public sealed partial class TargetReader
     /// <summary>The pixels the last read recognized, before enlarging (for the bench).</summary>
     public long LastPixels { get; private set; }
 
+    /// <summary>The last recognized cut of the name-colour read [0] and of the brightness read [1]: its pixels' fingerprint, place on screen, factor and lines.</summary>
+    sealed record Cut(ulong Hash, Rectangle At, double F, IReadOnlyList<OcrLineBox> Lines);
+    readonly Cut?[] _cuts = new Cut?[2];
+
     /// <summary>
     /// The lines in a capture of the band, from both reads: the name-colour read (gold over bright scenery, where the
     /// brightness read has no contrast) and the brightness read (names drawn in white, reward titles, the crafting tabs).
@@ -325,13 +329,22 @@ public sealed partial class TargetReader
         int margin = Math.Max(8, raw.Height / 8);
         var lines = new List<OcrLineBox>();
         long px = 0;
-        foreach (var bw in new[] { gold, bright })
+        var both = new[] { gold, bright };
+        for (int k = 0; k < both.Length; k++)
         {
+            var bw = both[k];
             if (InkBox(bw, margin) is not { } box) continue;
             px += (long)box.Width * box.Height;
             using var cut = box.Size == bw.Size ? (Bitmap)bw.Clone() : bw.Clone(box, bw.PixelFormat);
+            var at = new Rectangle(origin.X + box.X, origin.Y + box.Y, box.Width, box.Height);
+            // the same black-and-white pixels at the same place and factor as this read's last recognition: the recognizer
+            // would say the same again (the gold name holds still while the scenery behind the band moves), so its lines stand
+            ulong hash = ScreenReader.PixelHash(cut);
+            if (_cuts[k] is { } last && last.Hash == hash && last.At == at && last.F == f) { lines.AddRange(last.Lines); continue; }
             // the brightness read's picture is already boosted (Boost works pixel by pixel, so a cut of it is the cut's boost)
-            lines.AddRange(await ScreenReader.ReadBoxesAsync(cut, new Point(origin.X + box.X, origin.Y + box.Y), f));
+            var read = await ScreenReader.ReadBoxesAsync(cut, at.Location, f);
+            _cuts[k] = new Cut(hash, at, f, read);
+            lines.AddRange(read);
         }
         LastPixels = px;
         var heights = lines.SelectMany(l => l.Words ?? Array.Empty<OcrWordBox>()).Where(w => w.Text.Count(char.IsLetter) >= 3).Select(w => (double)w.Box.Height).ToList();
