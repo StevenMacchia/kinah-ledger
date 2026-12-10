@@ -42,15 +42,17 @@ sealed partial class HudMagma
             var t = new TextBlock { FontFamily = Mod.Face, FontSize = 11, FontWeight = FontWeights.Medium, Foreground = Quiet, VerticalAlignment = VerticalAlignment.Center };
             System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
             t.Inlines.Add(new System.Windows.Documents.Run(w + " "));
-            t.Inlines.Add(new System.Windows.Documents.Run(fig) { FontWeight = FontWeights.Bold, Foreground = White, FontSize = 12 });
+            t.Inlines.Add(_fp.Fig(new System.Windows.Documents.Run(fig) { FontWeight = FontWeights.Bold, Foreground = White, FontSize = 12 }));
             return t;
         }
         var tp = Pair(L.T("Total"), total);
+        var totalRun = _fp.Last;
+        System.Windows.Documents.Run? groupRun = null;
         EnergyMark.After(tp, 11, Quiet);   // Odyle Energy (Ui/EnergyMark.cs)
         // each side's words on a dark plate that shows only while an eruption's jets play behind them
         g.Children.Add(new Border { Child = tp, Background = _footPlate, CornerRadius = new CornerRadius(3), Padding = new Thickness(3, 0, 3, 0), Margin = new Thickness(-3, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left });
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
-        if (word.Length > 0) right.Children.Add(Pair(word, group));
+        if (word.Length > 0) { right.Children.Add(Pair(word, group)); groupRun = _fp.Last; }
         if (held)
         {
             var avg = Chip(L.T("AVG"), Soft, LavaHotC, size: 8.5); avg.Tag = "avg-badge"; avg.ToolTip = L.T(Encounter.AvgBadge); avg.Margin = new Thickness(6, 0, 0, 0);
@@ -58,7 +60,7 @@ sealed partial class HudMagma
         }
         var rb = new Border { Child = right, Background = _footPlate, CornerRadius = new CornerRadius(3), Padding = new Thickness(3, 0, 3, 0), Margin = new Thickness(0, 0, -3, 0) };
         Grid.SetColumn(rb, 1); g.Children.Add(rb);
-        return AsFoot(Shaded(g), e, now);
+        return _fp.Foot(AsFoot(Shaded(g), e, now), totalRun, groupRun, word, held);
     }
 
     /// <summary>The line between the party and you pinned below it: "2 MORE" between two lava seams.</summary>
