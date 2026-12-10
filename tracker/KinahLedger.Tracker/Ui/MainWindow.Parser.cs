@@ -435,7 +435,7 @@ public partial class MainWindow
         // the separate overlay (the Parser page shows your DPS in it; the Kinah line's small figure went on 2026-11-15)
         if (show is { OpenWorld: true }) show = null;
         // Steven, 2026-11-15: "Always on": the meter is always up, anywhere, and starts from 0 by the parser's rules
-        if (_parserPrefs.AlwaysOn) show = AlwaysMeter(now);
+        if (_parserPrefs.AlwaysOn) show = AlwaysMeter(now, live);   // (the copy just made: one copy of the pull a redraw)
         // Steven, 2026-11-20: "instead of having the DPS meter in PVP ... a panel which shows your last 3 kills": in the Abyss
         // and the arenas the meter is the PvP panel (a boss pull there keeps the DPS meter)
         // and nothing at all while its list is empty (Steven, 2026-12-03: "if theres nothing it can disappear")
@@ -572,10 +572,11 @@ public partial class MainWindow
     /// The Always on meter: the pull or the tally under way, else what ended last while it is from where the player is (a
     /// dungeon's own, or the open world's), else the place's ready card. Never blank, and never another place's figures.
     /// </summary>
-    Encounter? AlwaysMeter(DateTime now)
+    /// <param name="fetched">The Always on meter's record under way as just fetched (<see cref="ParserLive"/>), so it isn't copied twice; null: fetched here.</param>
+    Encounter? AlwaysMeter(DateTime now, Encounter? fetched = null)
     {
         if (ParserFights is not { } pf) return null;
-        if (pf.AlwaysLive is { } live) return live;
+        if ((fetched ?? pf.AlwaysLive) is { } live) return live;
         var held = pf.AlwaysEnded;
         var (kind, instance) = ParserWhere;
         bool dungeon = Encounter.Dungeon(kind);

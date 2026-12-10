@@ -67,11 +67,11 @@ public sealed class OdyleEnergy
     {
         get
         {
-            var dir = CrashLog.Dir;
             var s = _shared;
-            if (s != null && _sharedDir == dir) return s;
+            if (s != null && _sharedDir == CrashLog.DirPath) return s;   // (no file system call: the meter asks each draw)
             lock (SharedGate)
             {
+                var dir = CrashLog.Dir;
                 if (_shared == null || _sharedDir != dir) { _shared = new OdyleEnergy(Path.Combine(dir, "odyle.json")); _sharedDir = dir; }
                 return _shared;
             }

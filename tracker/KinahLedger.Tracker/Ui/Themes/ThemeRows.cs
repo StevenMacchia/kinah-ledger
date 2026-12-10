@@ -57,9 +57,8 @@ public sealed class ThemeRows : Grid
     readonly double _gapH;
     readonly Func<int, FrameworkElement>? _makeGap;
     readonly string _key = "theme-rows|" + Guid.NewGuid().ToString("N")[..8] + "|";
-    sealed class Slot { public required IThemeRow Row; public required TranslateTransform Shift; public double Y = double.NaN; public int Rank; }
+    sealed class Slot { public required IThemeRow Row; public required TranslateTransform Shift; public required string Key; public double Y = double.NaN; public int Rank; }
     readonly Dictionary<long, Slot> _rows = new();
-    FrameworkElement? _gap;
     string _fightId = "";
     bool _expanded;
     Encounter? _shownE;
@@ -97,27 +96,40 @@ public sealed class ThemeRows : Grid
     public double Pitch { get => _rowH; set => _rowH = value; }
 
     /// <summary>The members of a fight as the rows show them (the Parser's rules), without drawing anything.</summary>
-    public static List<MeterMember> Of(Encounter e, DateTime now, bool expanded)
+    public static List<MeterMember> Of(Encounter e, DateTime now, bool expanded) => Of(e, now, expanded, out _);
+
+    /// <param name="all">How many the rows could show (the members shown, not only the rows': the "2 more" line's count).</param>
+    static List<MeterMember> Of(Encounter e, DateTime now, bool expanded, out int all)
     {
-        var all = e.Shown(now).Where(f => !f.Other).ToList();
+        // (2026-12-10: in loops, no lists made twice over, and no FightView for the crit and back figures alone: up to 25 a second)
+        var shown = new List<Fighter>(8);
+        foreach (var f in e.Shown(now)) if (!f.Other) shown.Add(f);
+        all = shown.Count;
         int max = expanded ? ParserRows.ExpandedRows : ParserRows.CompactRows;
-        var visible = all.Take(max).ToList();
-        var you = all.FirstOrDefault(f => f.You);
-        bool pin = you != null && !visible.Contains(you);
-        if (pin) visible = all.Take(max - 1).Append(you!).ToList();
+        int take = Math.Min(max, shown.Count);
+        Fighter? you = null;
+        foreach (var f in shown) if (f.You) { you = f; break; }
+        bool pin = you != null && shown.IndexOf(you) >= take;
         // the PvP panel's "Killed by" row is its last, kept when the kills fill the rows
-        if (all.LastOrDefault() is { Class: ClassArt.PvpDeath } died && !visible.Contains(died)) visible = all.Take(max - 1).Append(died).ToList();
+        var died = shown.Count > 0 && shown[^1] is { Class: ClassArt.PvpDeath } d0 ? d0 : null;
+        // the rows: the top ones; you pinned last when ranked lower; the "Killed by" row last when the kills fill them
+        var visible = new List<Fighter>(Math.Max(1, take));
+        for (int i = 0; i < take - (pin ? 1 : 0); i++) visible.Add(shown[i]);
+        if (pin) visible.Add(you!);
+        if (died != null && !visible.Contains(died)) { visible.Clear(); for (int i = 0; i < Math.Min(max - 1, shown.Count); i++) visible.Add(shown[i]); visible.Add(died); }
         bool dmg = e.HasDamage;
-        var view = expanded && dmg ? FightView.Of(e, now, null) : null;
+        bool depth = expanded && dmg;
         long topDps = e.TopDps(now)?.Id ?? long.MinValue, topHeals = e.TopHealer(now)?.Id ?? long.MinValue;
-        long healAll = e.Members.Sum(m => m.HealingEffective);
-        var list = new List<MeterMember>();
+        long healAll = 0;
+        foreach (var m in e.Roster) if (!m.Other) healAll += m.HealingEffective;
+        var list = new List<MeterMember>(visible.Count);
         foreach (var f in visible)
         {
+            int rank = shown.IndexOf(f) + 1;
             // the PvP panel (Parser/PvpKills.cs): your damage on that player, Kill or Assist, who landed an assist's kill
             if (e.PvpOf(f) is { } pk)
             {
-                list.Add(new MeterMember(f, all.IndexOf(f) + 1, false, false, ParserRows.NameOf(f), f.Class, ClassArt.ColorOf(f.Class), ClassArt.NameColor(f.Class),
+                list.Add(new MeterMember(f, rank, false, false, ParserRows.NameOf(f), f.Class, ClassArt.ColorOf(f.Class), ClassArt.NameColor(f.Class),
                     Encounter.PvpFigure(pk), pk.Damage, e.BarOf(f), Encounter.PvpWord(pk), Encounter.PvpBy(pk), 0, false, false, "", 0, "", "", "", false));
                 continue;
             }
@@ -136,14 +148,21 @@ public sealed class ThemeRows : Grid
             string heal = "";
             // only real healing: a self-heal that all went over full read "+0/s" (Steven, 2026-11-21)
             if (dmg && f.Healing > 0) heal = e.HpsOf(f, now) is { } h ? (h >= 1 ? L.F("{0}/s", Amounts.Meter(h)) : "") : f.HealingEffective >= 1 ? Amounts.Meter(f.HealingEffective) : "";
-            var mv = view?.Members.FirstOrDefault(m => m.F.Id == f.Id);
-            list.Add(new MeterMember(f, all.IndexOf(f) + 1, f.You, pin && f.You, ParserRows.NameOf(f), f.Class, ClassArt.ColorOf(f.Class), ClassArt.NameColor(f.Class),
+            var (crit, back) = depth ? FightView.CritBack(f) : (null, null);
+            list.Add(new MeterMember(f, rank, f.You, pin && f.You, ParserRows.NameOf(f), f.Class, ClassArt.ColorOf(f.Class), ClassArt.NameColor(f.Class),
                 figure, value, dmg ? e.Share(f) : 0, shareText, dmg && f.CombatPower > 0 ? Amounts.Meter(f.CombatPower) : "", f.Deaths,
                 f.Id == topDps, f.Id == topHeals, heal, healAll > 0 && f.Healing > 0 ? Math.Clamp((double)f.HealingEffective / healAll, 0, 1) : 0,
-                dmg ? Amounts.Short(e.Figure(f)) : "", mv?.Crit is { } c ? $"{c * 100:0}%" : "", mv?.Back is { } b ? $"{b * 100:0}%" : "", !dmg));
+                dmg ? Amounts.Short(e.Figure(f)) : "", crit is { } c ? $"{c * 100:0}%" : "", back is { } b ? $"{b * 100:0}%" : "", !dmg));
         }
         return list;
     }
+
+    readonly List<long> _gone = new();
+    /// <summary>The row the ghost's line reads its bar from (its reader made again only for another row).</summary>
+    IThemeRow? _ghostRow;
+    /// <summary>The line between the party and you below it: its host kept, its line made again only when the count it says changes.</summary>
+    Grid? _gapHost;
+    int _gapLeft = -1;
 
     /// <summary>The fight now: each member's row set again in place and moved to their rank.</summary>
     public void Show(Encounter e, DateTime now)
@@ -156,10 +175,19 @@ public sealed class ThemeRows : Grid
             _rows.Clear();
             _fightId = e.Id; _expanded = expanded;
         }
-        var members = Of(e, now, expanded);
+        var members = Of(e, now, expanded, out int all);
         Members = members;
-        foreach (var gone in _rows.Keys.Where(id => members.All(m => m.Id != id)).ToList()) { Children.Remove(_rows[gone].Row.Root); _rows.Remove(gone); }
-        bool pin = members.Any(m => m.Pinned);
+        // the rows of members no longer shown go
+        _gone.Clear();
+        foreach (var id in _rows.Keys)
+        {
+            bool kept = false;
+            foreach (var m in members) if (m.Id == id) { kept = true; break; }
+            if (!kept) _gone.Add(id);
+        }
+        foreach (var id in _gone) { Children.Remove(_rows[id].Row.Root); _rows.Remove(id); }
+        bool pin = false;
+        foreach (var m in members) if (m.Pinned) { pin = true; break; }
         for (int i = 0; i < members.Count; i++)
         {
             var m = members[i];
@@ -168,7 +196,7 @@ public sealed class ThemeRows : Grid
             if (fresh)
             {
                 var row = _make(m);
-                s = new Slot { Row = row, Shift = new TranslateTransform() };
+                s = new Slot { Row = row, Shift = new TranslateTransform(), Key = $"{_key}{e.Id}|{m.Id}" };
                 row.Root.VerticalAlignment = VerticalAlignment.Top;
                 row.Root.RenderTransform = s.Shift;
                 Hover(row.Root, m.Id);
@@ -176,9 +204,9 @@ public sealed class ThemeRows : Grid
                 Children.Add(row.Root);
             }
             var slot = s!;
-            slot.Row.Set(m, new MeterContext(e, now, Moves, expanded, members.Count, $"{_key}{e.Id}|{m.Id}"), fresh);
+            slot.Row.Set(m, new MeterContext(e, now, Moves, expanded, members.Count, slot.Key), fresh);
             // the row's place: set at once when new, else it glides there (a rank won or lost)
-            if (double.IsNaN(slot.Y) || fresh || !Moves) { slot.Y = y; slot.Row.Root.Margin = new Thickness(0, y, 0, 0); slot.Shift.Y = 0; }
+            if (double.IsNaN(slot.Y) || fresh || !Moves) { if (slot.Y != y || fresh) { slot.Y = y; slot.Row.Root.Margin = new Thickness(0, y, 0, 0); } slot.Shift.Y = 0; }
             else if (Math.Abs(slot.Y - y) > 0.5)
             {
                 double from = slot.Y + slot.Shift.Y - y;
@@ -189,16 +217,23 @@ public sealed class ThemeRows : Grid
             slot.Rank = m.Rank;
         }
         // the line between the party and you below it
-        if (_gap != null) { Children.Remove(_gap); _gap = null; }
         if (pin)
         {
-            int left = Math.Max(0, e.Shown(now).Count(f => !f.Other) - members.Count);
-            _gap = _makeGap?.Invoke(left) ?? new Border { Height = 1, Background = HudKit.B(0xFFFFFF, .14), VerticalAlignment = VerticalAlignment.Center };
-            var host = new Grid { Height = _gapH, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, (members.Count - 1) * _rowH, 0, 0), IsHitTestVisible = false, Children = { _gap } };
-            _gap = host;
-            Children.Add(host);
+            int left = Math.Max(0, all - members.Count);
+            if (_gapHost == null) { _gapHost = new Grid { Height = _gapH, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false }; Children.Add(_gapHost); }
+            if (left != _gapLeft || _gapHost.Children.Count == 0)
+            {
+                _gapLeft = left;
+                _gapHost.Children.Clear();
+                _gapHost.Children.Add(_makeGap?.Invoke(left) ?? new Border { Height = 1, Background = HudKit.B(0xFFFFFF, .14), VerticalAlignment = VerticalAlignment.Center });
+            }
+            var at = new Thickness(0, (members.Count - 1) * _rowH, 0, 0);
+            if (_gapHost.Margin != at) _gapHost.Margin = at;
+            _gapHost.Visibility = Visibility.Visible;
         }
-        Height = members.Count == 0 ? 0 : (members.Count - 1) * _rowH + (pin ? _gapH : 0) + _rowH;
+        else if (_gapHost != null) _gapHost.Visibility = Visibility.Collapsed;
+        double height = members.Count == 0 ? 0 : (members.Count - 1) * _rowH + (pin ? _gapH : 0) + _rowH;
+        if (Height != height) Height = height;
         ShowGhost(e, now, members);
     }
 
@@ -209,20 +244,26 @@ public sealed class ThemeRows : Grid
     void ShowGhost(Encounter e, DateTime now, IReadOnlyList<MeterMember> members)
     {
         var pace = PbGhost.Of(e, now);
-        var you = members.FirstOrDefault(m => m.You);
+        MeterMember? you = null;
+        foreach (var m in members) if (m.You) { you = m; break; }
         PaceShown = you != null ? pace : null;
         if (_ghostLine.Parent == null) { Panel.SetZIndex(_ghostLine, 50); Children.Add(_ghostLine); }
         if (pace != null && you != null && _rows.TryGetValue(you.Id, out var slot))
         {
             var root = slot.Row.Root;
             double h = root.ActualHeight > 0 ? root.ActualHeight : !double.IsNaN(root.Height) ? root.Height : Math.Max(12, _rowH - 3);
-            _ghostLine.Margin = new Thickness(0, slot.Y, 0, 0);
-            _ghostLine.Height = h;
+            var at = new Thickness(0, slot.Y, 0, 0);
+            if (_ghostLine.Margin != at) _ghostLine.Margin = at;
+            if (_ghostLine.Height != h) _ghostLine.Height = h;
             _ghostLine.RenderTransform = slot.Shift;   // it glides with the row
             // the look's bar where it says (IThemeBarSpan), in the line's coordinates (the row's: both at the rows' left, at its top)
             var row = slot.Row;
-            _ghostLine.Bar = () => row is IThemeBarSpan { BarTrack: { } bt } && bt.On.IsVisible && row.Root.IsAncestorOf(bt.On)
-                ? new Rect(bt.On.TranslatePoint(bt.Track.TopLeft, row.Root), bt.On.TranslatePoint(bt.Track.BottomRight, row.Root)) : null;
+            if (!ReferenceEquals(row, _ghostRow))
+            {
+                _ghostRow = row;
+                _ghostLine.Bar = () => row is IThemeBarSpan { BarTrack: { } bt } && bt.On.IsVisible && row.Root.IsAncestorOf(bt.On)
+                    ? new Rect(bt.On.TranslatePoint(bt.Track.TopLeft, row.Root), bt.On.TranslatePoint(bt.Track.BottomRight, row.Root)) : null;
+            }
             _ghostLine.Row = row.Root;   // its words: the line never crosses them
             _ghostLine.Set(pace, you.CpOnly ? 0 : e.BarOf(you.F));
         }
