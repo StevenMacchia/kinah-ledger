@@ -113,8 +113,26 @@ public sealed class EncounterStore
             foreach (var e in list) byId[e.Id] = e;
             var unique = byId.Values.OrderBy(e => e.Start).ToList();
             if (unique.Count > ReadMax) unique = unique.Skip(unique.Count - ReadMax).ToList();
+            foreach (var e in unique) Compact(e);
             _cache = unique; _cacheDir = dir;
             return unique.ToList();
+        }
+    }
+
+    /// <summary>
+    /// A fight read back, made smaller in memory and read the same: each ability's kind tables packed until asked for
+    /// (AbilityShare.Pack) and every list cut to its length (a list read from JSON grows by doubling). Steven's 469 kept
+    /// fights took 79 MB of the tracker's memory this way before (2026-12-10).
+    /// </summary>
+    internal static void Compact(Encounter e)
+    {
+        e.BossHpPerSecond?.TrimExcess();
+        e.Roster.TrimExcess();
+        foreach (var f in e.Roster)
+        {
+            f.Abilities.TrimExcess(); f.PerSecond?.TrimExcess(); f.BossPerSecond?.TrimExcess(); f.HealPerSecond?.TrimExcess(); f.TakenPerSecond?.TrimExcess();
+            f.Taken?.TrimExcess(); f.Buffs?.TrimExcess(); f.Heals?.TrimExcess();
+            foreach (var a in f.Abilities) { a.Pack(); a.CastLog?.TrimExcess(); }
         }
     }
 

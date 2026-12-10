@@ -148,8 +148,8 @@ public sealed partial class TrackerSession
     public int RareCounted { get; private set; }
     public int RareConfirmed { get; private set; }
 
-    /// <summary>The last minute of reads, pickups and (when the player said yes) pictures, for "Report a miscount".</summary>
-    public ReportBuffer Report { get; } = new();
+    /// <summary>The last minute of reads, pickups and (when the player said yes) pictures, for "Report a miscount"; pinned pictures wait on disk.</summary>
+    public ReportBuffer Report { get; } = new() { PinRoot = () => CrashLog.Dir };
 
     /// <summary>
     /// Saves the last minute (ReportBuffer) with the tracker's state to a new folder under reports/ and returns it.

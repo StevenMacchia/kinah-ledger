@@ -496,9 +496,46 @@ sealed partial class HudStorm : ModernLook, IThemeCard
 
     // ================================================================ the fight
 
+    /// <summary>The panel's parts a hit or the clock sets in place (RefreshFight).</summary>
+    readonly FightInPlace _fp = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the rows and the foot set where they are, a new leader told as a build tells it (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        var hp = HpOf(e);
+        var (total, word, group, held) = FootOf(e, now);
+        if (!_fp.Fits(e, hp, word, held)) return false;
+        _fp.SetClock(Clock(e, now));
+        if (hp is { } h) { _fp.SetHp(h); HpGhost(_fp.HpTrack!, e, h, now, 1.5); HpWords(_fp.HpText!, e, h); }
+        RefreshRows(e, now);
+        if (e.HasDamage) _fp.SetFoot(total, group, e, now);
+        LeadChange(e);
+        return true;
+    }
+
+    /// <summary>The boss's HP at its bar's right: "47%  ·  1.84M left".</summary>
+    void HpWords(TextBlock hl, Encounter e, double hp)
+    {
+        var pct = $"{Math.Round(hp * 100):0}%";
+        var left = HpLeftText(e);
+        if (!_fp.HpChanged(hl, $"{pct}|{left}|{hp < .34}")) return;
+        hl.Inlines.Clear();
+        hl.Inlines.Add(new System.Windows.Documents.Run(pct) { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0xB4)) : Arc });
+        if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Medium });
+    }
+
+    /// <summary>A new leader in a fight under way: a thunderclap on their rank and arcs down the bars.</summary>
+    void LeadChange(Encounter e)
+    {
+        long lead = e.Live && e.HasDamage && Meter?.Members.FirstOrDefault(m => m.Rank == 1 && !m.CpOnly) is { } top ? top.Id : 0;
+        if (lead != 0 && e.Id == _leadFight && _leadId != 0 && lead != _leadId && Moves) Storm(true, true, 1500);
+        if (e.Id != _leadFight || lead != 0) { _leadFight = e.Id; _leadId = lead; }
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _fp.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _band.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 10, inner = w - 2 * Pad;
         _fight.Width = w;
@@ -521,6 +558,7 @@ sealed partial class HudStorm : ModernLook, IThemeCard
                 right.Children.Add(oc);
             }
             var clock = Tt(Clock(e, now), 17, Arc, FontWeights.Bold); clock.Tag = "fight-clock";
+            _fp.Clock = clock;
             right.Children.Add(clock);
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
@@ -541,13 +579,15 @@ sealed partial class HudStorm : ModernLook, IThemeCard
                 var hpLine = new Grid { Margin = new Thickness(0, 7, 0, 0) };
                 hpLine.ColumnDefinitions.Add(new ColumnDefinition()); hpLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _fp.Hp = hp;
+                // the fill reads _fp.Hp when drawn, so a hit sets it and draws the bar again in place (RefreshFight)
+                track.Children.Add(_fp.HpBar = new TacSketch((dc, s) =>
                 {
                     var r = new Rect(0, 0, s.Width, s.Height);
                     var shape = Cut(r, 3, 1);
                     dc.DrawGeometry(Mod.Br(Deep0C, .85), Mod.P(Mod.Br(VoltC, .18), 1), shape);
                     dc.PushClip(shape);
-                    double x1 = s.Width * Math.Clamp(hp, 0, 1);
+                    double x1 = s.Width * Math.Clamp(_fp.Hp, 0, 1);
                     if (x1 > .5)
                     {
                         dc.DrawRectangle(Mod.Grad(false, (HpAC, 0), (HpBC, 1)), null, new Rect(0, 0, x1, s.Height));
@@ -558,12 +598,12 @@ sealed partial class HudStorm : ModernLook, IThemeCard
                     dc.Pop();
                 }));
                 HpGhost(track, e, hp, now, 1.5);
+                _fp.HpTrack = track;
                 hpLine.Children.Add(track);
                 var hl = new TextBlock { FontFamily = Mod.Face, FontSize = 10.5, Foreground = Soft, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
                 System.Windows.Documents.Typography.SetNumeralAlignment(hl, FontNumeralAlignment.Tabular);
-                hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0xB4)) : Arc });
-                var left = HpLeftText(e);
-                if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Medium });
+                HpWords(hl, e, hp);
+                _fp.HpText = hl;
                 hl.Tag = "hp-text";
                 Grid.SetColumn(hl, 1); hpLine.Children.Add(hl);
                 _fightBody.Children.Add(hpLine);
@@ -579,10 +619,7 @@ sealed partial class HudStorm : ModernLook, IThemeCard
         }
         _fight.Visibility = Visibility.Visible;
         PlaceTimers();
-        // a new leader in a fight under way: a thunderclap on their rank and arcs down the bars
-        long lead = e.Live && e.HasDamage && Meter?.Members.FirstOrDefault(m => m.Rank == 1 && !m.CpOnly) is { } top ? top.Id : 0;
-        if (lead != 0 && e.Id == _leadFight && _leadId != 0 && lead != _leadId && Moves) Storm(true, true, 1500);
-        if (e.Id != _leadFight || lead != 0) { _leadFight = e.Id; _leadId = lead; }
+        LeadChange(e);
     }
 
     // ================================================================ the lightning over the fight

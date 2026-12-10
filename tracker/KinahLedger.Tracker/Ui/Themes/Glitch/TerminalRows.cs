@@ -231,7 +231,8 @@ static class TerminalRows
     }
 
     /// <summary>The foot: a dashed rule, "total 2.03M" and "group dps 12.7K", [avg] once the fight is held.</summary>
-    public static FrameworkElement Foot(Encounter e, DateTime now)
+    /// <param name="fp">Keeps the figures' runs, so a hit sets them in place (HudTerminal.RefreshFight).</param>
+    public static FrameworkElement Foot(Encounter e, DateTime now, FightInPlace? fp = null)
     {
         var ff = FootOf(e, now);
         var sp = new StackPanel { Margin = new Thickness(0, 5, 0, 0) };
@@ -240,19 +241,22 @@ static class TerminalRows
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = Txt("", 13, Pale, Face);
         left.Inlines.Add(Rn(L.T("Total ").Trim().ToLower(CultureInfo.CurrentCulture) + " ", PhosDim, 11.5, FontWeights.SemiBold));
-        left.Inlines.Add(Rn(ff.Total, Pale));
+        var totalRun = Rn(ff.Total, Pale);
+        left.Inlines.Add(totalRun);
+        System.Windows.Documents.Run? groupRun = null;
         EnergyMark.After(left, 12, PhosDim, Face);   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(left);
         var r = Txt("", 13, Pale, Face);
         if (ff.Label.Length > 0)
         {
             r.Inlines.Add(Rn(ff.Label.ToLower(CultureInfo.CurrentCulture) + " ", PhosDim, 11.5, FontWeights.SemiBold));
-            r.Inlines.Add(Rn(ff.Dps, Pale));
+            r.Inlines.Add(groupRun = Rn(ff.Dps, Pale));
         }
         if (ff.Held) r.Inlines.Add(Rn(" [" + L.T("avg") + "]", Amber, 11.5));
         Grid.SetColumn(r, 1); g.Children.Add(r);
         sp.Children.Add(g);
         TagFoot(sp, e, now);
+        fp?.Foot(sp, totalRun, groupRun, ff.Label, ff.Held);
         return sp;
     }
 
