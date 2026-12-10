@@ -83,19 +83,56 @@ public sealed class ScreenReader
     /// <summary>Read the game window's own pixels when Windows allows it (Ocr/WindowCapture.cs). Off: copy the screen.</summary>
     public static bool UseWindowCapture { get; set; } = true;
 
-    /// <summary>Upscale with smooth interpolation, keeping the aspect ratio and the recognizer's size limit. Returns the factor used.</summary>
-    static (Bitmap bmp, double factor) Prepare(Bitmap src, double scale)
+    /// <summary>The enlarged picture's size and the factor used: <paramref name="scale"/>, kept within the recognizer's size limit and the aspect ratio.</summary>
+    static (int W, int H, double F) SizeFor(Bitmap src, double scale)
     {
         double max = OcrEngine.MaxImageDimension;
-        double f = Math.Min(scale, Math.Min(max / src.Width, max / src.Height));
-        int w = Math.Max(1, (int)(src.Width * f)), h = Math.Max(1, (int)(src.Height * f));
-        var dst = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        int sw = src.Width, sh = src.Height;
+        double f = Math.Min(scale, Math.Min(max / sw, max / sh));
+        return (Math.Max(1, (int)(sw * f)), Math.Max(1, (int)(sh * f)), f);
+    }
+
+    /// <summary>Upscale with smooth interpolation into <paramref name="dst"/>, filling it.</summary>
+    static void Enlarge(Bitmap src, Bitmap dst)
+    {
         using var g = Graphics.FromImage(dst);
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.SmoothingMode = SmoothingMode.HighQuality;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.DrawImage(src, new Rectangle(0, 0, w, h));
-        return (dst, f);
+        g.DrawImage(src, new Rectangle(0, 0, dst.Width, dst.Height));
+    }
+
+    /// <summary>
+    /// <paramref name="src"/> enlarged by <paramref name="scale"/> and recognized, with the factor used. The enlarged picture
+    /// is drawn straight into the recognizer's own bitmap (WindowCapture.DrawSoftware). Until 2026-12-10 it was drawn into
+    /// a new 32-bit bitmap and copied over: the same bytes, but a second picture of up to 24 MB (the loot list at 3x on a
+    /// 2160-high screen) allocated, filled and copied on every read.
+    /// </summary>
+    static async Task<(OcrResult Result, double Factor)> RecognizeAt(Bitmap src, double scale)
+    {
+        var (w, h, f) = SizeFor(src, scale);
+        using var soft = WindowCapture.DrawSoftware(w, h, dst => Enlarge(src, dst));
+        return (await Recognize(soft), f);
+    }
+
+    /// <summary>parse-test: the recognizer's bytes for <paramref name="src"/> at <paramref name="scale"/>, drawn the old way (a new bitmap, copied) and the new way.</summary>
+    internal static unsafe (byte[] Old, byte[] New) EnlargedForTest(Bitmap src, double scale)
+    {
+        var (w, h, _) = SizeFor(src, scale);
+        static byte[] Bytes(SoftwareBitmap s)
+        {
+            var buf = new Windows.Storage.Streams.Buffer((uint)(s.PixelWidth * s.PixelHeight * 4));
+            s.CopyToBuffer(buf);
+            return System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(buf);
+        }
+        using var dst = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        Enlarge(src, dst);
+        var old = new byte[w * h * 4];
+        var data = dst.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try { for (int y = 0; y < h; y++) System.Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, old, y * w * 4, w * 4); }
+        finally { dst.UnlockBits(data); }
+        using var soft = WindowCapture.DrawSoftware(w, h, d => Enlarge(src, d));
+        return (old, Bytes(soft));
     }
 
     /// <summary>
@@ -105,30 +142,39 @@ public sealed class ScreenReader
     /// </summary>
     public static unsafe Bitmap Boost(Bitmap src)
     {
-        var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb);
-        var rect = new Rectangle(0, 0, src.Width, src.Height);
+        // the size asked once: Width and Height are calls into GDI+ each time, and they were asked for every pixel
+        int w = src.Width, h = src.Height;
+        var dst = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+        var rect = new Rectangle(0, 0, w, h);
         var rs = src.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         var ds = dst.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
         try
         {
-            const int lo = 70, hi = 235;
-            for (int y = 0; y < src.Height; y++)
-            {
-                byte* s = (byte*)rs.Scan0 + y * rs.Stride;
-                byte* d = (byte*)ds.Scan0 + y * ds.Stride;
-                for (int x = 0; x < src.Width; x++, s += 4, d += 3)
+            fixed (byte* lut = BoostLut)
+                for (int y = 0; y < h; y++)
                 {
-                    int v = Math.Max(s[0], Math.Max(s[1], s[2]));
-                    v = (v - lo) * 255 / (hi - lo);
-                    v = v < 0 ? 0 : v > 255 ? 255 : v;
-                    byte o = (byte)(255 - v);
-                    d[0] = o; d[1] = o; d[2] = o;
+                    byte* s = (byte*)rs.Scan0 + y * rs.Stride;
+                    byte* d = (byte*)ds.Scan0 + y * ds.Stride;
+                    for (int x = 0; x < w; x++, s += 4, d += 3)
+                    {
+                        byte m = s[0] > s[1] ? s[0] : s[1];
+                        byte o = lut[s[2] > m ? s[2] : m];
+                        d[0] = o; d[1] = o; d[2] = o;
+                    }
                 }
-            }
         }
         finally { src.UnlockBits(rs); dst.UnlockBits(ds); }
         return dst;
     }
+
+    /// <summary>Boost's output for each brightest-channel value: stretched from 70..235 to 0..255, clamped, inverted.</summary>
+    static readonly byte[] BoostLut = Enumerable.Range(0, 256).Select(v0 =>
+    {
+        const int lo = 70, hi = 235;
+        int v = (v0 - lo) * 255 / (hi - lo);
+        v = v < 0 ? 0 : v > 255 ? 255 : v;
+        return (byte)(255 - v);
+    }).ToArray();
 
     /// <summary>
     /// The target bar's enemy name is gold or yellow, often over a bright, busy sky or rock where plain brightness has no
@@ -137,17 +183,18 @@ public sealed class ScreenReader
     /// </summary>
     public static unsafe Bitmap NameMask(Bitmap src)
     {
-        var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb);
-        var rect = new Rectangle(0, 0, src.Width, src.Height);
+        int w = src.Width, h = src.Height;
+        var dst = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+        var rect = new Rectangle(0, 0, w, h);
         var rs = src.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         var ds = dst.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
         try
         {
-            for (int y = 0; y < src.Height; y++)
+            for (int y = 0; y < h; y++)
             {
                 byte* s = (byte*)rs.Scan0 + y * rs.Stride;
                 byte* d = (byte*)ds.Scan0 + y * ds.Stride;
-                for (int x = 0; x < src.Width; x++, s += 4, d += 3)
+                for (int x = 0; x < w; x++, s += 4, d += 3)
                 {
                     int b = s[0], g = s[1], r = s[2];
                     bool gold = r >= 190 && g >= 140 && b <= 110 && r - b >= 110 && g - b >= 70;
@@ -164,29 +211,28 @@ public sealed class ScreenReader
     public static async Task<List<string>> ReadBitmapAsync(Bitmap raw, bool boost, double scale)
     {
         using var src = boost ? Boost(raw) : (Bitmap)raw.Clone();
-        var (bmp, _) = Prepare(src, scale);
-        using (bmp)
-        {
-            var result = await Recognize(bmp);
-            return result.Lines.Select(l => l.Text.Trim()).Where(t => t.Length > 0).ToList();
-        }
+        var (result, _) = await RecognizeAt(src, scale);
+        return result.Lines.Select(l => l.Text.Trim()).Where(t => t.Length > 0).ToList();
     }
 
     // up to three recognitions at once, each on its own recognizer: the chat and the loot list beside the character are
     // read side by side, so a pass takes the time of the slower one instead of both (2026-10-22: rows up for three seconds
     // were read once during fast kills). The Market loop takes a free one like the others.
     static readonly SemaphoreSlim Gate = new(3, 3);
+    static long _recognitions;
+    /// <summary>Recognitions run so far, by every reader (parse-test: a read that stands on an earlier one runs none).</summary>
+    public static long Recognitions => Interlocked.Read(ref _recognitions);
     static readonly System.Collections.Concurrent.ConcurrentBag<OcrEngine> Pool = new();
 
     /// <summary>
-    /// The recognizer's picture, its pixels copied straight in (WindowCapture.ToSoftware). Until 2026-11-20 each read
+    /// The recognizer's picture, its pixels drawn straight in (WindowCapture.DrawSoftware). Until 2026-11-20 each read
     /// saved the bitmap as a BMP into a MemoryStream and decoded it back through a WinRT stream: every read pinned that
     /// stream's array (megabytes at 2-4x upscale) under handles Windows never let go of, so the arrays could be neither
     /// freed nor moved and the tracker grew past 1 GB within minutes on a 5120x2160 screen (Steven's "700 MB of RAM").
     /// </summary>
-    static async Task<OcrResult> Recognize(Bitmap bmp)
+    static async Task<OcrResult> Recognize(SoftwareBitmap soft)
     {
-        using var soft = WindowCapture.ToSoftware(bmp);
+        Interlocked.Increment(ref _recognitions);
         await Gate.WaitAsync();
         var eng = Pool.TryTake(out var free) ? free : _shared == null ? Engine : NewEngine();
         try { return await eng.RecognizeAsync(soft); }
@@ -258,10 +304,8 @@ public sealed class ScreenReader
             if (_auto != null && _auto.Observe(last.Heights)) CrashLog.Note($"the chat's text is {_auto.TextPx:0} px tall on this screen: now read at {_auto.Factor:0.##}x (was {factor:0.##}x)");
             return new List<string>(last.Lines);
         }
-        var (bmp, f) = Prepare(boosted, factor);
-        using (bmp)
         {
-            var result = await Recognize(bmp);
+            var (result, f) = await RecognizeAt(boosted, factor);
             try { LastAccents = Accents(raw, result, f); }
             catch (Exception ex) { LastAccents = Array.Empty<(string, Color)>(); CrashLog.Write("name colours", ex); }
             if (NameSpans != null)
@@ -291,16 +335,17 @@ public sealed class ScreenReader
     /// <summary>A fingerprint of every pixel of a 24-bit picture (FNV-1a over each pixel's three bytes): any change shows.</summary>
     internal static unsafe ulong PixelHash(Bitmap bmp)
     {
-        var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        int w = bmp.Width, ht = bmp.Height;
+        var data = bmp.LockBits(new Rectangle(0, 0, w, ht), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
         try
         {
             ulong h = 14695981039346656037;
-            for (int y = 0; y < bmp.Height; y++)
+            for (int y = 0; y < ht; y++)
             {
                 byte* row = (byte*)data.Scan0 + y * data.Stride;
-                for (int x = 0; x < bmp.Width; x++, row += 3) { h ^= (uint)(row[0] | row[1] << 8 | row[2] << 16); h *= 1099511628211; }
+                for (int x = 0; x < w; x++, row += 3) { h ^= (uint)(row[0] | row[1] << 8 | row[2] << 16); h *= 1099511628211; }
             }
-            return h ^ (ulong)(bmp.Width * 65537 + bmp.Height);
+            return h ^ (ulong)(w * 65537 + ht);
         }
         finally { bmp.UnlockBits(data); }
     }
@@ -424,10 +469,8 @@ public sealed class ScreenReader
     /// <summary>The picture as the recognizer reads it (enlarged by <paramref name="scale"/>), each line with its box on screen.</summary>
     static async Task<List<OcrLineBox>> BoxesOf(Bitmap src, Point origin, double scale)
     {
-        var (bmp, f) = Prepare(src, scale);
-        using (bmp)
         {
-            var result = await Recognize(bmp);
+            var (result, f) = await RecognizeAt(src, scale);
             var list = new List<OcrLineBox>();
             foreach (var line in result.Lines)
             {

@@ -2343,6 +2343,57 @@ options: --process aion[,other]");
             ulong h1 = ScreenReader.PixelHash(pic), h2 = ScreenReader.PixelHash(pic);
             pic.SetPixel(500, 10, System.Drawing.Color.FromArgb(254, 255, 255));
             Check("chat fingerprint: same pixels same, one pixel off not", $"{h1 == h2} {ScreenReader.PixelHash(pic) != h1}", "True True");
+
+            // the pass's cost (2026-12-10): the same pixels for the recognizer as before, made with less work
+            using (var col = new System.Drawing.Bitmap(173, 61, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                var rnd = new Random(7);
+                for (int y = 0; y < col.Height; y++) for (int x = 0; x < col.Width; x++) col.SetPixel(x, y, System.Drawing.Color.FromArgb(255, rnd.Next(256), rnd.Next(256), rnd.Next(256)));
+                using (var g = System.Drawing.Graphics.FromImage(col)) g.DrawString("Acquired Kinah x1,250.", new System.Drawing.Font("Arial", 14), System.Drawing.Brushes.Gold, 4, 20);
+                // Boost's table against its formula, pixel by pixel
+                using var boosted = ScreenReader.Boost(col);
+                int wrong = 0;
+                for (int y = 0; y < col.Height; y++)
+                    for (int x = 0; x < col.Width; x++)
+                    {
+                        var c = col.GetPixel(x, y);
+                        int v = (Math.Max(c.R, Math.Max(c.G, c.B)) - 70) * 255 / 165;
+                        int o = 255 - (v < 0 ? 0 : v > 255 ? 255 : v);
+                        var bp = boosted.GetPixel(x, y);
+                        if (bp.R != o || bp.G != o || bp.B != o) wrong++;
+                    }
+                Check("boost: every pixel its brightest channel stretched and inverted, as the formula says", $"{wrong}", "0");
+                // the enlarged picture drawn straight into the recognizer's bitmap: byte for byte the old new-bitmap-and-copy
+                string Same(System.Drawing.Bitmap src, double k) { var (o, n) = ScreenReader.EnlargedForTest(src, k); return $"{o.Length == n.Length && o.AsSpan().SequenceEqual(n)}"; }
+                Check("enlarging into the recognizer's own bitmap: the same bytes at 2x, 3x and 1.5x, colour and boosted",
+                    $"{Same(col, 2)} {Same(col, 3)} {Same(col, 1.5)} {Same(boosted, 2)} {Same(boosted, 3)} {Same(boosted, 2.37)}", "True True True True True True");
+            }
+            if (ReplayBank.OcrAvailable())
+            {
+                // the target bar's cuts and the Kinah counter's numbers: the very pixels of the last read stand on its lines
+                using var band = new System.Drawing.Bitmap(1740, 237, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = System.Drawing.Graphics.FromImage(band)) { g.Clear(System.Drawing.Color.FromArgb(40, 60, 90)); g.DrawString("45 Hard Kalgolem", new System.Drawing.Font("Arial", 26, System.Drawing.FontStyle.Bold), new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(240, 200, 60)), 600, 40); g.DrawString("Elite", new System.Drawing.Font("Arial", 20), System.Drawing.Brushes.White, 700, 120); }
+                var tr = new TargetReader();
+                long r0 = ScreenReader.Recognitions;
+                var t1 = Task.Run(() => tr.ReadStripAsync(band, new System.Drawing.Point(1700, 0), true, 2)).GetAwaiter().GetResult();
+                long r1 = ScreenReader.Recognitions;
+                var t2 = Task.Run(() => tr.ReadStripAsync(band, new System.Drawing.Point(1700, 0), true, 2)).GetAwaiter().GetResult();
+                long r2 = ScreenReader.Recognitions;
+                var t3 = Task.Run(() => tr.ReadStripAsync(band, new System.Drawing.Point(1700, 4), true, 2)).GetAwaiter().GetResult();
+                long r3 = ScreenReader.Recognitions;
+                string L(List<OcrLineBox> ls) => string.Join("|", ls.Select(l => l.Text + "@" + l.Box));
+                Check("target bar: the same band again stands on the last read's lines, moved it is read again",
+                    $"{r1 - r0} {r2 - r1} {L(t1) == L(t2)} {r3 - r2} {t3.Count == t1.Count}", "2 0 True 2 True");
+                using var counter = new System.Drawing.Bitmap(1300, 97, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = System.Drawing.Graphics.FromImage(counter)) { g.Clear(System.Drawing.Color.FromArgb(30, 34, 40)); g.DrawString("29,281,753", new System.Drawing.Font("Arial", 30), System.Drawing.Brushes.White, 120, 20); g.DrawString("1,250", new System.Drawing.Font("Arial", 30), System.Drawing.Brushes.White, 620, 20); }
+                long b0 = ScreenReader.Recognitions;
+                var n1 = Task.Run(() => BalanceReader.ReadStripAsync(counter, new System.Drawing.Point(0, 0), 2)).GetAwaiter().GetResult();
+                long b1 = ScreenReader.Recognitions;
+                var n2 = Task.Run(() => BalanceReader.ReadStripAsync(counter, new System.Drawing.Point(0, 0), 2)).GetAwaiter().GetResult();
+                long b2 = ScreenReader.Recognitions;
+                string N(List<OcrLineBox> ls) => string.Join(" ", BalanceReader.Counters(ls).Select(c => c.Value));
+                Check("Kinah counter: the same numbers again stand on the last read's", $"{b1 - b0 > 0} {b2 - b1} {L(n1) == L(n2)} {N(n1) == N(n2)} {N(n2).StartsWith("29281753")}", "True 0 True True True");
+            }
             if (ReplayBank.OcrAvailable())
             {
                 // a reader skipping a capture it has just read: the same lines, no second recognition
