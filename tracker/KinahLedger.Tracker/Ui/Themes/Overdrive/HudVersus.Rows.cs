@@ -31,18 +31,21 @@ sealed partial class HudVersus
         var (total, word, group, held) = FootOf(e, now);
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        System.Windows.Documents.Run? figRun = null;
         TextBlock Pair(string w, string fig)
         {
             var t = T("", 10.5, Soft, FontWeights.SemiBold);
             t.Inlines.Add(new System.Windows.Documents.Run(w + " "));
-            t.Inlines.Add(new System.Windows.Documents.Run(fig) { FontWeight = FontWeights.Bold, Foreground = PaleY, FontSize = 12 });
+            t.Inlines.Add(figRun = new System.Windows.Documents.Run(fig) { FontWeight = FontWeights.Bold, Foreground = PaleY, FontSize = 12 });
             return t;
         }
         var tp = Pair(L.T("Total"), total);
+        var totalRun = figRun!;
         EnergyMark.After(tp, 11, Frozen(Mod.A(Colors.White, .72)));   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(tp);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
-        if (word.Length > 0) right.Children.Add(Pair(word, group));
+        System.Windows.Documents.Run? groupRun = null;
+        if (word.Length > 0) { right.Children.Add(Pair(word, group)); groupRun = figRun; }
         if (held)
         {
             var avg = Badge(L.T("AVG"), SteelC, size: 8); avg.Tag = "avg-badge"; avg.ToolTip = L.T(Encounter.AvgBadge); avg.Margin = new Thickness(6, 0, 0, 0);
@@ -52,7 +55,7 @@ sealed partial class HudVersus
         Lit(g);
         var plate = Plated(g, Lean, null, new Thickness(12, 3, 14, 4));
         plate.HorizontalAlignment = HorizontalAlignment.Stretch;
-        return AsFoot(plate, e, now);
+        return _footIn.Drawn(AsFoot(plate, e, now), e, now, s => FightInPlace.Put(totalRun, s), groupRun == null ? null : s => FightInPlace.Put(groupRun, s));
     }
 
     /// <summary>The line between the party and you pinned below it: "2 MORE", small, leaning.</summary>

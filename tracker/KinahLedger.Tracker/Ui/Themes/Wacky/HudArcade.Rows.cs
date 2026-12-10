@@ -33,6 +33,7 @@ sealed partial class HudArcade
         var (total, word, group, held) = FootOf(e, now);
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        TextBlock? figT = null;
         StackPanel Pair(string w, string fig, Color figC)
         {
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -40,20 +41,23 @@ sealed partial class HudArcade
             sp.Children.Add(t);
             var f = Fig(fig, 1.6, figC, .3, textSize: 12.5); f.Margin = new Thickness(2, 0, 0, 0);
             sp.Children.Add(f);
+            figT = f;
             return sp;
         }
         var tp = Pair(L.T("Total"), total, Colors.White);
+        var totalT = figT!;
         EnergyMark.After(tp, 11, Frozen(Mod.A(Colors.White, .72)));   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(tp);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0) };
-        if (word.Length > 0) right.Children.Add(Pair(word, group, LedC));
+        TextBlock? groupT = null;
+        if (word.Length > 0) { right.Children.Add(Pair(word, group, LedC)); groupT = figT; }
         if (held)
         {
             var avg = Mark(L.T("AVG"), size: 8.5); avg.Tag = "avg-badge"; avg.ToolTip = L.T(Encounter.AvgBadge); avg.Margin = new Thickness(5, 0, 0, 0);
             right.Children.Add(avg);
         }
         Grid.SetColumn(right, 1); g.Children.Add(right);
-        return AsFoot(g, e, now);
+        return _footIn.Drawn(AsFoot(g, e, now), e, now, s => FightInPlace.Put(totalT, s), groupT == null ? null : s => FightInPlace.Put(groupT, s));
     }
 
     /// <summary>The line between the party and you pinned below it: "2 MORE" between two dotted rules.</summary>

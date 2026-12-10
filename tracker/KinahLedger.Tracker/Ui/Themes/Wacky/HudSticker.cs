@@ -271,9 +271,56 @@ sealed partial class HudSticker : WackyLook, IThemeCard
 
     // ---- the fight
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this card has none
+    TextBlock? _clockText, _hpWords;
+    Grid? _hpTrack;
+    Border? _hpFill;
+    double _hp;
+    readonly FightInPlace.FootSet _footIn = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        var clock = Clock(e, now);
+        if ((clock.Length > 0) != (_clockText.Text.Length > 0)) return false;   // the PvP panel has no clock
+        FightInPlace.Put(_clockText, clock);
+        if (hp is { } h && _hpTrack != null && _hpFill != null)
+        {
+            if (h != _hp)
+            {
+                if ((h < .34) != (_hp < .34)) _hpFill.Background = HpBrush(h < .34);
+                _hp = h;
+                if (_hpTrack.ActualWidth > 0) _hpFill.Width = HpFillW(_hpTrack.ActualWidth);
+            }
+            HpGhost(_hpTrack, e, h, now, 5.5);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The HP bar's fill: pink, red once under a third.</summary>
+    static Brush HpBrush(bool low) => low ? Wk.Lin(0, 0, 1, 0, (0xE01530, 1, 0), (0xFF3D3D, 1, 1)) : Wk.Lin(0, 0, 1, 0, (0xFF3D6E, 1, 0), (Pink, 1, 1));
+    double HpFillW(double trackW) => _hp <= 0 ? 0 : Math.Max(11, trackW * _hp);
+
+    /// <summary>The boss's HP said after its bar: "47% · 1.82M left".</summary>
+    static void HpWords(TextBlock words, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(words, FightInPlace.HpSig(e, hp))) return;
+        words.Inlines.Clear();
+        words.Inlines.Add(new Run($"{Math.Round(hp * 100):0}%") { FontSize = 15, FontWeight = Black, Foreground = hp < .34 ? Wk.S(0xC8102E) : K });
+        words.Inlines.Add(new Run($" · {HpLeftText(e)}") { FontSize = 11.5, FontWeight = FontWeights.Bold, FontFamily = Wk.Segoe, Foreground = K });
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _cardStack.Children.Clear();
+        _clockText = _hpWords = null; _hpTrack = null; _hpFill = null; _footIn.Clear();
         if (e == null) { _card.Visibility = Visibility.Collapsed; PlaceTag(); return; }
         _card.Width = FightWidth;
         _cardFace.Background = Wk.S(Yel, PaperA);
@@ -291,6 +338,7 @@ sealed partial class HudSticker : WackyLook, IThemeCard
         var ct = InkTag(clk, 2, new Thickness(8, 0, 8, 1));
         ct.Margin = new Thickness(4, 0, 0, 0);
         if (clk.Text.Length > 0) { Grid.SetColumn(ct, 3); head.Children.Add(ct); }   // the PvP panel has no clock
+        if (!e.Waiting) _clockText = clk;
         _cardStack.Children.Add(head);
         if (!e.Waiting && HpOf(e) is double hp) _cardStack.Children.Add(HpRow(e, hp, now));
         var body = new Border { Background = Wk.S(CardC, InkA), CornerRadius = new CornerRadius(7), Margin = new Thickness(4, 0, 4, 4), Padding = new Thickness(4, 5, 4, 4) };
@@ -305,7 +353,7 @@ sealed partial class HudSticker : WackyLook, IThemeCard
         else
         {
             PutRows(bs, e, now);
-            if (e.HasDamage) { var foot = ParserFoot.Line(e, now, 12); foot.Margin = new Thickness(6, 3, 6, 0); bs.Children.Add(foot); }
+            if (e.HasDamage) { var foot = _footIn.DrawnLine(ParserFoot.Line(e, now, 12), e, now); foot.Margin = new Thickness(6, 3, 6, 0); bs.Children.Add(foot); }
         }
         _cardStack.Children.Add(body);
         _card.Visibility = Visibility.Visible;
@@ -320,24 +368,26 @@ sealed partial class HudSticker : WackyLook, IThemeCard
         var outer = new Border { Background = K, CornerRadius = new CornerRadius(8), Padding = new Thickness(2.5), Height = 16, VerticalAlignment = VerticalAlignment.Center };
         var track = new Grid();
         track.Children.Add(new Border { Background = Wk.S(0x3A3340), CornerRadius = new CornerRadius(5.5) });
-        bool low = hp < .34;
         var fill = new Border
         {
-            Background = low ? Wk.Lin(0, 0, 1, 0, (0xE01530, 1, 0), (0xFF3D3D, 1, 1)) : Wk.Lin(0, 0, 1, 0, (0xFF3D6E, 1, 0), (Pink, 1, 1)),
+            Background = HpBrush(hp < .34),
             CornerRadius = new CornerRadius(5.5), HorizontalAlignment = HorizontalAlignment.Left, Width = 0,
             Child = new Border { Height = 3, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, 2, 4, 0), CornerRadius = new CornerRadius(1.5), Background = Wk.S(0xFFFFFF, .45) },
         };
-        track.SizeChanged += (_, _) => fill.Width = hp <= 0 ? 0 : Math.Max(11, track.ActualWidth * hp);
+        // the fill's width reads _hp, so a hit sets it in place (RefreshFight) and a resize keeps it
+        _hp = hp;
+        track.SizeChanged += (_, _) => fill.Width = HpFillW(track.ActualWidth);
         track.Children.Add(fill);
         HpGhost(track, e, hp, now, 5.5);
+        _hpTrack = track; _hpFill = fill;
         var ticks = HpTicks(); foreach (var t in ticks.Children.OfType<Border>()) { t.Width = 3.5; t.Background = K; t.BorderBrush = Wk.S(0xFFFFFF, .5); t.BorderThickness = new Thickness(.8, 0, .8, 0); }
         track.Children.Add(ticks);
         outer.Child = track;
         row.Children.Add(outer);
         var words = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0), FontFamily = Wk.Heavy };
         Typography.SetNumeralAlignment(words, FontNumeralAlignment.Tabular);
-        words.Inlines.Add(new Run($"{Math.Round(hp * 100):0}%") { FontSize = 15, FontWeight = Black, Foreground = low ? Wk.S(0xC8102E) : K });
-        words.Inlines.Add(new Run($" · {HpLeftText(e)}") { FontSize = 11.5, FontWeight = FontWeights.Bold, FontFamily = Wk.Segoe, Foreground = K });
+        HpWords(words, e, hp);
+        _hpWords = words;
         Grid.SetColumn(words, 1); row.Children.Add(words);
         return row;
     }
