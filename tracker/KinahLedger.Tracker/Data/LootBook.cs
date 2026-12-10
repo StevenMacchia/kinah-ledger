@@ -58,8 +58,13 @@ public sealed class LootBook
         var b = new LootBook();
         using var doc = JsonDocument.Parse(json);
         if (!doc.RootElement.TryGetProperty("tables", out var tables) || tables.ValueKind != JsonValueKind.Object) return b;
+        // one copy of each name: an item is on many tables and an enemy is named once per item it drops (98,605 rows held
+        // ~12 MB of copies of the same few thousand names in Steven's 1.0.73, 2026-12-10)
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        string One(string s) => names.TryGetValue(s, out var had) ? had : names[s] = s;
         foreach (var t in tables.EnumerateObject())
         {
+            var enemy = One(t.Name);
             if (!t.Value.TryGetProperty("drops", out var drops) || drops.ValueKind != JsonValueKind.Array) continue;
             var list = new List<Entry>();
             foreach (var d in drops.EnumerateArray())
@@ -68,13 +73,13 @@ public sealed class LootBook
                 if (item.Length < 2 || NeverKillDrop.Contains(item.Trim())) continue;
                 long? id = d.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number && idEl.TryGetInt64(out var v) && v > 0 ? v : null;
                 double? chance = d.TryGetProperty("chance", out var c) && c.ValueKind == JsonValueKind.Number ? Math.Clamp(c.GetDouble(), 0, 1) : null;
-                list.Add(new Entry(item.Trim(), id, chance));
+                list.Add(new Entry(One(item.Trim()), id, chance));
                 var key = Norm(item);
                 if (!b._sourcesByItem.TryGetValue(key, out var src)) b._sourcesByItem[key] = src = new List<string>();
-                if (!src.Contains(t.Name, StringComparer.OrdinalIgnoreCase)) src.Add(t.Name);
+                if (!src.Contains(enemy, StringComparer.OrdinalIgnoreCase)) src.Add(enemy);
             }
             // an empty table says nothing (a page that lists no drops, or one not read yet): unknown, never "drops nothing"
-            if (list.Count > 0) b._tables[t.Name] = list;
+            if (list.Count > 0) { list.TrimExcess(); b._tables[enemy] = list; }
         }
         return b;
     }

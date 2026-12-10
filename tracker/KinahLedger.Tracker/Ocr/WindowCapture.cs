@@ -65,8 +65,16 @@ public static class WindowCapture
     static long _copiedAt;
     static DateTime _lastAt;
     static bool _broken;
-    /// <summary>Set when cropping on the graphics card failed once: reads copy the whole frame from then on, as before 1.0.31.</summary>
-    static bool _cardBroken;
+    /// <summary>
+    /// When cropping on the graphics card failed: reads copy the whole frame (as before 1.0.31) until this moment (a
+    /// Stopwatch timestamp; 0 = the card's way is on), then try the card again; the failures in a row so far. Until
+    /// 2026-12-10 one failure was for good: Steven's 1.0.73 failed 658 crops in and then copied 285,712 whole 44 MB frames in
+    /// 27 hours, holding one in memory all along. Each failure in a row doubles the wait, <see cref="CardRetrySeconds"/>
+    /// to <see cref="CardRetryMaxSeconds"/>; the first crop the card gives back ends it and lets the whole frame go.
+    /// </summary>
+    static long _cardRetryAt;
+    static int _cardFails;
+    public const double CardRetrySeconds = 30, CardRetryMaxSeconds = 600;
 
     /// <summary>
     /// A copy this young serves the next read too: a pass's crops come one after another (the chat, the loot list, the
@@ -203,7 +211,12 @@ public static class WindowCapture
     internal static Bitmap CropOfForTest(SoftwareBitmap src, Rectangle r) => Crop(src, r);
     /// <summary>accuracy-test: true makes reads take the whole-frame way, as when the card's way fails.</summary>
     internal static bool NoCardForTest { get; set; }
-    internal static void ResetForTest() { lock (Lock) { DropFrameLocked(); _last?.Dispose(); _last = null; _lastNo = -1; _hwnd = IntPtr.Zero; Copies = 0; CardReads = 0; CardBytes = 0; CropStage.Release(); RowStage.Release(); } }
+    internal static void ResetForTest() { lock (Lock) { DropFrameLocked(); _last?.Dispose(); _last = null; _lastNo = -1; _hwnd = IntPtr.Zero; Copies = 0; CardReads = 0; CardBytes = 0; CropStage.Release(); RowStage.Release(); _cardRetryAt = 0; _cardFails = 0; FailCardForTest = 0; } }
+    /// <summary>accuracy-test: the next this many card reads fail, as a busy card's can.</summary>
+    internal static int FailCardForTest { get; set; }
+    /// <summary>accuracy-test: the card's way is tried again now, as when its wait is over; whether it is waiting, and whether a whole frame is held.</summary>
+    internal static void CardRetryNowForTest() { lock (Lock) if (_cardRetryAt != 0) _cardRetryAt = 1; }
+    internal static (bool Waiting, bool WholeHeld) CardStateForTest { get { lock (Lock) return (_cardRetryAt != 0, _last != null); } }
 
     /// <summary>A picture as a frame on a graphics card of the test's own (accuracy-test); null when there is no Direct3D device.</summary>
     internal static unsafe IDirect3DSurface? SurfaceForTest(Bitmap pixels)
@@ -267,7 +280,7 @@ public static class WindowCapture
         }
     }
 
-    static bool UseCard => !_cardBroken && !NoCardForTest;
+    static bool UseCard => !NoCardForTest && (_cardRetryAt == 0 || System.Diagnostics.Stopwatch.GetTimestamp() >= _cardRetryAt);
 
     /// <summary>The newest frame's size (under the lock), from the card or the copy in memory; null with no frame.</summary>
     static Size? FrameSizeLocked()
@@ -286,6 +299,7 @@ public static class WindowCapture
         if (UseCard && _frame != null)
         {
             var tex = TextureOf(_frame, out var d);
+            string why = "no texture behind the frame";
             if (tex != IntPtr.Zero)
             {
                 try
@@ -300,15 +314,15 @@ public static class WindowCapture
                         ok = ReadOnCard(tex, d, CropStage, local, null, (p, pitch) =>
                         {
                             for (int y = 0; y < rows; y++) Buffer.MemoryCopy(p + (long)y * pitch, to + (long)y * stride, stride, rowBytes);
-                        });
+                        }, out why);
                     }
                     finally { dst.UnlockBits(data); }
-                    if (ok) return dst;
+                    if (ok) { CardWorked(); return dst; }
                     dst.Dispose();
                 }
                 finally { Marshal.Release(tex); }
             }
-            CardFailed();
+            CardFailed(why);
         }
         if (NewestLocked() is not { } last || !new Rectangle(0, 0, last.PixelWidth, last.PixelHeight).Contains(local)) return null;
         return Crop(last, local);
@@ -320,6 +334,7 @@ public static class WindowCapture
         if (UseCard && _frame != null)
         {
             var tex = TextureOf(_frame, out var d);
+            string why = "no texture behind the frame";
             if (tex != IntPtr.Zero)
             {
                 try
@@ -338,15 +353,15 @@ public static class WindowCapture
                         ok = ReadOnCard(tex, d, RowStage, local, rows, (p, pitch) =>
                         {
                             for (int y = 0; y < h; y++) FrameThumb.SampleRow(p + (long)(2 * y) * pitch, p + (long)(2 * y + 1) * pitch, 0, width, to + (long)y * stride, w);
-                        });
+                        }, out why);
                     }
                     finally { dst.UnlockBits(data); }
-                    if (ok) return dst;
+                    if (ok) { CardWorked(); return dst; }
                     dst.Dispose();
                 }
                 finally { Marshal.Release(tex); }
             }
-            CardFailed();
+            CardFailed(why);
         }
         if (NewestLocked() is not { } last) return null;
         local.Intersect(new Rectangle(0, 0, last.PixelWidth, last.PixelHeight));
@@ -366,11 +381,24 @@ public static class WindowCapture
         return full;
     }
 
-    static void CardFailed()
+    /// <summary>The card's way failed (under the lock): whole frames until the wait is over, each failure in a row waiting twice as long.</summary>
+    static void CardFailed(string why)
     {
-        if (_cardBroken || NoCardForTest) return;
-        _cardBroken = true;
-        CrashLog.Note("window capture: the graphics card can't crop, copying whole frames instead");
+        if (NoCardForTest) return;
+        _cardFails++;
+        double wait = Math.Min(CardRetryMaxSeconds, CardRetrySeconds * Math.Pow(2, Math.Min(_cardFails - 1, 10)));
+        _cardRetryAt = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(wait * System.Diagnostics.Stopwatch.Frequency);
+        CropStage.Release(); RowStage.Release();   // the next try makes its staging textures afresh
+        CrashLog.Note($"window capture: the graphics card couldn't crop ({why}), copying whole frames for {wait:0} s");
+    }
+
+    /// <summary>A crop came back from the card (under the lock): a wait after a failure is over, and the whole frame kept for it goes (44 MB at 5120x2160).</summary>
+    static void CardWorked()
+    {
+        if (_cardRetryAt == 0 && _last == null) return;
+        if (_cardFails > 0) CrashLog.Note("window capture: the graphics card crops again");
+        _cardRetryAt = 0; _cardFails = 0;
+        _last?.Dispose(); _last = null; _lastNo = -1;
     }
 
     // ---- cropping on the graphics card (1.0.31): Direct3D 11 through the interfaces' vtables, no wrapper library ----
@@ -442,16 +470,19 @@ public static class WindowCapture
     /// under another) into <paramref name="stage"/> on the card, maps it and hands the rows to <paramref name="read"/>.
     /// False when the card refused any step (the caller copies the whole frame instead).
     /// </summary>
-    static unsafe bool ReadOnCard(IntPtr tex, in TexDesc d, Stage stage, Rectangle area, int[]? rows, RowsReader read)
+    static unsafe bool ReadOnCard(IntPtr tex, in TexDesc d, Stage stage, Rectangle area, int[]? rows, RowsReader read, out string why)
     {
         int w = area.Width, h = rows?.Length ?? area.Height;
         IntPtr dev = IntPtr.Zero, ctx = IntPtr.Zero;
+        why = "";
         try
         {
+            if (FailCardForTest > 0) { FailCardForTest--; why = "a test's failure"; return false; }
             ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, void>)Slot(tex, 3))(tex, &dev);     // ID3D11DeviceChild::GetDevice
-            if (dev == IntPtr.Zero) return false;
+            if (dev == IntPtr.Zero) { why = "no device"; return false; }
             ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, void>)Slot(dev, 40))(dev, &ctx);    // ID3D11Device::GetImmediateContext
-            if (ctx == IntPtr.Zero || !EnsureStage(stage, dev, d.Format, w, h)) return false;
+            if (ctx == IntPtr.Zero) { why = "no context"; return false; }
+            if (!EnsureStage(stage, dev, d.Format, w, h)) { why = $"no {w}x{h} staging texture"; return false; }
             var copy = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, uint, uint, uint, IntPtr, uint, Box*, void>)Slot(ctx, 46);   // CopySubresourceRegion
             if (rows == null)
             {
@@ -472,13 +503,13 @@ public static class WindowCapture
             var waited = System.Diagnostics.Stopwatch.StartNew();
             while ((hr = map(ctx, stage.Tex, 0, 1 /* READ */, 0x100000 /* DO_NOT_WAIT */, &m)) == unchecked((int)0x887A000A) /* still drawing */ && waited.ElapsedMilliseconds < 500)
                 Nap();
-            if (hr < 0 || m.Data == IntPtr.Zero) return false;
+            if (hr < 0 || m.Data == IntPtr.Zero) { why = $"map 0x{hr:X8} after {waited.ElapsedMilliseconds} ms"; return false; }
             try { read((byte*)m.Data, (int)m.RowPitch); }
             finally { ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Slot(ctx, 15))(ctx, stage.Tex, 0); }   // Unmap
             CardReads++; CardBytes += (long)w * h * 4;
             return true;
         }
-        catch (Exception) { return false; }
+        catch (Exception ex) { why = ex.GetType().Name + ": " + ex.Message; return false; }
         finally { if (ctx != IntPtr.Zero) Marshal.Release(ctx); if (dev != IntPtr.Zero) Marshal.Release(dev); }
     }
 
