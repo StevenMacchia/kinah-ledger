@@ -909,7 +909,7 @@ public sealed partial class TrackerSession
         while (!ct.IsCancellationRequested)
         {
             var t0 = DateTime.UtcNow;
-            bool reading = false, backup = false;
+            bool reading = false, backup = false, idle = false;
             Housekeeping.PassStarted();   // the folder's cleaning waits until the pass is over
             try
             {
@@ -919,16 +919,33 @@ public sealed partial class TrackerSession
                 // while the packets count items and Kinah the screen is their backup: no loot list, a slow pace (TrackerSession.Packets.cs)
                 backup = ScreenBackup(KinahLedger.Packets.PacketClock.Now);
                 await PartyFrameDue();   // the party list's classes for the Parser, now and then (TrackerSession.Parser.cs)
-                if (Region == null) await FindChatAsync();
-                if (Region == null)
+                // nothing on screen to pick up (a loading screen, the disconnect dialog, for 30 s): the scene alone, every 2 s,
+                // until a frame that isn't such a screen, which this same pass then reads in full (SceneState.Idle)
+                bool sceneDone = false;
+                if (Scene.Idle)
+                {
+                    var p0 = DateTime.UtcNow;
+                    await ScenePassAsync(p0);
+                    sceneDone = true;
+                    if (Scene.Idle)
+                    {
+                        idle = true; reading = true; Paused = "";
+                        IdlePass(p0);
+                        NotePass((DateTime.UtcNow - p0).TotalMilliseconds); _idlePasses++;
+                        Audit();
+                    }
+                }
+                if (!idle && Region == null) await FindChatAsync();
+                if (idle) { }   // read nothing else this pass
+                else if (Region == null)
                 {
                     // no chat yet: everything else on the game's screen is still read
                     if (GameWindow.Find(_settings.ProcessHints) is { } gw) GameRect = gw;
                     Paused = "";
                     var p0 = DateTime.UtcNow;
                     var off = Update.RemoteConfig.Current;
-                    // what is on screen, first: every reader below asks it (SceneState, Prompt 9)
-                    await ScenePassAsync(p0);
+                    // what is on screen, first: every reader below asks it (SceneState, Prompt 9); done already when the pass began idle
+                    if (!sceneDone) await ScenePassAsync(p0);
                     var listGate = Verdict("loot_list");
                     var list = off.Off("loot_list") || listGate == Gate.Skip || backup ? NoListRead() : Times.Time("list", () => LootReadAsync());
                     if (listGate == Gate.Skip || backup) _rows.Reset();
@@ -957,8 +974,8 @@ public sealed partial class TrackerSession
                     // the loot list is read beside the chat, not after it: a pass takes the slower of the two
                     var p0 = DateTime.UtcNow;
                     var off = Update.RemoteConfig.Current;
-                    // what is on screen, first: every reader below asks it (SceneState, Prompt 9)
-                    await ScenePassAsync(p0);
+                    // what is on screen, first: every reader below asks it (SceneState, Prompt 9); done already when the pass began idle
+                    if (!sceneDone) await ScenePassAsync(p0);
                     PacketsDue();   // the game's messages between the readers too (0.10.70): a pass of half a second holds no count
                     var listGate = Verdict("loot_list");
                     var list = off.Off("loot_list") || listGate == Gate.Skip || backup ? NoListRead() : Times.Time("list", () => LootReadAsync());
@@ -1009,7 +1026,8 @@ public sealed partial class TrackerSession
             int every = (DateTime.UtcNow - _lastActivity).TotalSeconds <= FightSeconds ? Math.Min(_interval, Update.RemoteConfig.Current.FightIntervalMs) : _interval;
             // as the packets' backup, a slow pace and a capped share of a core (PassWait). The wait ends early for the game's
             // messages, which are counted as they come (TrackerSession.Packets.cs)
-            int wait = PassWait(spent, every, backup);
+            // idle (nothing on screen to pick up): the scene check alone, every IdlePassMs
+            int wait = idle ? SceneState.IdlePassMs - spent : PassWait(spent, every, backup);
             if (wait > 0) await WaitWithPacketsAsync(wait, ct);
             else PacketsDue();
             // reading time for the health numbers: the passes the game was read, wait included
@@ -1038,7 +1056,7 @@ public sealed partial class TrackerSession
     {
         _probe?.Dispose(); _probe = null;
         // the crafting panel's locator is the craft reader's time; the thumbnail, the classifier and the held reads the scene's
-        if (!Update.RemoteConfig.Current.Off("craft_panel") && CraftProbeDue(now))
+        if (!Update.RemoteConfig.Current.Off("craft_panel") && !Scene.Idle && CraftProbeDue(now))
         {
             _probe = await Times.Time("craft", CraftProbeAsync);
             if (_probe is { Sample.Visible: true }) _probeCadence.Seen(now);
@@ -1053,6 +1071,13 @@ public sealed partial class TrackerSession
         await SettleHeldAsync(now);
         Times.Add("scene", scene.Elapsed.TotalMilliseconds);
     }
+
+    /// <summary>
+    /// What an idle pass (<see cref="SceneState.Idle"/>) does besides the scene: no reader runs, and the loot list's rows
+    /// start over as when the scene skips the list. Also what a replay with --idle does for each read the idle loop leaves out.
+    /// </summary>
+    internal void IdlePass(DateTime now) => ListGated(new List<LootLine>(), now, Gate.Skip);
+    int _idlePasses;
 
     /// <summary>One pass of the classifier (also what the tests feed their synthetic frames through).</summary>
     internal bool ScenePass(System.Drawing.Bitmap? thumb, SceneSignals signals, DateTime now) => Loaded(Scene.Observe(thumb, signals, now), now);
@@ -3482,8 +3507,8 @@ public sealed partial class TrackerSession
         // the minutes when the quest counter moved: what the game counted against what the tracker counted, for the meter
         if (_questSteps > 0 && kills >= _auditKills) { QuestKillsGame += _questSteps; QuestKillsCounted += kills - _auditKills; }
         if (_passes > 0)
-            CrashLog.Note($"audit: last {(now - _auditAt).TotalSeconds:0} s · kills counted +{kills - _auditKills} · quest counter +{_questSteps} · from the loot list +{_cross.Added - _auditAdded} · chat repeats skipped {_cross.Duplicates - _auditDups} · Kinah counter agreed {_balanceCheck.Agreed}×, over {_balanceCheck.Over:N0}, under {_balanceCheck.Under:N0} so far · {PassTimes.AuditPart(_passes, _passMs, Times)}{(_screenBackup ? ", the screen as the game reader's backup" : "")} · names settled by colour {_parser.ColourPicks}, by loot table {_parser.TablePicks}, guesses no table backs {_parser.HeldUnlisted}, by a candidate set {_parser.ContextPicks}, refused as on no nearby table {_parser.Refused + _cross.Refused}, loot list rows named by icon {IconNamed} · chat read at {_reader?.Factor ?? 0:0.##}x{sameNote} · {AccuracyScore.AuditClause(AccuracySummary())}");
-        _auditAt = now; _auditKills = kills; _questSteps = 0; _passes = 0; _passMs = 0; Times.Reset(); _auditAdded = _cross.Added; _auditDups = _cross.Duplicates;
+            CrashLog.Note($"audit: last {(now - _auditAt).TotalSeconds:0} s · kills counted +{kills - _auditKills} · quest counter +{_questSteps} · from the loot list +{_cross.Added - _auditAdded} · chat repeats skipped {_cross.Duplicates - _auditDups} · Kinah counter agreed {_balanceCheck.Agreed}×, over {_balanceCheck.Over:N0}, under {_balanceCheck.Under:N0} so far · {PassTimes.AuditPart(_passes, _passMs, Times)}{(_idlePasses > 0 ? $", {_idlePasses} of them idle (the scene alone: nothing on screen to pick up)" : "")}{(_screenBackup ? ", the screen as the game reader's backup" : "")} · names settled by colour {_parser.ColourPicks}, by loot table {_parser.TablePicks}, guesses no table backs {_parser.HeldUnlisted}, by a candidate set {_parser.ContextPicks}, refused as on no nearby table {_parser.Refused + _cross.Refused}, loot list rows named by icon {IconNamed} · chat read at {_reader?.Factor ?? 0:0.##}x{sameNote} · {AccuracyScore.AuditClause(AccuracySummary())}");
+        _auditAt = now; _auditKills = kills; _questSteps = 0; _passes = 0; _passMs = 0; _idlePasses = 0; Times.Reset(); _auditAdded = _cross.Added; _auditDups = _cross.Duplicates;
     }
 
     /// <summary>One pickup as counted, for the recent pickups strip: when, what, and how it was read.</summary>
