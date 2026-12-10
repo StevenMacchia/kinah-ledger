@@ -254,6 +254,8 @@ public static class PbGhost
     /// nothing (meter-load, 2026-11-20: +0.1 of a core).
     /// </summary>
     public static string Sig(Encounter? e, DateTime now) => !Shown ? "" : GroupShown ? "gg" + _given : "g" + _given;
+    /// <summary><see cref="Sig"/> as a number (0: off), for a key compared without building a string.</summary>
+    public static int Key => !Shown ? 0 : (GroupShown ? 2 : 1) + 4 * _given;
     static int _given;
 
     // ---- the words (every look says them the same)

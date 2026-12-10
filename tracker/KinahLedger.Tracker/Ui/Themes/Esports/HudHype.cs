@@ -690,7 +690,15 @@ sealed partial class HudHype : ModernLook
         var left = HpLeftText(e);
         var words = pct + (left.Length > 0 ? "  /  " + left : "");
         if (ReferenceEquals(hl, _hpWordsOn) && words == _hpWords) return;
+        bool same = ReferenceEquals(hl, _hpWordsOn) && hl.Inlines.Count == (left.Length > 0 ? 2 : 1);
         _hpWordsOn = hl; _hpWords = words;
+        // the same parts as drawn: their words set in place (each hit moves them; 2026-12-10)
+        if (same && hl.Inlines.FirstInline is System.Windows.Documents.Run r0)
+        {
+            r0.Text = pct; r0.Foreground = hp < .34 ? MagInk : White;
+            if (left.Length > 0 && r0.NextInline is System.Windows.Documents.Run r1) r1.Text = "  /  " + left;
+            return;
+        }
         hl.Inlines.Clear();
         hl.Inlines.Add(new System.Windows.Documents.Run(pct) { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? MagInk : White });
         if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  /  " + left));
@@ -698,6 +706,10 @@ sealed partial class HudHype : ModernLook
     }
     TextBlock? _hpWordsOn;
     string _hpWords = "";
+    // the HP bar's paints, made once (the bar is drawn again on each hit; 2026-12-10)
+    static readonly Brush HpTrack = Frozen(TrackC), HpShine = Frozen(Mod.A(Colors.White, .35)), HpTick = Frozen(Mod.A(Colors.Black, .8));
+    static readonly Pen HpEdge = Mod.P(Frozen(Mod.A(Colors.Black, .8)), 1);
+    static readonly LinearGradientBrush HpFill = Mod.Grad(false, (Color.FromRgb(0x9A, 0x0E, 0x7E), 0), (MagC, .7), (MagHotC, 1));
 
     protected override void DrawFight(Encounter? e, DateTime now)
     {
@@ -757,13 +769,13 @@ sealed partial class HudHype : ModernLook
                 track.Children.Add(_hpBar = new TacSketch((dc, s) =>
                 {
                     double h = s.Height, x1 = 5 + (s.Width - 10) * Math.Clamp(_hp, 0, 1);
-                    dc.DrawGeometry(Frozen(TrackC), Mod.P(Frozen(Mod.A(Colors.Black, .8)), 1), Para(new Rect(0, 0, s.Width, h), 4));
+                    dc.DrawGeometry(HpTrack, HpEdge, Para(new Rect(0, 0, s.Width, h), 4));
                     if (x1 > 5.5)
                     {
-                        dc.DrawGeometry(Mod.Grad(false, (Color.FromRgb(0x9A, 0x0E, 0x7E), 0), (MagC, .7), (MagHotC, 1)), null, Para(new Rect(3, 1, x1 - 3, h - 2), 3.5));
-                        dc.DrawRectangle(Frozen(Mod.A(Colors.White, .35)), null, new Rect(5, 1, Math.Max(0, x1 - 7), 1));
+                        dc.DrawGeometry(HpFill, null, Para(new Rect(3, 1, x1 - 3, h - 2), 3.5));
+                        dc.DrawRectangle(HpShine, null, new Rect(5, 1, Math.Max(0, x1 - 7), 1));
                     }
-                    for (int k = 1; k <= 2; k++) { double x = Math.Round(5 + (s.Width - 10) * k / 3); dc.DrawGeometry(Frozen(Mod.A(Colors.Black, .8)), null, Para(new Rect(x - 1.5, 0, 3, h), 2)); }
+                    for (int k = 1; k <= 2; k++) { double x = Math.Round(5 + (s.Width - 10) * k / 3); dc.DrawGeometry(HpTick, null, Para(new Rect(x - 1.5, 0, 3, h), 2)); }
                     dc.DrawGeometry(Chrome, null, Para(new Rect(0, 0, 6, h), 4));
                     dc.DrawGeometry(Chrome, null, Para(new Rect(s.Width - 6, 0, 6, h), 4));
                 }));

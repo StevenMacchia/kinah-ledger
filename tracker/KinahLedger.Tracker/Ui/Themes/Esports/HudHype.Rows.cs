@@ -205,16 +205,28 @@ sealed partial class HudHype
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _words.Children.Add(el); }
 
+        // what this row last set (2026-12-10: a draw sets only what changed; the marks, the figure column's width and the
+        // crowding rule's measures were made again on every draw, about 0.4 ms and 40 KB a row, up to 25 times a second)
+        int _rankAt = -1, _marksAt = -1;
+        bool _diedAt;
+        string? _healAt, _barKey, _barKeyOf, _fitName, _fitCp, _fitHeal, _dpsShape;
+        double _dpsShapeSize, _dpsShapeW, _fitCol = double.NaN;
+        int _fitMarks = -1;
+        bool _fitExpanded, _fitHealOn;
+        (bool You, bool CpOnly, double HealShare, bool Leader, bool HealBars, double C4, double C5, double C6, double C7, string Class)? _artAt;
+        Action<double>? _applyBar;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m;
+            var cols = _words.ColumnDefinitions;
             if (_expanded != c.Expanded)
             {
                 _expanded = c.Expanded;
-                _words.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
-                _words.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? _critW : 0);
+                cols[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
+                cols[7].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
             bool leader = m.Rank == 1 && !m.CpOnly;
             if (leader != _leader) { _leader = leader; _rank.Foreground = leader ? Lime : White; _badgeArt.InvalidateVisual(); }
             if (m.Class != _cls)
@@ -226,38 +238,63 @@ sealed partial class HudHype
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            _give.Clear();
-            void Give(FrameworkElement full, FrameworkElement brief) { Add(full); Add(brief); _give.Add((full, brief)); }
-            if (m.TopDps)
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
             {
-                var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS");
-                var b = Mark("★"); b.Tag = "top-dps"; b.ToolTip = L.T("Top DPS");
-                Give(t, b);
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                _give.Clear();
+                void Give(FrameworkElement full, FrameworkElement brief) { Add(full); Add(brief); _give.Add((full, brief)); }
+                if (m.TopDps)
+                {
+                    var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS");
+                    var b = Mark("★"); b.Tag = "top-dps"; b.ToolTip = L.T("Top DPS");
+                    Give(t, b);
+                }
+                if (m.TopHeals)
+                {
+                    var t = Mark(("✚ " + L.T("Heal")).ToUpperInvariant(), Heal, HealC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals");
+                    var b = Mark("✚", Heal, HealC); b.Tag = "top-heals"; b.ToolTip = L.T("Top heals");
+                    Give(t, b);
+                }
+                if (m.Deaths > 0) { var d = Ht($"✕{m.Deaths}", 11, MagInk, FontWeights.Bold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
             }
-            if (m.TopHeals)
+            if (!ReferenceEquals(m.Heal, _healAt) && m.Heal != _healAt)
             {
-                var t = Mark(("✚ " + L.T("Heal")).ToUpperInvariant(), Heal, HealC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals");
-                var b = Mark("✚", Heal, HealC); b.Tag = "top-heals"; b.ToolTip = L.T("Top heals");
-                Give(t, b);
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _healChip.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
-            if (m.Deaths > 0) { var d = Ht($"✕{m.Deaths}", 11, MagInk, FontWeights.Bold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _healChip.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 15 : 18.5;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 2));
+            double size = m.CpOnly ? 15 : 18.5;
+            if (_dps.FontSize != size) _dps.FontSize = size;
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured
+            // again only for a figure of another shape: the digits are tabular, so "4.1K" and "9.8K" are as wide)
+            if (_dpsShape == null || size != _dpsShapeSize || !SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeSize = size; _dpsShapeW = TextW(_dps, m.Figure); }
+            double col = Math.Max(_dpsW, _dpsShapeW + 2);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !SameShape(_fitHeal!, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { _bar = v; _art.InvalidateVisual(); };
+            double share = BarOf(m, c);
+            if (c.Moves) Motion.Slide(_art, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
+            // the art drawn again for what it shows besides the bar (the slide draws the bar)
+            var art = (m.You, m.CpOnly, m.HealShare, leader, ParserRows.HealBarsPref, cols[4].Width.Value, cols[5].Width.Value, cols[6].Width.Value, cols[7].Width.Value, m.Class);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
             // a new leader (seen while effects play): the bolt badge slams onto them and the bars shine
             if (leader)
             {
@@ -265,6 +302,15 @@ sealed partial class HudHype
                 _lead.Fight = c.E.Id; _lead.Id = m.Id;
                 if (changed && c.Moves) _look.Burst(crown: true);
             }
+        }
+
+        /// <summary>Two figures that lay out as wide: as long, their digits where each other's are (tabular), every other character the same.</summary>
+        static bool SameShape(string a, string b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i] != b[i] && !(char.IsAsciiDigit(a[i]) && char.IsAsciiDigit(b[i]))) return false;
+            return true;
         }
 
         /// <summary>The name line's room with the share's column counted in (the row's width less every other column).</summary>
@@ -329,8 +375,18 @@ sealed partial class HudHype
             if (_m is not { } m || s.Width < 40) return;
             double h = s.Height, px = PlateX(s.Width), x0 = PadL + BadgeW - 3;
             // the steel track the whole row long
-            dc.DrawGeometry(Frozen(Mod.A(TrackC, .92)), null, Para(new Rect(0, 0, s.Width, h), Slant));
-            dc.DrawRectangle(Frozen(Mod.A(Colors.White, .08)), null, new Rect(Slant, 0, s.Width - Slant, 1));
+            // (2026-12-10: the brushes and pens made once, the shapes that only follow the row's size kept for it: the art is
+            // drawn again each time a bar moves, up to 140 times a second over the rows)
+            if (_shapesFor != (s.Width, h, px))
+            {
+                _shapesFor = (s.Width, h, px);
+                _trackGeo = Para(new Rect(0, 0, s.Width, h), Slant);
+                _plateGeo = Para(new Rect(px, 0, s.Width - px, h), Slant);
+                _plateTop = Para(new Rect(px + Slant + 2, 0, s.Width - px - Slant - 2, 2), 0);
+                _youGeo = Para(new Rect(0, 0, 3 + Slant, h), Slant);
+            }
+            dc.DrawGeometry(TrackFill, null, _trackGeo);
+            dc.DrawRectangle(TrackTop, null, new Rect(Slant, 0, s.Width - Slant, 1));
             // the bar: to the member's part of the top, from after the badge to the row's end, running on under the figures'
             // plate (Steven, 2026-11-21: expanded, the leader's bar stopped at two thirds of the row)
             double full = BarEnd(s.Width) - x0, bw = full * Math.Clamp(_bar, 0, 1);
@@ -341,39 +397,39 @@ sealed partial class HudHype
                 if (_leader)
                 {
                     // the leader: electric lime with a hard glow round it (two outlines, no blur)
-                    dc.DrawGeometry(null, Mod.P(Frozen(Mod.A(LimeC, .22)), 5), g);
+                    dc.DrawGeometry(null, LeadGlow, g);
                     dc.DrawGeometry(LeaderFill, null, g);
-                    dc.DrawGeometry(null, Mod.P(Frozen(Mod.A(LimeC, .95)), 1.1), g);
+                    dc.DrawGeometry(null, LeadEdge, g);
                 }
                 else dc.DrawGeometry(m.You ? YouFill : m.CpOnly ? GunFillDim : GunFill, null, g);
                 dc.PushClip(g);
-                dc.DrawRectangle(Frozen(Mod.A(Colors.White, _leader ? .4 : .3)), null, new Rect(x0, r.Top, bw, 1));
+                dc.DrawRectangle(_leader ? White40 : White30, null, new Rect(x0, r.Top, bw, 1));
                 // the member's class: a tick of its colour at the bar's left
                 dc.DrawGeometry(_tick ??= Frozen(m.ClassColor), null, Para(new Rect(x0 - 1, r.Top, 7 + Slant, r.Height), Slant));
                 dc.Pop();
             }
             // a healer's share of the group's healing as a green line along the track's foot (Settings' heal bars)
             if (ParserRows.HealBarsPref && m.HealShare > 0)
-                dc.DrawGeometry(Frozen(Mod.A(HealC, .95)), null, Para(new Rect(x0, h - 2.5, Math.Max(4, (px - x0) * Math.Clamp(m.HealShare, 0, 1)), 2.5), 1));
+                dc.DrawGeometry(HealLine, null, Para(new Rect(x0, h - 2.5, Math.Max(4, (px - x0) * Math.Clamp(m.HealShare, 0, 1)), 2.5), 1));
             // the figures' black plate, its chrome edge: smoked glass the bar runs on under, dark enough that every digit reads
-            dc.DrawGeometry(PlateShade(px, s.Width), null, Para(new Rect(px, 0, s.Width - px, h), Slant));
-            dc.DrawLine(Mod.P(Chrome, 1.6), new Point(px + Slant, 0), new Point(px, h));
-            if (_leader) dc.DrawGeometry(Frozen(LimeC), null, Para(new Rect(px + Slant + 2, 0, s.Width - px - Slant - 2, 2), 0));
+            dc.DrawGeometry(PlateShade(px, s.Width), null, _plateGeo);
+            dc.DrawLine(ChromeEdge, new Point(px + Slant, 0), new Point(px, h));
+            if (_leader) dc.DrawGeometry(Lime, null, _plateTop);
             // the bar's light and its chrome cap over the plate, so a full bar reads to the row's end (Steven, 2026-11-22: "why is
             // dmg bar so short here": at 100% the lime seemed to stop at the plate's edge, the plate too dark over it)
             if (bw > 1.5 && x0 + bw > px)
             {
                 var g = Para(new Rect(x0, 1.5, bw, h - 3), Slant - .4);
-                dc.PushClip(Para(new Rect(px, 0, s.Width - px, h), Slant));
+                dc.PushClip(_plateGeo);
                 dc.PushClip(g);
-                dc.DrawRectangle(Frozen(Mod.A(_leader ? LimeC : Colors.White, _leader ? .55 : .3)), null, new Rect(x0, 1.5, bw, 1.2));
-                dc.DrawRectangle(Frozen(Mod.A(_leader ? LimeC : Colors.White, _leader ? .35 : .18)), null, new Rect(x0, h - 3, bw, 1.5));
+                dc.DrawRectangle(_leader ? Lime55 : White30, null, new Rect(x0, 1.5, bw, 1.2));
+                dc.DrawRectangle(_leader ? Lime35 : White18, null, new Rect(x0, h - 3, bw, 1.5));
                 dc.Pop(); dc.Pop();
-                if (_leader) dc.DrawGeometry(null, Mod.P(Frozen(Mod.A(LimeC, .7)), 1), g);
+                if (_leader) dc.DrawGeometry(null, LeadOver, g);
             }
-            if (bw > 8) dc.DrawGeometry(Chrome, Mod.P(Frozen(Mod.A(Colors.Black, .6)), .8), Para(new Rect(x0 + bw - 5.5, 1.5, 5.5, h - 3), Slant - .4));
+            if (bw > 8) dc.DrawGeometry(Chrome, CapEdge, Para(new Rect(x0 + bw - 5.5, 1.5, 5.5, h - 3), Slant - .4));
             // you: a magenta stripe at the row's left
-            if (m.You) dc.DrawGeometry(Frozen(MagC), null, Para(new Rect(0, 0, 3 + Slant, h), Slant));
+            if (m.You) dc.DrawGeometry(Mag, null, _youGeo);
         }
 
         /// <summary>Where a full bar ends: at the row's right end, under the figures' plate.</summary>
@@ -391,12 +447,19 @@ sealed partial class HudHype
             if (_leader)
             {
                 // a solid lime bolt half again the row's height behind the badge, cutting past the row and the plate's edge
-                dc.DrawGeometry(Frozen(LimeC), Mod.P(Black, 1.6), LeaderBolt);
-                dc.DrawGeometry(Black, Mod.P(Frozen(LimeC), 1.4), tag);
+                dc.DrawGeometry(Lime, BoltEdge, LeaderBolt);
+                dc.DrawGeometry(Black, BadgeLeadEdge, tag);
             }
-            else dc.DrawGeometry(Frozen(SteelC), Mod.P(Chrome, 1), tag);
+            else dc.DrawGeometry(SteelFill, BadgeEdge, tag);
         }
 
+        (double W, double H, double Px)? _shapesFor;
+        Geometry? _trackGeo, _plateGeo, _plateTop, _youGeo;
+        static readonly SolidColorBrush TrackFill = Frozen(Mod.A(TrackC, .92)), TrackTop = Frozen(Mod.A(Colors.White, .08)), White40 = Frozen(Mod.A(Colors.White, .4)),
+            White30 = Frozen(Mod.A(Colors.White, .3)), White18 = Frozen(Mod.A(Colors.White, .18)), Lime55 = Frozen(Mod.A(LimeC, .55)), Lime35 = Frozen(Mod.A(LimeC, .35)),
+            HealLine = Frozen(Mod.A(HealC, .95)), SteelFill = Frozen(SteelC);
+        static readonly Pen LeadGlow = Mod.P(Frozen(Mod.A(LimeC, .22)), 5), LeadEdge = Mod.P(Frozen(Mod.A(LimeC, .95)), 1.1), LeadOver = Mod.P(Frozen(Mod.A(LimeC, .7)), 1),
+            ChromeEdge = Mod.P(Chrome, 1.6), CapEdge = Mod.P(Frozen(Mod.A(Colors.Black, .6)), .8), BoltEdge = Mod.P(Black, 1.6), BadgeLeadEdge = Mod.P(Frozen(LimeC), 1.4), BadgeEdge = Mod.P(Chrome, 1);
         static readonly LinearGradientBrush LeaderFill = Mod.Grad(false, (LimeDeepC, 0), (Mod.Mix(LimeDeepC, LimeC, .42), .62), (LimeC, 1));
         /// <summary>The bars' two colours read from across the room: lime for the leader (above), magenta for you, gunmetal chrome for the rest.</summary>
         static readonly LinearGradientBrush YouFill = Mod.Grad(false, (Color.FromRgb(0x3A, 0x06, 0x30), 0), (Color.FromRgb(0x9E, 0x12, 0x84), .7), (MagC, 1)),

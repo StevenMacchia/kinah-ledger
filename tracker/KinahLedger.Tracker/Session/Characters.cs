@@ -80,7 +80,7 @@ public static class Characters
         get
         {
             // a self-test or a replay on a folder of its own has a book of its own (none, usually)
-            if (_book != null && _bookDir == CrashLog.Dir) return _book;
+            if (_book != null && _bookDir == CrashLog.DirPath) return _book;   // (no file system call: the meter asks each draw)
             _bookDir = CrashLog.Dir;
             try { _book = File.Exists(BookPath) ? JsonSerializer.Deserialize<CharacterBook>(File.ReadAllText(BookPath), Json) : null; }
             catch (Exception ex) { CrashLog.Write("characters load", ex); _book = null; }
