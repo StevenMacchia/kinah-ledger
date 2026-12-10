@@ -634,9 +634,39 @@ sealed partial class HudElyos : ModernLook
 
     // ================================================================ the fight
 
+    /// <summary>The panel's parts a hit or the clock sets in place (RefreshFight).</summary>
+    readonly FightInPlace _fp = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the rows and the foot set where they are, the wings and the lead as a build leaves them (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        var hp = HpOf(e);
+        var (total, word, group, held) = FootOf(e, now);
+        if (!_fp.Fits(e, hp, word, held)) return false;
+        _fp.SetClock(Clock(e, now));
+        if (hp is { } h) { _fp.SetHp(h); HpGhost(_fp.HpTrack!, e, h, now, 0); HpWords(_fp.HpText!, e, h); }
+        RefreshRows(e, now);
+        if (e.HasDamage) _fp.SetFoot(total, group, e, now);
+        PlaceWings();
+        Leader(e);
+        return true;
+    }
+
+    /// <summary>The boss's HP said at its bar's right: "47%  ·  1.84M left".</summary>
+    void HpWords(TextBlock hl, Encounter e, double hp)
+    {
+        var pct = $"{Math.Round(hp * 100):0}%";
+        var left = HpLeftText(e);
+        if (!_fp.HpChanged(hl, $"{pct}|{left}|{hp < .34}")) return;
+        hl.Inlines.Clear();
+        hl.Inlines.Add(new System.Windows.Documents.Run(pct) { FontWeight = FontWeights.SemiBold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0x90)) : Ivory });
+        if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Normal });
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _fp.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 10;
         _fight.Width = w;
@@ -663,6 +693,7 @@ sealed partial class HudElyos : ModernLook
                 });
             }
             var clock = F(Clock(e, now), 19, GoldHi); clock.Tag = "fight-clock";
+            _fp.Clock = clock;
             right.Children.Add(clock);
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
@@ -682,11 +713,13 @@ sealed partial class HudElyos : ModernLook
                 var hpLine = new Grid { Margin = new Thickness(0, 6, 0, 0) };
                 hpLine.ColumnDefinitions.Add(new ColumnDefinition()); hpLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 7, VerticalAlignment = VerticalAlignment.Center };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _fp.Hp = hp;
+                // the fill reads _fp.Hp when drawn, so a hit sets it and draws the bar again in place (RefreshFight)
+                track.Children.Add(_fp.HpBar = new TacSketch((dc, s) =>
                 {
                     var r = new Rect(.5, .5, s.Width - 1, s.Height - 1);
                     dc.DrawRectangle(Frozen(Mod.A(AbyssC, .85)), null, r);
-                    double x1 = r.Width * Math.Clamp(hp, 0, 1);
+                    double x1 = r.Width * Math.Clamp(_fp.Hp, 0, 1);
                     if (x1 > .5)
                     {
                         var fill = new Rect(r.X, r.Y, x1, r.Height);
@@ -698,12 +731,12 @@ sealed partial class HudElyos : ModernLook
                     dc.DrawRectangle(null, Frz(new Pen(Frozen(Mod.A(GoldHiC, .5)), 1)), r);
                 }));
                 HpGhost(track, e, hp, now, 0);
+                _fp.HpTrack = track;
                 hpLine.Children.Add(track);
                 var hl = new TextBlock { FontFamily = Fig, FontSize = 11.5, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
                 System.Windows.Documents.Typography.SetNumeralAlignment(hl, FontNumeralAlignment.Tabular);
-                hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.SemiBold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0x90)) : Ivory });
-                var left = HpLeftText(e);
-                if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Normal });
+                HpWords(hl, e, hp);
+                _fp.HpText = hl;
                 hl.Tag = "hp-text";
                 Grid.SetColumn(hl, 1); hpLine.Children.Add(hl);
                 _fightBody.Children.Add(hpLine);

@@ -376,8 +376,45 @@ sealed partial class HudTerminal : HudThemeLook, IThemeCard
         return side;
     }
 
+    /// <summary>What of the panel a hit or the clock sets in place (RefreshFight): the clock, the HP row and the foot as this build shows them.</summary>
+    readonly FightInPlace _fp = new();
+    /// <summary>The rows' header as built: with the PvP panel's damage column or not.</summary>
+    bool _pvpHeader;
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the rows and the foot set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        var hp = HpOf(e);
+        var ff = FootOf(e, now);
+        if (!_fp.Fits(e, hp, ff.Label, ff.Held) || (e.Pvp != null) != _pvpHeader) return false;
+        _fp.SetClock(Clock(e, now));
+        if (hp is double h)
+        {
+            _hpShare = h; Share(_hpTrack, _hpFill, h);
+            var fill = h < .34 ? Amber : Phos;
+            if (_hpFill.Background != fill) _hpFill.Background = fill;
+            HpGhost(_hpTrack, e, h, now, 0);
+            HpWords(e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _fp.SetFoot(ff.Total, ff.Dps, e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP in words: "47%  1.84M left".</summary>
+    void HpWords(Encounter e, double hp)
+    {
+        var pct = $"{Math.Round(hp * 100):0}%";
+        var left = HpLeftText(e);
+        if (!_fp.HpChanged(_hpText, $"{pct}|{left}|{hp < .34}")) return;
+        _hpText.Inlines.Clear();
+        _hpText.Inlines.Add(Rn(pct, hp < .34 ? Amber : Pale, 12.5, FontWeights.Bold));
+        _hpText.Inlines.Add(Rn("  " + left, PhosDim));
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
+        _fp.Clear();
         if (e == null) { _cam.Root.Visibility = Visibility.Collapsed; _rowsHost.Children.Clear(); _foot.Content = null; _fightPrompt.Inlines.Clear(); _end.Inlines.Clear(); _hpShare = -1; return; }
         _cam.Root.Width = FightWidth;
         Side();
@@ -400,18 +437,19 @@ sealed partial class HudTerminal : HudThemeLook, IThemeCard
         }
         _ready.Visibility = Visibility.Collapsed;
         _clock.Text = Clock(e, now); _clock.Foreground = e.Live ? Amber : Pale; _clock.FontSize = 15;
+        _fp.Clock = _clock;
         if (HpOf(e) is double hp)
         {
             _hpShare = hp; Share(_hpTrack, _hpFill, hp);
             _hpFill.Background = hp < .34 ? Amber : Phos;
             HpGhost(_hpTrack, e, hp, now, 0);
-            _hpText.Inlines.Clear();
-            _hpText.Inlines.Add(Rn($"{Math.Round(hp * 100):0}%", hp < .34 ? Amber : Pale, 12.5, FontWeights.Bold));
-            _hpText.Inlines.Add(Rn("  " + HpLeftText(e), PhosDim));
+            _fp.HpTrack = _hpTrack; _fp.HpText = _hpText;
+            HpWords(e, hp);
             _hpRow.Visibility = Visibility.Visible;
         }
         else _hpRow.Visibility = Visibility.Collapsed;
         _rowsHost.Children.Add(TerminalRows.Header(ParserRows.ExpandedPref, damage: e.Pvp != null));
+        _pvpHeader = e.Pvp != null;
         PutRows(_rowsHost, e, now, FightWidth - 2 * Side());
         _rowsHost.Visibility = Visibility.Visible;
         // over: the process's exit line, a kill in mint, a wipe a segfault in red
@@ -428,7 +466,7 @@ sealed partial class HudTerminal : HudThemeLook, IThemeCard
             _endLine.Visibility = Visibility.Visible;
         }
         else _endLine.Visibility = Visibility.Collapsed;
-        if (e.HasDamage) _foot.Content = TerminalRows.Foot(e, now);
+        if (e.HasDamage) _foot.Content = TerminalRows.Foot(e, now, _fp);
         _foot.Visibility = _foot.Content != null ? Visibility.Visible : Visibility.Collapsed;
         _cam.Root.Visibility = Visibility.Visible;
     }
