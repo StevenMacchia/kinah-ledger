@@ -499,9 +499,37 @@ sealed partial class HudTide : ModernLook
     /// <summary>The seabed along the meter's foot: only under a foot (the words of a waiting card keep their room).</summary>
     bool _seabed;
 
+    /// <summary>The panel's parts a hit or the clock sets in place (RefreshFight).</summary>
+    readonly FightInPlace _fp = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the rows and the foot set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        var hp = HpOf(e);
+        var (total, word, group, held) = FootOf(e, now);
+        if (!_fp.Fits(e, hp, word, held)) return false;
+        _fp.SetClock(Clock(e, now));
+        if (hp is { } h) { _fp.SetHp(h); HpGhost(_fp.HpTrack!, e, h, now, 3); HpWords(_fp.HpText!, e, h); }
+        RefreshRows(e, now);
+        if (e.HasDamage) _fp.SetFoot(total, group, e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP at its line's right: "47%  ·  1.84M left".</summary>
+    void HpWords(TextBlock hl, Encounter e, double hp)
+    {
+        var pct = $"{Math.Round(hp * 100):0}%";
+        var left = HpLeftText(e);
+        if (!_fp.HpChanged(hl, $"{pct}|{left}|{hp < .34}")) return;
+        hl.Inlines.Clear();
+        hl.Inlines.Add(new System.Windows.Documents.Run(pct) { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0xA4)) : White });
+        if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left));
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _fp.Clear();
         bool bed = e is { Waiting: false, HasDamage: true };
         if (bed != _seabed) { _seabed = bed; _fightArt.InvalidateVisual(); }
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
@@ -527,6 +555,7 @@ sealed partial class HudTide : ModernLook
                 right.Children.Add(oc);
             }
             var clock = Tt(Clock(e, now), 18, White, FontWeights.Bold); clock.Tag = "fight-clock";
+            _fp.Clock = clock;
             clock.Effect = Halo(9, .65);
             right.Children.Add(clock);
         }
@@ -547,24 +576,26 @@ sealed partial class HudTide : ModernLook
                 var hpLine = new Grid { Margin = new Thickness(0, 7, 0, 0) };
                 hpLine.ColumnDefinitions.Add(new ColumnDefinition()); hpLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _fp.Hp = hp;
+                // the fill reads _fp.Hp when drawn, so a hit sets it and draws the bar again in place (RefreshFight)
+                track.Children.Add(_fp.HpBar = new TacSketch((dc, s) =>
                 {
                     var r = new Rect(0, 0, s.Width, s.Height);
                     var shape = Mod.Pill(r, 3);
                     dc.DrawGeometry(Mod.Br(AbyssC, .9), Mod.P(Mod.Br(AquaC, .16), 1), shape);
                     dc.PushClip(shape);
-                    double x1 = s.Width * Math.Clamp(hp, 0, 1);
+                    double x1 = s.Width * Math.Clamp(_fp.Hp, 0, 1);
                     if (x1 > .5) dc.DrawRectangle(Mod.Grad(false, (HpC, 0), (HpBC, 1)), null, new Rect(0, 0, x1, s.Height));
                     dc.DrawRectangle(Mod.Br(Colors.White, .3), null, new Rect(0, 0, x1, 1));
                     for (int k = 1; k <= 2; k++) { double x = Math.Round(s.Width * k / 3); dc.DrawRectangle(Mod.Br(DarkC, .7), null, new Rect(x - 1, 0, 2, s.Height)); }
                     dc.Pop();
                 }));
                 HpGhost(track, e, hp, now, 3);
+                _fp.HpTrack = track;
                 hpLine.Children.Add(track);
                 var hl = Tt("", 11, Soft, FontWeights.Medium); hl.Margin = new Thickness(10, 0, 0, 0);
-                hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0xA4)) : White });
-                var left = HpLeftText(e);
-                if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left));
+                HpWords(hl, e, hp);
+                _fp.HpText = hl;
                 hl.Tag = "hp-text";
                 Grid.SetColumn(hl, 1); hpLine.Children.Add(Lit(hl));
                 _fightBody.Children.Add(hpLine);

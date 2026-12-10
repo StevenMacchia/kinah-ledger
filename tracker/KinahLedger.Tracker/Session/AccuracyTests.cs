@@ -798,6 +798,15 @@ public static class AccuracyTests
             Check("...no whole frame came into memory", $"{Ocr.WindowCapture.Copies} whole, {Ocr.WindowCapture.CardReads} card reads", "0 whole, 3 card reads");
             long thumbBytes = 2L * thumbWant.Height * W * 4;
             Check("...and only the crops' bytes came back", $"{Ocr.WindowCapture.CardBytes}", $"{(long)r.Width * r.Height * 4 + 160 * 80 * 4 + thumbBytes}");
+            // a failure is not for good (2026-12-10: Steven's tracker failed once 658 crops in, then copied whole frames for 27 hours)
+            Ocr.WindowCapture.FailCardForTest = 1;
+            using (var got = Ocr.WindowCapture.CropForTest(r)) Check("a crop the card fails comes from a whole frame", Same(got, want), "same pixels");
+            Check("...and the card waits before its next try", $"{Ocr.WindowCapture.CardStateForTest}", "(True, True)");
+            using (var got = Ocr.WindowCapture.CropForTest(r)) Check("...a crop while it waits comes from that frame", $"{Same(got, want)}, {Ocr.WindowCapture.Copies} whole", "same pixels, 1 whole");
+            Ocr.WindowCapture.CardRetryNowForTest();
+            long reads = Ocr.WindowCapture.CardReads;
+            using (var got = Ocr.WindowCapture.CropForTest(r)) Check("...once the wait is over the card crops again", $"{Same(got, want)}, {Ocr.WindowCapture.CardReads - reads} card read", "same pixels, 1 card read");
+            Check("...and the whole frame is let go", $"{Ocr.WindowCapture.CardStateForTest}", "(False, False)");
             // the way it was, kept for a card that can't crop: the same pixels, one whole frame copied
             Ocr.WindowCapture.ResetForTest();
             Ocr.WindowCapture.NoCardForTest = true;

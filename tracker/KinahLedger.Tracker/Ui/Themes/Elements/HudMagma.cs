@@ -429,10 +429,62 @@ sealed partial class HudMagma : ModernLook
 
     // ================================================================ the fight
 
+    /// <summary>The panel's parts a hit or the clock sets in place (RefreshFight).</summary>
+    readonly FightInPlace _fp = new();
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the rows and the foot set where they are, the jets kept between the foot's words (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        var hp = HpOf(e);
+        var (total, word, group, held) = FootOf(e, now);
+        if (!_fp.Fits(e, hp, word, held)) return false;
+        _fp.SetClock(Clock(e, now));
+        if (hp is { } h) { _fp.SetHp(h); HpGhost(_fp.HpTrack!, e, h, now, 1.5); HpWords(_fp.HpText!, e, h); }
+        RefreshRows(e, now);
+        if (e.HasDamage && _fp.FootElement is { } foot)
+        {
+            var (w0, w1) = FootWords(foot);
+            _fp.SetFoot(total, group, e, now);
+            if (FootWords(foot) != (w0, w1)) PlaceJets(foot);
+        }
+        return true;
+    }
+
+    /// <summary>The foot's two sides' words (what the jets stand between).</summary>
+    static (string, string) FootWords(FrameworkElement foot) =>
+        foot is Panel { Children.Count: >= 2 } fp ? (Words(fp.Children[0]), Words(fp.Children[1])) : ("", "");
+
+    static string Words(UIElement el) => el switch
+    {
+        TextBlock t => t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)) : t.Text,
+        Decorator { Child: { } c } => Words(c),
+        Panel p => string.Join("|", p.Children.Cast<UIElement>().Select(Words)),
+        _ => "",
+    };
+
+    /// <summary>The jets stand between the foot's words (its total at the left, the group's figure at the right).</summary>
+    void PlaceJets(FrameworkElement foot)
+    {
+        if (foot is Panel fp && fp.Children.Count >= 2)
+            _jets.Margin = new Thickness(FightPad + Mod.W((FrameworkElement)fp.Children[0]) + 10, 0, FightPad + Mod.W((FrameworkElement)fp.Children[1]) + 10, RiverH - 1);
+    }
+
+    /// <summary>The boss's HP under its bar's right end: "47%  ·  1.84M left".</summary>
+    void HpWords(TextBlock hl, Encounter e, double hp)
+    {
+        var pct = $"{Math.Round(hp * 100):0}%";
+        var left = HpLeftText(e);
+        if (!_fp.HpChanged(hl, $"{pct}|{left}|{hp < .34}")) return;
+        hl.Inlines.Clear();
+        hl.Inlines.Add(new System.Windows.Documents.Run(pct) { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0x8A)) : White });
+        if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Medium });
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
         _splitFlares.Clear();
+        _fp.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 10, inner = w - 2 * FightPad;
         _fight.Width = w;
@@ -455,6 +507,7 @@ sealed partial class HudMagma : ModernLook
                 right.Children.Add(st);
             }
             var clock = Tt(Clock(e, now), 18, WhiteHot, FontWeights.Bold); clock.Tag = "fight-clock";
+            _fp.Clock = clock;
             right.Children.Add(new Border { Child = clock, Effect = Underglow(.75) });
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
@@ -472,12 +525,14 @@ sealed partial class HudMagma : ModernLook
             {
                 // the boss's HP: a red seam in a stone channel, cracks at the thirds, the figure and what's left under its right end
                 var track = new Grid { Height = 7, Margin = new Thickness(0, 6, 0, 0) };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _fp.Hp = hp;
+                // the fill reads _fp.Hp when drawn, so a hit sets it and draws the bar again in place (RefreshFight)
+                track.Children.Add(_fp.HpBar = new TacSketch((dc, s) =>
                 {
                     // a trough cut in the basalt, the boss's life a crimson seam in it with a hot pale core, cracks at the thirds
                     var r = new Rect(0, 0, s.Width, s.Height);
                     dc.DrawRoundedRectangle(Frozen(Color.FromRgb(0x07, 0x04, 0x03)), Mod.P(Mod.Grad(true, (RimC, 0), (BevelC, 1)), 1), r, 2.5, 2.5);
-                    double x1 = (s.Width - 3) * Math.Clamp(hp, 0, 1);
+                    double x1 = (s.Width - 3) * Math.Clamp(_fp.Hp, 0, 1);
                     if (x1 > .5)
                     {
                         var f = new Rect(1.5, 1.5, x1, s.Height - 3);
@@ -491,12 +546,12 @@ sealed partial class HudMagma : ModernLook
                     }
                 }));
                 HpGhost(track, e, hp, now, 1.5);
+                _fp.HpTrack = track;
                 _fightBody.Children.Add(track);
                 var hl = new TextBlock { FontFamily = Mod.Face, FontSize = 10.5, Foreground = Soft, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) };
                 System.Windows.Documents.Typography.SetNumeralAlignment(hl, FontNumeralAlignment.Tabular);
-                hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0x8A)) : White });
-                var left = HpLeftText(e);
-                if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Medium });
+                HpWords(hl, e, hp);
+                _fp.HpText = hl;
                 hl.Tag = "hp-text";
                 _fightBody.Children.Add(hl);
             }
@@ -508,9 +563,7 @@ sealed partial class HudMagma : ModernLook
                 _fightBody.Children.Add(Split(new Thickness(-FightPad, 2, -FightPad, 1), 2, _splitFlares));
                 var foot = Foot(e, now);
                 _fightBody.Children.Add(foot);
-                // the jets stand between the foot's words (its total at the left, the group's figure at the right)
-                if (foot is Panel fp && fp.Children.Count >= 2)
-                    _jets.Margin = new Thickness(FightPad + Mod.W((FrameworkElement)fp.Children[0]) + 10, 0, FightPad + Mod.W((FrameworkElement)fp.Children[1]) + 10, RiverH - 1);
+                PlaceJets(foot);
             }
         }
         _fight.Visibility = Visibility.Visible;
