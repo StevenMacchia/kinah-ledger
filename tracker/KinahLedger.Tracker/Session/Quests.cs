@@ -519,14 +519,19 @@ public static class Quests
     public static List<QuestDone> Advance(QuestLog log, QuestInputs x, DateTime nowLocal)
     {
         var done = new List<QuestDone>();
+        // the steps already done, looked up once a call: the log (2,700 steps on Steven's main) was searched for every step
+        // reached, building the step's key afresh for each entry, every two seconds: 8 MB of strings a second (2026-12-10)
+        HashSet<(string Key, string Scope)>? had = null;
+        var scopes = new Dictionary<string, string>();
         foreach (var q in Reached(x, log.Pins))
         {
-            var scope = ScopeOf(q.Horizon, x.SessionStartUtc, nowLocal);
-            if (log.Done.Any(d => d.Key == q.Key && d.Scope == scope)) continue;
+            if (!scopes.TryGetValue(q.Horizon, out var scope)) scopes[q.Horizon] = scope = ScopeOf(q.Horizon, x.SessionStartUtc, nowLocal);
+            had ??= log.Done.Select(d => (d.Key, d.Scope)).ToHashSet();
+            if (had.Contains((q.Key, scope))) continue;
             bool free = FreeToday(log, q, scope, nowLocal);
             int credit = q.Horizon == Horizon.Session && !free ? Math.Clamp(Math.Min(q.Points, CapLeft(log, x)), 0, q.Points) : q.Points;
             var d = new QuestDone { Key = q.Key, Kind = q.Kind, Horizon = q.Horizon, Subject = q.Subject, Target = q.Target, Tier = q.Tier, Points = credit, Worth = q.Points, Have = q.Have, DoneAtUtc = x.NowUtc, Scope = scope, Sent = q.Horizon == Horizon.AllTime, FreeDay = free ? DayKey(nowLocal) : "" };
-            log.Done.Add(d); log.AllTimePoints += credit;
+            log.Done.Add(d); had.Add((d.Key, d.Scope)); log.AllTimePoints += credit;
             done.Add(d);
         }
         Prune(log, x.NowUtc);

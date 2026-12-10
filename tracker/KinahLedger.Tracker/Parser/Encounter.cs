@@ -818,11 +818,91 @@ public sealed class AbilityShare
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Max { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Min { get; set; }
     /// <summary>The hits' kinds as they came, counted by an internal key, unnamed until mapped (never shown before then).</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int>? Kinds { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int>? Kinds { get { Unpack(); return _kinds; } set { Unpack(); _kinds = value; } }
     /// <summary>The damage of the hits seen one by one, and by kind with each kind's biggest hit (store v2, since the crit candidates): crit share and max crit.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? StreamDamage { get; set; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, long>? KindDamage { get; set; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, long>? KindMax { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, long>? KindDamage { get { Unpack(); return _kindDamage; } set { Unpack(); _kindDamage = value; } }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, long>? KindMax { get { Unpack(); return _kindMax; } set { Unpack(); _kindMax = value; } }
+    Dictionary<string, int>? _kinds;
+    Dictionary<string, long>? _kindDamage, _kindMax;
+
+    // ---- a kept fight's kinds, packed (EncounterStore's cache) ----
+    // Each ability of a member carries the three kind tables above: about 1 KB of dictionaries for a handful of entries.
+    // Steven's 469 kept fights (2026-12-10) held 123,000 of them, 48 MB of the tracker's memory, for a figure shown only
+    // when a fight is opened. A fight read back from the file keeps them packed (~150 bytes an ability); the first read
+    // of any of the three unpacks all three, exactly as they were (the same entries in the same order), for good.
+    volatile byte[]? _packed;
+    static readonly List<string> PackKeys = new();
+    static readonly Dictionary<string, byte> PackKeyIndex = new();
+
+    /// <summary>Packs the kind tables, unless one has a key past the 255 the pack names (then they stay as they are).</summary>
+    internal void Pack()
+    {
+        if (_packed != null || (_kinds == null && _kindDamage == null && _kindMax == null)) return;
+        var buf = new List<byte>(64);
+        if (!PackTable(buf, _kinds, v => v) || !PackTable(buf, _kindDamage, v => v) || !PackTable(buf, _kindMax, v => v)) return;
+        _kinds = null; _kindDamage = null; _kindMax = null;
+        _packed = buf.ToArray();
+    }
+
+    static bool PackTable<T>(List<byte> buf, Dictionary<string, T>? table, Func<T, long> value)
+    {
+        if (table == null) { buf.Add(0); return true; }
+        if (table.Count > 254 || table.Comparer != EqualityComparer<string>.Default) return false;
+        buf.Add((byte)(table.Count + 1));
+        foreach (var (k, v) in table)
+        {
+            byte i;
+            lock (PackKeys)
+            {
+                if (!PackKeyIndex.TryGetValue(k, out i))
+                {
+                    if (PackKeys.Count >= 255) return false;
+                    PackKeyIndex[k] = i = (byte)PackKeys.Count;
+                    PackKeys.Add(k);
+                }
+            }
+            buf.Add(i);
+            ulong z = (ulong)((value(v) << 1) ^ (value(v) >> 63));   // zigzag, then 7 bits a byte
+            while (z >= 0x80) { buf.Add((byte)(z | 0x80)); z >>= 7; }
+            buf.Add((byte)z);
+        }
+        return true;
+    }
+
+    void Unpack()
+    {
+        var p = _packed;
+        if (p == null) return;
+        lock (p)
+        {
+            if (_packed == null) return;
+            int at = 0;
+            _kinds = UnpackTable(p, ref at, v => (int)v);
+            _kindDamage = UnpackTable(p, ref at, v => v);
+            _kindMax = UnpackTable(p, ref at, v => v);
+            _packed = null;
+        }
+    }
+
+    static Dictionary<string, T>? UnpackTable<T>(byte[] p, ref int at, Func<long, T> of)
+    {
+        int n = p[at++];
+        if (n == 0) return null;
+        var table = new Dictionary<string, T>(n - 1);
+        for (int e = 0; e < n - 1; e++)
+        {
+            string key;
+            lock (PackKeys) key = PackKeys[p[at++]];
+            ulong z = 0; int shift = 0; byte b;
+            do { b = p[at++]; z |= (ulong)(b & 0x7F) << shift; shift += 7; } while ((b & 0x80) != 0);
+            table.Add(key, of((long)(z >> 1) ^ -(long)(z & 1)));
+        }
+        return table;
+    }
+
+    /// <summary>Whether the kind tables are packed (the tests).</summary>
+    internal bool PackedForTest => _packed != null;
     /// <summary>The specialties the skill's hits named (Abilities.PicksOf, bits 1 to 5): a pick that changes none of its hits isn't seen.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Picks { get; set; }
 
