@@ -31,7 +31,7 @@ public sealed partial class TrackerSession
     IReadOnlyCollection<string> Fighting()
     {
         if (ZoneLocator.KindOf(Zone) != null) return Array.Empty<string>();
-        var list = Engaged.ToList();
+        var list = Engaged.Concat(GameEnemiesNow(DateTime.UtcNow)).ToList();
         if (Target.Name is { } tn && (DateTime.UtcNow - Target.NameAt).TotalSeconds <= 15) list.Add(tn);
         return list.Distinct().ToList();
     }
@@ -70,7 +70,7 @@ public sealed partial class TrackerSession
         }
         _recentTargets.RemoveAll(x => (now - x.At).TotalSeconds > RecentTargetSeconds || (x.At - now).TotalSeconds > 5);
         if (_recentTargets.Count > 4) _recentTargets.RemoveRange(0, _recentTargets.Count - 4);
-        var enemies = _recentTargets.Select(x => x.Name).Concat(Engaged).Distinct(StringComparer.Ordinal).ToList();
+        var enemies = _recentTargets.Select(x => x.Name).Concat(Engaged).Concat(GameEnemiesNow(now)).Distinct(StringComparer.Ordinal).ToList();
         bool outdoors = ZoneLocator.KindOf(Zone) == null && !InRun;
         var book = LootBook.Current;
         var ctx = new NameContext { Closed = outdoors && enemies.Any(book.Knows) };
@@ -517,7 +517,7 @@ public sealed partial class TrackerSession
         // the playing character's name, for its own Force-loot lines printed with it
         _parser.OwnName = () => Characters.Current is { NameRead: true } me ? me.Name : null;
         _parser.Likely = () => Engine.ItemRows().Select(r => r.Name)
-            .Concat(new[] { Target.Name }.Concat(Engaged).Where(e => e != null).Distinct().SelectMany(e => LootBook.Current.TableOf(e!).Select(x => x.Item))).ToList();
+            .Concat(new[] { Target.Name }.Concat(Engaged).Concat(GameEnemiesNow(DateTime.UtcNow)).Where(e => e != null).Distinct().SelectMany(e => LootBook.Current.TableOf(e!).Select(x => x.Item))).ToList();
         _parser.Fighting = Fighting;
         _parser.Rare = IsRare;
         // a misread settled by the candidate sets of the moment, and refused when it fits none of them (brief item 1)
@@ -993,7 +993,8 @@ public sealed partial class TrackerSession
                     PacketsDue();
                     Times.Time("grid", RewardShot);
                     if (!off.Off("reward_grid") && Runs("reward_grid")) await Times.Time("grid", RewardGridDue);
-                    if (!off.Off("nameplates") && Runs("nameplates")) await Times.Time("nameplates", PlatesDue);
+                    // not while the game's data names the enemies here (TrackerSession.Enemies.cs)
+                    if (!off.Off("nameplates") && Runs("nameplates") && !GameNamesEnemies(DateTime.UtcNow)) await Times.Time("nameplates", PlatesDue);
                     if (Runs("header")) await Times.Time("header", HeaderDue);
                     Times.Time("anchors", AnchorsDue);
                     LivePass((DateTime.UtcNow - p0).TotalMilliseconds, backup);
@@ -1338,6 +1339,7 @@ public sealed partial class TrackerSession
     /// <summary>One pickup counted everywhere it goes: the run, the window, the crafting part, the balance check, listeners.</summary>
     void Commit(GameEvent ev)
     {
+        ChatKinaSeen(ev);   // the pet crystal line after a Kina line is that kill's (TrackerSession.Enemies.cs)
         // Kinah, bound Kinah and Abyss Points come from the game's own messages while the packets count them (TrackerSession.Packets.cs)
         if (PacketsHave(ev)) return;
         ev = KillPaid(ev);
@@ -1444,7 +1446,7 @@ public sealed partial class TrackerSession
         // a read that lined up (or the first, or the same again): the chat is read up to here
         if (_tracker.Unaligned == unaligned && _tracker.Empty == emptyBefore && !_tracker.LastPanel) _chatLinedAt = now;
         // the enemy on the target bar, as last read, goes with this read's events (Kinah by enemy, a best guess)
-        if (fresh.Count > 0) { Engine.SetTarget(Target.Name, Target.NameAt); Secondary?.SetTarget(Target.Name, Target.NameAt); foreach (var v in Views()) v.SetTarget(Target.Name, Target.NameAt); }
+        if (fresh.Count > 0) ScreenTargetToEngines(now);   // not while the game's data names the enemies (TrackerSession.Enemies.cs)
         // parsed as one batch: a payment line claims the Kinah lines just before it in the same read
         // a Daeva Pass, shop or reward window open in the band: what lands now is a reward, not farming
         // a reward screen open turns what lands into rewards, except inside an event or expedition: there everything is the
@@ -3507,7 +3509,7 @@ public sealed partial class TrackerSession
         // the minutes when the quest counter moved: what the game counted against what the tracker counted, for the meter
         if (_questSteps > 0 && kills >= _auditKills) { QuestKillsGame += _questSteps; QuestKillsCounted += kills - _auditKills; }
         if (_passes > 0)
-            CrashLog.Note($"audit: last {(now - _auditAt).TotalSeconds:0} s · kills counted +{kills - _auditKills} · quest counter +{_questSteps} · from the loot list +{_cross.Added - _auditAdded} · chat repeats skipped {_cross.Duplicates - _auditDups} · Kinah counter agreed {_balanceCheck.Agreed}×, over {_balanceCheck.Over:N0}, under {_balanceCheck.Under:N0} so far · {PassTimes.AuditPart(_passes, _passMs, Times)}{(_idlePasses > 0 ? $", {_idlePasses} of them idle (the scene alone: nothing on screen to pick up)" : "")}{(_screenBackup ? ", the screen as the game reader's backup" : "")} · names settled by colour {_parser.ColourPicks}, by loot table {_parser.TablePicks}, guesses no table backs {_parser.HeldUnlisted}, by a candidate set {_parser.ContextPicks}, refused as on no nearby table {_parser.Refused + _cross.Refused}, loot list rows named by icon {IconNamed} · chat read at {_reader?.Factor ?? 0:0.##}x{sameNote} · {AccuracyScore.AuditClause(AccuracySummary())}");
+            CrashLog.Note($"audit: last {(now - _auditAt).TotalSeconds:0} s · kills counted +{kills - _auditKills} · quest counter +{_questSteps} · from the loot list +{_cross.Added - _auditAdded} · chat repeats skipped {_cross.Duplicates - _auditDups} · Kinah counter agreed {_balanceCheck.Agreed}×, over {_balanceCheck.Over:N0}, under {_balanceCheck.Under:N0} so far · {PassTimes.AuditPart(_passes, _passMs, Times)}{(_idlePasses > 0 ? $", {_idlePasses} of them idle (the scene alone: nothing on screen to pick up)" : "")}{(_screenBackup ? ", the screen as the game reader's backup" : "")}{GameEnemiesAudit()} · names settled by colour {_parser.ColourPicks}, by loot table {_parser.TablePicks}, guesses no table backs {_parser.HeldUnlisted}, by a candidate set {_parser.ContextPicks}, refused as on no nearby table {_parser.Refused + _cross.Refused}, loot list rows named by icon {IconNamed} · chat read at {_reader?.Factor ?? 0:0.##}x{sameNote} · {AccuracyScore.AuditClause(AccuracySummary())}");
         _auditAt = now; _auditKills = kills; _questSteps = 0; _passes = 0; _passMs = 0; _idlePasses = 0; Times.Reset(); _auditAdded = _cross.Added; _auditDups = _cross.Duplicates;
     }
 
@@ -3790,7 +3792,7 @@ public sealed partial class TrackerSession
     void NoteScreenNames(DateTime now)
     {
         var nr = NotRow;
-        foreach (var e in Engaged) nr.See(e, now, LootNotRow.Plate);
+        foreach (var e in Engaged.Concat(GameEnemiesNow(now))) nr.See(e, now, LootNotRow.Plate);
         if (Target.Name is { } tn && (DateTime.UtcNow - Target.NameAt).TotalSeconds <= LootNotRow.NameSeconds) nr.See(tn, now, LootNotRow.Plate);
         if (Target.Unlisted.Count(char.IsLetter) >= 8 && (DateTime.UtcNow - Target.UnlistedAt).TotalSeconds <= LootNotRow.NameSeconds) nr.See(Target.Unlisted, now, LootNotRow.Plate);
         if (Zone is { } z && z != SessionEngine.UnknownZone) nr.See(z, now, LootNotRow.Zone);
@@ -3959,7 +3961,7 @@ public sealed partial class TrackerSession
             _batch = add.Count;
             bool reward = Target.RewardOpen(now);
             foreach (var e in new[] { Engine, Secondary, CraftView }.Concat(Views())) e?.SetCraftWindow(Target.CraftAt);
-            Engine.SetTarget(Target.Name, Target.NameAt); Secondary?.SetTarget(Target.Name, Target.NameAt); foreach (var v in Views()) v.SetTarget(Target.Name, Target.NameAt);
+            ScreenTargetToEngines(now);
             foreach (var p0 in add)
             {
                 var parsed = p0 with { Via = "loot list" };
@@ -5181,7 +5183,8 @@ public sealed partial class TrackerSession
             // Only when no enemy has been read for a minute does the window ask to drag it aside.
             if (cover == null || own)
             {
-                await Target.TickAsync(g);
+                // while the game's data names the enemies, the band is read for window titles only (TrackerSession.Enemies.cs)
+                await Target.TickAsync(g, names: !GameNamesEnemies(DateTime.UtcNow));
                 // another target: the next loot list capture is recognized whatever its pixels (ocr.list_skip_same)
                 if (Target.Name != _targetSeen) { _targetSeen = Target.Name; ScreenChanged(DateTime.UtcNow); }
                 BossTick(DateTime.UtcNow);

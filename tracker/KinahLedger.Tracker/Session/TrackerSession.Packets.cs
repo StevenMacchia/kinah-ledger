@@ -340,7 +340,7 @@ public sealed partial class TrackerSession
         // what the game's data counted when an event's rewards came: its Kinah, and Abyss Points (the picture's count stays without them)
         Instances.GameCounts ??= at => (p.Counting(CurrencyKind.Kinah, at) && p.Counting(CurrencyKind.BoundKinah, at),
             p.Counting(CurrencyKind.AbyssPoints, at) ? Array.Empty<long>() : new[] { _items.IdOf("Abyss Points") });
-        while (p.NextItems() is { } b) { SoulKill(b); _itemHeld.Add(b); }
+        while (p.NextItems() is { } b) { SoulKill(b); GameSoulSeen(b); _itemHeld.Add(b); }
         // an update is taken once the chat had its say on each item that went up (a pickup line, or a box's or a reward's
         // contents), else once PacketHoldSeconds old as before: the chat tells a drop from a box's contents, and lags the
         // game's update by a second or two, so an item counts as fast as its line, not a fixed 3 s later
@@ -626,6 +626,7 @@ public sealed partial class TrackerSession
         while (p.NextFight() is { } f)
         {
             _fightTally.Add(f);
+            GameKillSeen(f);   // the enemy it was, by the game's monster number (TrackerSession.Enemies.cs)
             // the player's own kill is its Kinah's and drops' evidence as it comes (0.10.73), not once the tally decides it
             // 3 s later: the first pickup of a fight counts at once too
             if (f.Kind == FightKind.Kill && f.Flags.HasFlag(FightFlags.Mine) && !f.Flags.HasFlag(FightFlags.VictimMe) && f.At > _lastKillAt) _lastKillAt = f.At;

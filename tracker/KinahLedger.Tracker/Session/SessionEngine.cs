@@ -292,6 +292,9 @@ public sealed partial class SessionEngine
         }
     }
 
+    /// <summary>The nameplates stop being read (the game's data names the enemies): nobody is engaged, and no bar "went".</summary>
+    public void ClearEngaged() { lock (_lock) { _engaged.Clear(); _vanished.Clear(); } }
+
     /// <summary>
     /// The enemy whose bar went in the seconds before this loot; null when none did. Each one gives one Kinah pickup and
     /// one soul (kind 'k' or 's'), so two enemies falling together are two kills, and a kill's soul line still sees the
@@ -312,6 +315,16 @@ public sealed partial class SessionEngine
     void CreditSoul(string kind, DateTime t, KillRec rec)
     {
         if (rec.Mob != null || kind.Length < 3) return;
+        // the game named the kill this soul line is of (its line comes a second or two after the kill): that enemy has the
+        // kill, and its Kinah stays where the game put it, whatever the soul's own name fits
+        if (GameSoulKill(t, kind) is { } gk)
+        {
+            var gm = Mob(gk);
+            rec.Mob = gm.Name;
+            gm.CurrencyLines++;
+            CreditLog?.Add((t, $"soul {kind}", gm.Name));
+            return;
+        }
         var zone = _zone ?? UnknownZone;
         // first the enemies whose bars just went and those still fighting, then the target bar, then this zone's
         var seen = _vanished.Where(v => (t - v.At).TotalSeconds is >= -1 and <= VanishSeconds && !v.Soul).OrderByDescending(v => v.At).Select(v => v.Name)
@@ -325,6 +338,7 @@ public sealed partial class SessionEngine
         var ms = Mob(SameAs(enemy));
         rec.Mob = ms.Name;
         ms.CurrencyLines++;
+        CreditLog?.Add((t, $"soul {kind}", ms.Name));
         int last = _kinahCredits.FindLastIndex(x => !x.Soul && (t - x.At).TotalSeconds is >= -1 and <= SoulKinahSeconds);
         if (last >= 0)
         {
@@ -461,10 +475,195 @@ public sealed partial class SessionEngine
         return prev[b.Length];
     }
 
-    MobStats? MobFor(DateTime t)
+    /// <summary>The enemy on the target bar at <paramref name="t"/>, within the grace window; null when none.</summary>
+    MobStats? ScreenMobFor(DateTime t)
     {
         if (_target == null || Math.Abs((t - _targetAt).TotalSeconds) > TargetGraceSeconds) return null;
         return Mob(_target);
+    }
+
+    // ---- the enemy a kill was, from the game's data (2026-12-13) ----
+    // Each of the player's kills comes with the monster's number (Data/EnemyIds.cs names it). A kill's Kinah comes in the same
+    // moment and its drops a few tenths of a second after, so what lands goes to the last kill at or before it: the game's
+    // say, not the target bar's guess. A kill whose number isn't known yet leaves its pickups to the target bar, as before.
+    sealed class GameKillRec { public string? Name; public DateTime At; public bool Souled, DataSouled, Paid; }
+    readonly List<GameKillRec> _gameKills = new();
+    /// <summary>
+    /// How much later than its pickup a kill can be stamped and still be that pickup's. A kill's Kinah comes in the same update
+    /// (Steven's recordings of 2026-12-11/12: 142 of 143 Kinah rises 0 to 50 ms after their kill, none before it).
+    /// </summary>
+    public const double GameKillAfter = 0.05;
+    /// <summary>
+    /// How long after its kill a Kinah rise can come and still be that kill's. Other Kinah has no kill of the player's with it
+    /// (2026-11-20, the Abyss: of 5,538 rises 417 came -50 to +50 ms from a kill of the player's, the rest spread evenly over the
+    /// seconds after one, or with no kill at all): it is left to the screen's say, as before.
+    /// </summary>
+    public const double GameKinahBefore = 0.075;
+    /// <summary>How long after its kill the kill's soul line (the chat's Soul Points line, the loot list's soul row) can come.</summary>
+    public const double GameSoulSeconds = 4;
+
+    /// <summary>A kill of the player's, the game naming the enemy (<paramref name="name"/> null: a monster whose number isn't known).</summary>
+    public void GameKill(string? name, DateTime at)
+    {
+        lock (_lock)
+        {
+            var kill = new GameKillRec { Name = name, At = at };
+            _gameKills.Add(kill);
+            if (_gameKills.Count > 32) _gameKills.RemoveAt(0);
+            // its Kinah counted before it came in: the two come in one update, and the counts can take the Kinah before the kill
+            // (a replay of 2026-12-11 15:02:20: 414 Kina given to the Red Cap Fungie killed 0.6 s before, not the Fungen it came with)
+            for (int i = 0; i < _gameKinah.Count; i++)
+            {
+                var g = _gameKinah[i];
+                double dt = (g.At - at).TotalSeconds;
+                if (dt < -GameKillAfter || dt > GameKinahBefore) continue;
+                // a kill of the same moment takes one of the rises another took two of (two enemies falling together)
+                if (g.Kill is { } had && (had.At > at || had.At == at && (_gameKinah.Any(x => ReferenceEquals(x.Kill, kill)) || _gameKinah.Count(x => ReferenceEquals(x.Kill, had)) < 2))) continue;
+                g.Kill = kill; kill.Paid = true;
+                int c = _kinahCredits.FindLastIndex(x => x.At == g.At && x.Delta == g.Delta && ReferenceEquals(x.To, g.To));
+                if (c >= 0 && _kinahCredits[c].Soul) continue;   // a Soul Points line said whose it is
+                var to = name != null ? Mob(name) : ScreenMobFor(g.At);
+                if (ReferenceEquals(to, g.To)) continue;
+                if (g.To != null) { g.To.Kinah -= g.Delta; g.To.KinahDrops--; }
+                if (to != null) { to.Kinah += g.Delta; to.KinahDrops++; }
+                g.To = to;
+                if (c >= 0) _kinahCredits[c] = (g.At, g.Delta, to, false);
+                if (CreditLog != null && g.Log >= 0 && g.Log < CreditLog.Count) CreditLog[g.Log] = CreditLog[g.Log] with { Mob = to?.Name };
+            }
+        }
+    }
+
+    /// <summary>The last Kinah pickups and the game's kill each went with (null: none, the screen's enemy), for a kill that comes in after its Kinah.</summary>
+    sealed class GameKinahRec { public DateTime At; public long Delta; public MobStats? To; public GameKillRec? Kill; public int Log = -1; }
+    readonly List<GameKinahRec> _gameKinah = new();
+
+    /// <summary>
+    /// The game's kill a pickup at <paramref name="t"/> belongs to: the last one at or before it, at most <paramref name="before"/>
+    /// seconds before it (the grace window by default); null when none.
+    /// </summary>
+    GameKillRec? GameKillFor(DateTime t, double before = TargetGraceSeconds)
+    {
+        for (int i = _gameKills.Count - 1; i >= 0; i--)
+        {
+            var dt = (t - _gameKills[i].At).TotalSeconds;
+            if (dt < -GameKillAfter) continue;
+            return dt <= before ? _gameKills[i] : null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The game's kill a Kinah rise at <paramref name="t"/> came with (<see cref="GameKinahBefore"/>): of two enemies falling in
+    /// one moment (2026-11-20 13:42:03.938, the Abyss: a Greedwillow and a Slime, 62 and 105 Kina), each pays one rise.
+    /// </summary>
+    GameKillRec? GameKinahKill(DateTime t)
+    {
+        GameKillRec? last = null;
+        for (int i = _gameKills.Count - 1; i >= 0; i--)
+        {
+            var k = _gameKills[i]; var dt = (t - k.At).TotalSeconds;
+            if (dt < -GameKillAfter) continue;
+            if (dt > GameKinahBefore) break;
+            last ??= k;
+            if (!k.Paid) { k.Paid = true; return k; }
+        }
+        return last;
+    }
+
+    /// <summary>
+    /// The enemy a soul line at <paramref name="t"/> is the kill of, when the game named that kill: of the named kills in the
+    /// seconds before it whose soul line hasn't come, the first whose name fits the soul (<paramref name="kind"/>: its loot table
+    /// has that soul, or its name holds the soul's word). Null when none fits (the soul line is read as before).
+    /// </summary>
+    string? GameSoulKill(DateTime t, string kind)
+    {
+        var open = _gameKills.Where(k => !k.Souled && (t - k.At).TotalSeconds is >= -GameKillAfter and <= GameSoulSeconds).ToList();
+        if (open.Count == 0) return null;
+        var k = kind.Trim();
+        var can = LootBook.Current.EnemiesWithSoul(k);
+        // only a kill the soul fits: a "Swarm" soul is never the Abyss Mutated Klaw killed a second before it (2026-11-20 13:43:27.7)
+        var pick = open.FirstOrDefault(x => x.Name != null && (can.Contains(x.Name, StringComparer.OrdinalIgnoreCase)
+            || $" {x.Name} ".Contains($" {k} ", StringComparison.OrdinalIgnoreCase)));
+        if (pick?.Name == null) return null;
+        pick.Souled = true;
+        return pick.Name;
+    }
+
+    /// <summary>The enemies the game named in the kills around <paramref name="t"/>, the pickup's own kill first, then the nearest.</summary>
+    List<string> GameKillsNear(DateTime t)
+    {
+        var own = GameKillFor(t);
+        return _gameKills.Where(k => k.Name != null && Math.Abs((t - k.At).TotalSeconds) <= TargetGraceSeconds)
+            .OrderBy(k => ReferenceEquals(k, own) ? 0 : 1).ThenBy(k => Math.Abs((t - k.At).TotalSeconds))
+            .Select(k => k.Name!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // ---- a pet crystal by the Kina line before it ----
+    // The chat prints a kill's crystal line right after its Kina line ("Acquired 462 Kina (Bound)." then "Obtained 1 Natura
+    // Soul Crystals."), and a read often holds several kills' pairs at once (2026-12-11 14:37:55.8: four), all dated alike;
+    // the last kill at the read went for all four. The Kina line names the pickup, and the pickup its kill. A read that cuts a
+    // pair in two shows the crystal line at the top of the next read: the last Kina line, if no crystal took it yet, is its.
+    (long Delta, DateTime At, bool Used)? _chatKina;
+    /// <summary>How long after its Kina line a crystal line can be read and still be its kill's (the next read, when the pair was cut between two).</summary>
+    const double ChatKinaSeconds = 8;
+
+    /// <summary>A Kina line of the chat (counted from the game's data or not): the crystal line after it is that pickup's kill's.</summary>
+    public void ChatKinaLine(long delta, DateTime at) { lock (_lock) _chatKina = (delta, at, false); }
+
+    /// <summary>The enemy a pet crystal at <paramref name="t"/> goes to: the kill of the Kina line just before it in the chat, else the target bar's.</summary>
+    MobStats? CrystalMob(DateTime t)
+    {
+        if (_chatKina is { Used: false } ck && (t - ck.At).TotalSeconds is >= -0.5 and <= ChatKinaSeconds
+            && _gameKinah.LastOrDefault(x => x.Delta == ck.Delta && (t - x.At).TotalSeconds is >= -1 and <= 10) is { } g)
+        {
+            _chatKina = (ck.Delta, ck.At, true);
+            if (g.To != null) return g.To;
+        }
+        // no Kina line to go by: the screen's say, as before (the last kill at a read a second or more behind the chat is a guess)
+        return ScreenMobFor(t);
+    }
+
+    // ---- a drop by the soul in its update ----
+    // A kill's drops come a few tenths of a second after it, in the same inventory update as the kill's soul (each enemy kind
+    // has its own soul item). With kills half a second apart the last kill before a drop is often the next enemy (2026-12-11
+    // 14:38:41.9: a Spiritstone with the Red Cap Fungen's soul, 0.1 s after a Red Cap Fungie's kill), so the soul says whose.
+    /// <summary>Souls whose enemy is known (the game's soul item's id, the enemy's name), from updates when only one kill was waiting for its soul.</summary>
+    readonly Dictionary<long, string> _soulOf = new();
+    /// <summary>The last updates that brought a soul: when, and the kill it was taken for.</summary>
+    readonly List<(DateTime At, GameKillRec Kill)> _soulUpdates = new();
+    /// <summary>How long after its kill the kill's soul can come in the game's data.</summary>
+    public const double GameSoulDataSeconds = 2;
+    /// <summary>
+    /// How long after the player's kill a drop with no soul in its update can come and still be taken for that kill's (a kill's
+    /// drops came 0.15 to 0.5 s after it on 2026-12-11). Later than that it is left to the screen's say, as before (2026-11-20,
+    /// the Abyss: six bound drops 1.1 to 4.1 s after the last kill of the player's, no soul with them).
+    /// </summary>
+    public const double GameDropBefore = 1;
+
+    /// <summary>
+    /// An inventory update at <paramref name="at"/> brought the monster soul <paramref name="soulId"/>: it is the soul of the
+    /// oldest kill in the last <see cref="GameSoulDataSeconds"/> still waiting for one (of the soul's enemy, when that is known),
+    /// and what else came in that update is that kill's.
+    /// </summary>
+    public void GameSoulItem(long soulId, DateTime at)
+    {
+        lock (_lock)
+        {
+            var open = _gameKills.Where(k => !k.DataSouled && (at - k.At).TotalSeconds is >= -GameKillAfter and <= GameSoulDataSeconds).ToList();
+            if (open.Count == 0) return;
+            if (open.Count == 1 && open[0].Name is { } only) _soulOf[soulId] = only;
+            var pick = _soulOf.TryGetValue(soulId, out var whose) ? open.FirstOrDefault(k => string.Equals(k.Name, whose, StringComparison.OrdinalIgnoreCase)) ?? open[0] : open[0];
+            pick.DataSouled = true;
+            _soulUpdates.Add((at, pick)); if (_soulUpdates.Count > 8) _soulUpdates.RemoveAt(0);
+        }
+    }
+
+    /// <summary>The kill whose soul came in the update at <paramref name="t"/>; null when none did.</summary>
+    GameKillRec? SoulUpdateKill(DateTime t)
+    {
+        for (int i = _soulUpdates.Count - 1; i >= 0; i--)
+            if (Math.Abs((_soulUpdates[i].At - t).TotalSeconds) < 0.001) return _soulUpdates[i].Kill;
+        return null;
     }
 
     /// <summary>
@@ -474,7 +673,11 @@ public sealed partial class SessionEngine
     /// </summary>
     MobStats? MobForDrop(DateTime t, long itemId)
     {
-        var near = _recentTargets.Where(r => Math.Abs((t - r.At).TotalSeconds) <= TargetGraceSeconds).OrderByDescending(r => r.At).ToList();
+        // the kill whose soul came in the same update, when the game named it
+        if (SoulUpdateKill(t) is { Name: { } souled }) return Mob(souled);
+        // the game's kills first: the drop's own kill, then the others the game named around it
+        var near = GameKillFor(t, GameDropBefore) is { Name: not null } ? GameKillsNear(t).Select(n => (Name: n, At: t)).ToList()
+            : _recentTargets.Where(r => Math.Abs((t - r.At).TotalSeconds) <= TargetGraceSeconds).OrderByDescending(r => r.At).ToList();
         if (near.Count == 0) return null;
         var book = LootBook.Current; var item = _items.NameOf(itemId);
         // an item on no enemy's table is one the tables don't cover: it stays with the enemy on the bar
@@ -483,6 +686,9 @@ public sealed partial class SessionEngine
         UnplacedDrops++;
         return null;
     }
+
+    /// <summary>For replay --enemies: each Kinah pickup and drop with the enemy it was credited to (null: nobody). Off (null) live.</summary>
+    public List<(DateTime At, string What, string? Mob)>? CreditLog { get; set; }
 
     /// <summary>Drops moved from the enemy on the bar to another one just fought, because only the other's loot table has the item.</summary>
     public int ReassignedDrops { get; private set; }
@@ -673,14 +879,17 @@ public sealed partial class SessionEngine
                     else
                     {
                         Z().Drops += a.Count;
-                        if (MobForDrop(a.Time, a.ItemId) is { } md) md.Drops[a.ItemId] = md.Drops.GetValueOrDefault(a.ItemId) + a.Count;
+                        var md = MobForDrop(a.Time, a.ItemId);
+                        if (md != null) md.Drops[a.ItemId] = md.Drops.GetValueOrDefault(a.ItemId) + a.Count;
+                        CreditLog?.Add((a.Time, $"{_items.NameOf(a.ItemId)} x{a.Count}", md?.Name));
                     }
                     break;
                 case PetCrystal p:
                     Pets[p.Name] = Pets.GetValueOrDefault(p.Name) + p.Count;
                     PetCrystals += p.Count;
                     var zp = Z(); zp.Pets += p.Count; zp.PetsByName[p.Name] = zp.PetsByName.GetValueOrDefault(p.Name) + p.Count;
-                    if (MobFor(p.Time) is { } mp) mp.Crystals += p.Count;
+                    var mp = CrystalMob(p.Time); if (mp != null) mp.Crystals += p.Count;
+                    CreditLog?.Add((p.Time, $"{p.Name} x{p.Count}", mp?.Name));
                     break;
                 case GatherFailed when AttemptsFromTally:
                     // counted as a failed attempt by the gathering tally, deduplicated against the bar's Fail race
@@ -709,9 +918,12 @@ public sealed partial class SessionEngine
                             KinahDrops++; var zk = Z(); zk.Kinah += k.Delta; zk.KinahDrops++; MarkKill(k.Time);
                             KillEvidence(k.Time, 'k');
                             _recentPickups.Add(k.Delta); if (_recentPickups.Count > 50) _recentPickups.RemoveAt(0);
-                            // the enemy whose bar just went, else the one on the target bar
-                            var mk = TakeVanished(k.Time, 'k') is { } went ? Mob(went) : MobFor(k.Time);
+                            // the enemy the game named in the kill it came with; else the one whose bar just went, else the one on the target bar
+                            var gk = GameKinahKill(k.Time);
+                            var mk = gk is { Name: { } gn } ? Mob(gn) : TakeVanished(k.Time, 'k') is { } went ? Mob(went) : ScreenMobFor(k.Time);
                             if (mk != null) { mk.Kinah += k.Delta; mk.KinahDrops++; }
+                            _gameKinah.Add(new GameKinahRec { At = k.Time, Delta = k.Delta, To = mk, Kill = gk, Log = CreditLog?.Count ?? -1 }); if (_gameKinah.Count > 16) _gameKinah.RemoveAt(0);
+                            CreditLog?.Add((k.Time, $"{k.Delta:N0} Kina", mk?.Name));
                             _kinahCredits.Add((k.Time, k.Delta, mk, false)); if (_kinahCredits.Count > 8) _kinahCredits.RemoveAt(0);
                         }
                     }
@@ -747,7 +959,7 @@ public sealed partial class SessionEngine
                     {
                         var rec = KillEvidence(c.Time, 's');
                         if (c.Enemy.Length >= 3) CreditSoul(c.Enemy, c.Time, rec);
-                        else if (rec.Mob == null && MobFor(c.Time) is { } mc) { mc.CurrencyLines++; rec.Mob = mc.Name; }
+                        else if (rec.Mob == null && ScreenMobFor(c.Time) is { } mc) { mc.CurrencyLines++; rec.Mob = mc.Name; }
                     }
 
                     Currencies[c.Name] = Currencies.GetValueOrDefault(c.Name) + c.Amount;

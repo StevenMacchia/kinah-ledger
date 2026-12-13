@@ -98,6 +98,8 @@
     <EmbeddedResource Include="..\..\data\instances.txt" LogicalName="instances.txt" />
     <!-- each instance's bosses: the Parser keeps fights with these only (Parser/BossBook.cs) -->
     <EmbeddedResource Include="..\..\data\bosses.txt" LogicalName="bosses.txt" />
+    <!-- the game's monster numbers and the enemy each one is (Data/EnemyIds.cs) -->
+    <EmbeddedResource Include="..\..\data\enemy-ids.txt" LogicalName="enemy-ids.txt" />
     <!-- each ability's name by the game's skill id (MetaBot's skill pages): the Parser's damage by ability (Parser/Abilities.cs) -->
     <EmbeddedResource Include="..\..\data\skills.json" LogicalName="skills.json" />
     <EmbeddedResource Include="..\..\data\specialties.json" LogicalName="specialties.json" />
