@@ -931,6 +931,7 @@ public sealed partial class TrackerSession
                     {
                         idle = true; reading = true; Paused = "";
                         IdlePass(p0);
+                        WindowCapture.TrimKept(all: true);   // nothing is recognized while idle: the kept bitmaps go
                         NotePass((DateTime.UtcNow - p0).TotalMilliseconds); _idlePasses++;
                         Audit();
                     }
@@ -968,6 +969,7 @@ public sealed partial class TrackerSession
                     Engine.Pause(); Secondary?.Pause(); foreach (var v in Views()) v.Pause();
                     Paused = cover.StartsWith("the game") ? cover : cover + " covers the chat";
                     LastError = "";
+                    WindowCapture.TrimKept(all: true);   // minimized or covered: nothing is recognized, the kept bitmaps go
                 }
                 else
                 {
@@ -1019,6 +1021,7 @@ public sealed partial class TrackerSession
             catch (Exception ex) { LastError = ex.Message; CrashLog.Write("read loop", ex); }
             Housekeeping.PassEnded();
             Housekeeping.RunIfDue(DateTime.Now);   // at most hourly, on its own thread
+            WindowCapture.TrimKept();   // recognizer bitmaps unused for a while go, also on passes that recognize nothing
             Updated?.Invoke();
 
             int spent = (int)(DateTime.UtcNow - t0).TotalMilliseconds;

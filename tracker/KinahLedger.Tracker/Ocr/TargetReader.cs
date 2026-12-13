@@ -313,6 +313,8 @@ public sealed partial class TargetReader
     /// <summary>The last recognized cut of the name-colour read [0] and of the brightness read [1]: its pixels' fingerprint, place on screen, factor and lines.</summary>
     sealed record Cut(ulong Hash, Rectangle At, double F, IReadOnlyList<OcrLineBox> Lines);
     readonly Cut?[] _cuts = new Cut?[2];
+    /// <summary>Forgets the last cuts, so the next read recognizes afresh (the bench times recognitions, not the cache).</summary>
+    internal void ForgetCuts() => Array.Clear(_cuts);
 
     /// <summary>
     /// The lines in a capture of the band, from both reads: the name-colour read (gold over bright scenery, where the

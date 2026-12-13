@@ -200,29 +200,51 @@ public sealed class ReportBuffer
     string PinDir()
     {
         if (_pinDir != null) return _pinDir;
-        var root = Path.Combine(PinRoot!(), "report-pins");
-        try
-        {
-            if (Directory.Exists(root))
-                foreach (var d in Directory.GetDirectories(root))
-                {
-                    var name = Path.GetFileName(d);
-                    int dash = name.IndexOf('-');
-                    int pid = dash > 0 && int.TryParse(name[..dash], out var p) ? p : 0;
-                    if (pid == Environment.ProcessId || (pid > 0 && Running(pid))) continue;   // this run's, or a tracker still running
-                    try { Directory.Delete(d, true); } catch (Exception) { }
-                }
-        }
-        catch (Exception) { }
-        var dir = Path.Combine(root, $"{Environment.ProcessId}-{_bufferNo}");
+        var root = PinRoot!();
+        ClearStalePins(root);
+        var dir = Path.Combine(root, "report-pins", $"{Environment.ProcessId}-{_bufferNo}");
         Directory.CreateDirectory(dir);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(dir, true); } catch (Exception) { } };
         return _pinDir = dir;
     }
 
-    static bool Running(int pid)
+    /// <summary>
+    /// Clears <c>report-pins</c> under <paramref name="root"/> of the folders of tracker runs that ended: they are deleted at
+    /// a clean exit, but a crash or a kill leaves them (up to 40 MB each). Run on a buffer's first pin and by
+    /// <see cref="Housekeeping"/> (at start, then hourly). A folder stays only while its run is alive: its process id is this
+    /// one's, or a running process that started before the folder was made (a reused id belongs to a later process), or,
+    /// when that process's start can't be read, one named KinahLedger. Returns how many went.
+    /// </summary>
+    internal static int ClearStalePins(string root)
     {
-        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return !p.HasExited; }
+        int gone = 0;
+        try
+        {
+            var pins = Path.Combine(root, "report-pins");
+            if (!Directory.Exists(pins)) return 0;
+            foreach (var d in Directory.GetDirectories(pins))
+            {
+                var name = Path.GetFileName(d);
+                int dash = name.IndexOf('-');
+                int pid = dash > 0 && int.TryParse(name[..dash], out var p) ? p : 0;
+                if (pid == Environment.ProcessId || (pid > 0 && Running(pid, Directory.GetCreationTime(d)))) continue;   // this run's, or a tracker still running
+                try { Directory.Delete(d, true); gone++; } catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+        return gone;
+    }
+
+    /// <summary>The run that made a folder at <paramref name="made"/> is still going: process <paramref name="pid"/> is alive and is that run.</summary>
+    static bool Running(int pid, DateTime made)
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById(pid);
+            if (p.HasExited) return false;
+            try { return p.StartTime <= made.AddSeconds(2); }
+            catch (Exception) { return p.ProcessName.StartsWith("KinahLedger", StringComparison.OrdinalIgnoreCase); }
+        }
         catch (Exception) { return false; }
     }
 

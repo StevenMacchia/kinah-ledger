@@ -137,9 +137,11 @@ public static class CharacterName
     /// <summary>The name in a picture of the middle of the game (the region, or a whole frame): found, cut, read. Null when there is none.</summary>
     public static async Task<string?> ReadAsync(Bitmap picture, int gameWidth, int gameHeight)
     {
-        var px = CharacterBadge.Pixels(picture, out int w, out int h);
-        if (FindBar(px, w, h, gameWidth) is not { } bar) return null;
-        using var strip = NameStrip(px, w, h, bar, gameHeight);
+        Bitmap? cut;
+        var px = CharacterBadge.RentPixels(picture, out int w, out int h);
+        try { cut = FindBar(px, w, h, gameWidth) is { } bar ? NameStrip(px, w, h, bar, gameHeight) : null; }
+        finally { CharacterBadge.GiveBack(px); }
+        using var strip = cut;
         if (strip == null) return null;
         var lines = await ScreenReader.ReadBitmapAsync(strip, false, 1);
         return lines.Count == 1 ? Clean(lines[0]) : null;

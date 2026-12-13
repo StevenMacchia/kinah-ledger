@@ -239,6 +239,7 @@ public partial class MainWindow : Window
         EventsTab.Click += (_, _) => ShowPart("Events");
         TimersTab.Click += (_, _) => ShowPart("Timers");
         Loaded += (_, _) => StartTimersTick();
+        ContentRendered += (_, _) => WarmKeptFights();   // the kept fights read once the window is up, never on its thread
         CraftCreditLink.Click += (_, _) => Open("https://metabot.gg/en/aion-2/crafting");
         MobCreditLink.Click += (_, _) => Open(MobImages.CreditUrl);
         // no "Are you sure?": they happen at once with an Undo bar, and become final when it goes (Ui/MainWindow.Undo.cs)
@@ -269,6 +270,8 @@ public partial class MainWindow : Window
         SourceInitialized += OnSourceInitialized;
         WatchBalance();
         StateChanged += OnStateChanged;
+        StateChanged += (_, _) => OnShownAgain();
+        IsVisibleChanged += (_, ev) => { if (ev.NewValue is true) OnShownAgain(); };
         Closing += OnClosingWindow;
 
         // the tables grow with what's farmed and the window with them, never scrolling while it fits; 0.7.6 (Steven): the
@@ -744,9 +747,45 @@ public partial class MainWindow : Window
     }
     DateTime _tickLoggedAt = DateTime.MinValue, _tickSaidAt = DateTime.MinValue;
 
+    /// <summary>
+    /// Reads the kept fights (EncounterStore.All, tens of MB) on a low-priority thread of its own, once, as soon as the window
+    /// is up: before 2026-12-13 the first read came from whoever asked first, and opening the Parser page before the game's
+    /// session had asked held the window's thread for the whole read (2.1 s with 469 fights). Later asks get the kept copy.
+    /// </summary>
+    void WarmKeptFights()
+    {
+        if (_fightsWarm || _demo) return;
+        _fightsWarm = true;
+        new Thread(() => { try { TrackerSession.FightStore.All(); } catch (Exception ex) { CrashLog.Write("parser: reading the fights", ex); } })
+            { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "kept fights" }.Start();
+    }
+    bool _fightsWarm;
+
+    /// <summary>
+    /// The window is out of sight: hidden to the tray (also a start in the tray, which never shows it) or minimized. Its pages
+    /// are not drawn then (2026-12-13): every half second they were built for nobody. A window that never got a handle (a
+    /// test's, a render's) is never away, and neither is a layout render's.
+    /// </summary>
+    bool Away => _hasHandle && !_demo && (!IsVisible || WindowState == WindowState.Minimized);
+    bool _hasHandle;
+
+    /// <summary>The window shows again (from the tray, or restored): everything it skipped is drawn at once.</summary>
+    void OnShownAgain()
+    {
+        if (Away) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (Away || _demo) return;
+            try { Redraw(); } catch (Exception ex) { CrashLog.Write("refresh", ex); }   // also a count no tick draws (a run that ended while away, no game)
+            Tick();
+        }, DispatcherPriority.Render);
+    }
+    readonly DateTime _builtAt = DateTime.UtcNow;
+
     void TickCore()
     {
         if (_demo || _moving) return;
+        if (!_fightsWarm && DateTime.UtcNow - _builtAt >= TimeSpan.FromSeconds(5)) WarmKeptFights();   // a window started in the tray is never rendered
         Interlocked.Exchange(ref _tickStartTicks, DateTime.UtcNow.Ticks);   // the counts in by now are drawn by this tick (CountDue)
         WatchGame();
         var chat = _watcher.Chat; var farm = RunEngine;
@@ -801,15 +840,17 @@ public partial class MainWindow : Window
         if (HudWanted && chat != null) { try { EnsureHud(); } catch (Exception ex) { if (!_hudFailed) { _hudFailed = true; CrashLog.Write("panel over the game", ex); } } }
         PlacementGuideTick();   // once after the first run's setup check, when the game is in front (Ui/MainWindow.Overlay.cs)
         if (chat != null) FollowActivity(chat.Doing.Current.Kind, DateTime.UtcNow);   // Farming, Crafting or Events, as the player is doing
-        if (_part == "Crafting") FillCraft(CraftShown);
-        FillLive();
-        FillAccuracyCard();
-        FillToday();   // the Today strip over Farming and Events (Ui/MainWindow.Today.cs)
+        // out of sight (in the tray, minimized) the window's own pages wait: they are drawn afresh when it shows (OnShownAgain).
+        // The overlay, alerts, quests, goals and the Parser's overlay below keep running, and so does what feeds them
+        bool away = Away;
+        if (_part == "Crafting" && !away) FillCraft(CraftShown);
+        if (!away) { FillLive(); FillAccuracyCard(); }
+        if (!away || _part == "Farming") FillToday();   // the Today strip over Farming and Events (Ui/MainWindow.Today.cs); on Farming it keeps the quests' counts (FillLoot)
         AlertTick();
         ShareTick();   // the Share sheet's preview follows the count (Ui/MainWindow.Share.cs)
         GoalTick();   // a goal reached is said once, on the panel and in the status line (Ui/MainWindow.Goals.cs)
         QuestTick();   // a quest reached is credited and said once (Ui/MainWindow.Quests.cs)
-        if (_part == "Quests") FillQuestsPage();   // the page follows the counts (Ui/MainWindow.QuestsPage.cs)
+        if (_part == "Quests" && !away) FillQuestsPage();   // the page follows the counts (Ui/MainWindow.QuestsPage.cs)
         ParserTick();   // the Parser page and the fight overlay (Ui/MainWindow.Parser.cs)
         PriceAlertTick();
         UpdateHud();
@@ -1177,15 +1218,19 @@ public partial class MainWindow : Window
         if (PlayersHereLine(_watcher.Chat?.ZoneView?.Zone ?? _demoZone ?? e.Zone) is { Length: > 0 } players) sums.Add(players);
         var byEnemy = e.MobSnapshot().Where(m => m.Kinah > 0).GroupBy(m => m.Name).Select(g => (Where: g.Key, Count: g.Sum(m => m.Kinah))).OrderByDescending(x => x.Count).ToList();
         _lootHere = new LootHere(s, kinah, t.Kills, elapsed, totalNow, string.Join("\n", sums), byEnemy, e.AbyssPoints);
-        FillChips(e, kinah, s, t.Kills, elapsed, totalNow, t.Nodes);   // the three chips under the hero (Ui/MainWindow.QuestFarm.cs)
-        FillQuestRight(s, kinah, t.Kills, elapsed);   // Full view's second column (Ui/MainWindow.QuestFull.cs)
+        bool away = Away;
+        if (!away)
+        {
+            FillChips(e, kinah, s, t.Kills, elapsed, totalNow, t.Nodes);   // the three chips under the hero (Ui/MainWindow.QuestFarm.cs)
+            FillQuestRight(s, kinah, t.Kills, elapsed);   // Full view's second column (Ui/MainWindow.QuestFull.cs)
+        }
         FillLoot();
         var top = s.Drops.Concat(s.Gathered).Where(r => !r.Header && r.Worth > 0).OrderByDescending(r => r.Worth).ToList();
         _topRows = top;
 
         // the player's best hour in this zone (the panel's "best"); this stay's own rate is the zone view's, whatever the window shows
         ShowBest(e);
-        FillWhere(_watcher.Chat?.ZoneView?.Zone ?? _demoZone ?? e.Zone);
+        if (!away) FillWhere(_watcher.Chat?.ZoneView?.Zone ?? _demoZone ?? e.Zone);
 
         // the panel over the game shows these same figures: its rate is the window's big number (gathering leaves Kinah out
         // of it, as FillRate does), and loot an hour shows only when the rate has Kinah in it too. 2026-10-25: gathering
@@ -1574,6 +1619,9 @@ public partial class MainWindow : Window
 
     void ShowTable(SessionEngine? e, TimeSpan? elapsed = null, Tables? pre = null)
     {
+        // out of sight: the tables, chips and run cards wait until the window shows (OnShownAgain); the gathering limit's
+        // warning is still said when it comes
+        if (Away) { ShowGatherLimit(); return; }
         var drops = new List<DropRow>(); var gathered = new List<DropRow>(); var mobs = new List<DropRow>(); var pets = new List<DropRow>(); var skills = new List<SkillBox>();
         int kills = 0, nodes = 0;
         if (e != null)
@@ -1952,6 +2000,7 @@ public partial class MainWindow : Window
     void OnSourceInitialized(object? sender, EventArgs e)
     {
         var h = new WindowInteropHelper(this).Handle;
+        _hasHandle = true;
         Native.DarkTitleBar(h, Skins.IsDark(_prefs.Skin));
         HwndSource.FromHwnd(h)?.AddHook(WndProc);
         NoMaximize(h);   // resizable by its edges (Ui/MainWindow.Fit.cs), never maximized
