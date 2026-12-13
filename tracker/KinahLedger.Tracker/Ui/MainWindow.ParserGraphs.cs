@@ -36,7 +36,7 @@ public partial class MainWindow
     /// <summary>The graphs of <paramref name="e"/>: the kept panel when it is the same fight, else a new one.</summary>
     FrameworkElement GraphsView(Encounter e, FightView v, bool live)
     {
-        string key = $"{e.Id}|{Skins.Current}|{live}|{L.Code}";
+        string key = GraphsKey(e, live);
         if (_graphs == null || _graphs.Key != key)
         {
             _graphs?.Stop();

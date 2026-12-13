@@ -20,10 +20,26 @@ sealed partial class HudModernLine
     void FitAll()
     {
         if (Meter is not { } m) return;
-        var rows = m.Members.Select(x => m.RowOf(x.Id)).OfType<LineRow>().ToList();
+        // (2026-12-13: worked out again only when a row's words changed shape, the rows or their width changed; it measured
+        // every row's words twice on every draw)
+        _fitRowsNow.Clear();
+        bool dirty = _rowW != _fitAllW || m.Members.Count != _fitRows.Count;
+        for (int i = 0; i < m.Members.Count; i++)
+            if (m.RowOf(m.Members[i].Id) is LineRow r)
+            {
+                _fitRowsNow.Add(r);
+                if (r.FitDirty || i >= _fitRows.Count || !ReferenceEquals(_fitRows[i], r)) dirty = true;
+            }
+        if (!dirty && _fitRowsNow.Count == _fitRows.Count) return;
+        _fitAllW = _rowW;
+        (_fitRows, _fitRowsNow) = (_fitRowsNow, _fitRows);
+        var rows = _fitRows;
         _shareOff = rows.Any(r => r.NeedsShareOff(_rowW));
-        foreach (var r in rows) r.Fit(_rowW, _shareOff);
+        foreach (var r in rows) { r.Fit(_rowW, _shareOff); r.FitDirty = false; }
     }
+
+    List<LineRow> _fitRows = new(), _fitRowsNow = new();
+    double _fitAllW = double.NaN;
 
     /// <summary>The line between the party and you below it: "1 MORE", small and quiet, centred.</summary>
     static FrameworkElement GapLine(int left)
@@ -99,16 +115,30 @@ sealed partial class HudModernLine
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _text.Children.Add(el); }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the marks and the crowding rule's measures were
+        // made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        /// <summary>The row's words changed shape since the meter last fitted it (HudModernLine.FitAll).</summary>
+        internal bool FitDirty = true;
+        int _marksAt = -1;
+        string? _nameAt;
+        (Color Tone, bool CpOnly)? _artAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m;
-            _expanded = c.Expanded;
-            _text.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? DmgW : 0);
-            _text.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? CritW : 0);
-            _rank.Text = m.RankText();
-            if (_cls != m.Class + "|" + m.Name)
+            if (_expanded != c.Expanded || fresh)
             {
-                _cls = m.Class + "|" + m.Name;
+                _expanded = c.Expanded;
+                _text.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? DmgW : 0);
+                _text.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? CritW : 0);
+            }
+            _rank.Text = m.RankText();
+            if (_cls != m.Class || _nameAt != m.Name)
+            {
+                _cls = m.Class; _nameAt = m.Name;
                 _icon.Child = IconArt(m.Class, m.Name);
                 _icon.ToolTip = ThemeText.Class(m.Class);
                 var cc = m.ClassColor;
@@ -118,22 +148,28 @@ sealed partial class HudModernLine
             _name.TextDecorations = m.You ? Under : null;
             _cp.Text = m.Cp;
 
-            // the marks: TOP DPS and TOP HEALS as outline chips (their glyphs alone when short of room), deaths in red, YOU solid white
-            while (_line.Children.Count > 2) _line.Children.RemoveAt(2);
-            _marks.Clear(); _you = null;
-            FrameworkElement Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); return el; }
-            if (m.TopDps) _marks.Add((Add(Mark("★ " + L.T("DPS"), "top-dps", false)), Add(Mark("★", "top-dps", false))));
-            if (m.TopHeals) _marks.Add((Add(Mark("✚ " + L.T("Heal", "line"), "top-heals", true)), Add(Mark("✚", "top-heals", true))));
-            if (m.Deaths > 0)
+            // the marks: TOP DPS and TOP HEALS as outline chips (their glyphs alone when short of room), deaths in red, YOU solid
+            // white (made again only when they change)
+            int marks = RowDraw.Marks(m);
+            if (marks != _marksAt)
             {
-                var d = Tt("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), 10, RedB, FontWeights.Bold);
-                d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths);
-                _marks.Add((Add(d), null));
-            }
-            if (m.You)
-            {
-                _you = Add(Chip(L.T("YOU"), WhiteB, InkB, 8.5, WhiteB, 4));
-                _marks.Add((_you, null));
+                _marksAt = marks;
+                while (_line.Children.Count > 2) _line.Children.RemoveAt(2);
+                _marks.Clear(); _you = null;
+                FrameworkElement Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); return el; }
+                if (m.TopDps) _marks.Add((Add(Mark("★ " + L.T("DPS"), "top-dps", false)), Add(Mark("★", "top-dps", false))));
+                if (m.TopHeals) _marks.Add((Add(Mark("✚ " + L.T("Heal", "line"), "top-heals", true)), Add(Mark("✚", "top-heals", true))));
+                if (m.Deaths > 0)
+                {
+                    var d = Tt("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), 10, RedB, FontWeights.Bold);
+                    d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths);
+                    _marks.Add((Add(d), null));
+                }
+                if (m.You)
+                {
+                    _you = Add(Chip(L.T("YOU"), WhiteB, InkB, 8.5, WhiteB, 4));
+                    _marks.Add((_you, null));
+                }
             }
 
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
@@ -146,9 +182,19 @@ sealed partial class HudModernLine
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit(_look._rowW, _look._shareOff);
-            SlideBar(_bar, c, "bar", m.CpOnly ? 0 : c.E.BarOf(m.F), v => { _fill = v; _bar.InvalidateVisual(); });
-            _bar.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the meter then fits every row: FitAll)
+            if (_fitIn.Changed(m, c.Expanded, _look._rowW + (_look._shareOff ? 1e6 : 0), RowDraw.Tabular(_dps) && RowDraw.Tabular(_heal), RowWords.Figure | RowWords.Heal, _dps, _heal))
+            {
+                FitDirty = true;
+                Fit(_look._rowW, _look._shareOff);
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == _fill) return; _fill = v; _bar.InvalidateVisual(); };
+            double share = m.CpOnly ? 0 : c.E.BarOf(m.F);
+            if (c.Moves) Motion.Slide(_bar, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
+            // the bar drawn again for what it shows besides its length (the slide draws that)
+            var art = (m.ClassColor, m.CpOnly);
+            if (_artAt != art) { _artAt = art; _bar.InvalidateVisual(); }
         }
 
         /// <summary>A mark's outline chip: white for TOP DPS, mint for TOP HEALS.</summary>
@@ -238,8 +284,8 @@ sealed partial class HudModernLine
             if (m.CpOnly || _fill <= 0) return;
             double fw = Math.Max(BarH, w * Math.Clamp(_fill, 0, 1));
             // the soft glow: three rounded halos round the fill, fainter outward (box-shadow 0 0 8px of the class's colour)
-            foreach (var (g, b) in new[] { (4.5, _glowFar), (3.0, _glowMid), (1.5, _glowNear) })
-                dc.DrawRoundedRectangle(b, null, new Rect(x0 - g, y - g, fw + 2 * g, BarH + 2 * g), BarH / 2 + g, BarH / 2 + g);
+            void Glow(double g, Brush b) => dc.DrawRoundedRectangle(b, null, new Rect(x0 - g, y - g, fw + 2 * g, BarH + 2 * g), BarH / 2 + g, BarH / 2 + g);
+            Glow(4.5, _glowFar); Glow(3.0, _glowMid); Glow(1.5, _glowNear);
             var fill = new Rect(x0, y, fw, BarH);
             dc.DrawRoundedRectangle(_barB, null, fill, BarH / 2, BarH / 2);
             if (_glint is > 0 and < 1)

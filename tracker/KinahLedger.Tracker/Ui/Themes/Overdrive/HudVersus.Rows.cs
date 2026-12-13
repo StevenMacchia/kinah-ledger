@@ -139,6 +139,15 @@ sealed partial class HudVersus
         /// <summary>Where the DPS bar is drawn (the PB ghost's track): in the row's art, the gauge from the portrait chip to the row's end, the rect a full bar fills.</summary>
         public (FrameworkElement On, Rect Track)? BarTrack => _art.ActualWidth <= 0 ? null : (_art, new Rect(RankW + ChipW + 1, 1, Math.Max(0, _art.ActualWidth - 1 - (RankW + ChipW + 1)), _art.ActualHeight - 2));
 
+        // what this row last set (2026-12-13: a set sets only what changed; the marks, the figure column's width, the crowding
+        // rule's measures and the art were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        int _marksAt = -1;
+        readonly FigureWidth _dpsFig = new();
+        (Color Tone, bool You, bool Leads, bool CpOnly, double HealShare, bool HealBars)? _artAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             // a rank won with effects playing: speed lines streak off the row as it glides up
@@ -162,28 +171,46 @@ sealed partial class HudVersus
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(4, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            _top = null;
-            if (m.TopDps) { var t = Badge("★ " + L.T("DPS"), YellowC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); _top = (TextBlock)t.Child; }
-            if (m.TopHeals) { var t = Badge("✚", MintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0) { var d = T($"✕{m.Deaths}", 10.5, DeathInk, FontWeights.Bold); d.Background = DeathPill; d.Padding = new Thickness(2, 0, 2, 0); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
-            if (m.You) { var y = Badge(L.T("YOU"), CyanC); y.Tag = "you"; Add(y); }
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change
+            int marks = RowDraw.Marks(m);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(4, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                _top = null;
+                if (m.TopDps) { var t = Badge("★ " + L.T("DPS"), YellowC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); _top = (TextBlock)t.Child; }
+                if (m.TopHeals) { var t = Badge("✚", MintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0) { var d = T($"✕{m.Deaths}", 10.5, DeathInk, FontWeights.Bold); d.Background = DeathPill; d.Padding = new Thickness(2, 0, 2, 0); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
+                if (m.You) { var y = Badge(L.T("YOU"), CyanC); y.Tag = "you"; Add(y); }
+            }
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
             _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _dps.Text = m.Figure;
             _dps.FontSize = m.CpOnly ? 15 : 18;
             _dps.Foreground = Leads ? PaleY : White;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[6].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 3));
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured again
+            // only for a figure of another shape: TextW lays digits out tabular)
+            double col = Math.Max(_dpsW, _dpsFig.Of(_dps, m.Figure, TextW) + 3);
+            if (_words.ColumnDefinitions[6].Width.Value != col) _words.ColumnDefinitions[6].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", m.CpOnly ? 0 : BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual(); _crown.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, col, RowDraw.Tabular(_heal), RowWords.Heal, healLike: _heal))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); };
+            double share = m.CpOnly ? 0 : BarOf(m, c);
+            if (c.Moves) Motion.Slide(_art, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
+            // the art drawn again for what it shows besides the bar (the slide draws the bar; Fit draws it for the plate's width)
+            var art = (m.ClassColor, m.You, Leads, m.CpOnly, m.HealShare, ParserRows.HealBarsPref);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); _crown.InvalidateVisual(); }
             if (Leads) _look.Lead(this, m, c);
         }
 
@@ -230,6 +257,8 @@ sealed partial class HudVersus
         /// <summary>The score plate over the gauge's end: smoked glass, the fill still glowing through it.</summary>
         static readonly Brush PlateGlass = Mod.Grad(true, (Mod.A(Ink2C, .6), 0), (Mod.A(InkC, .72), 1));
 
+        static readonly Brush HealLine = Frozen(Mod.A(MintC, .95));
+
         static readonly Brush RankBlock = Mod.Grad(true, (Mod.A(Ink2C, .96), 0), (Mod.A(InkC, .96), 1));
 
         void Draw(DrawingContext dc, Size s)
@@ -257,7 +286,7 @@ sealed partial class HudVersus
                 if (ParserRows.HealBarsPref && m.HealShare > 0)
                 {
                     dc.PushClip(Slab(gr));
-                    dc.DrawRectangle(Frozen(Mod.A(MintC, .95)), null, new Rect(l, h - 4.5, Math.Max(3, (r - l) * Math.Clamp(m.HealShare, 0, 1)), 2.5));
+                    dc.DrawRectangle(HealLine, null, new Rect(l, h - 4.5, Math.Max(3, (r - l) * Math.Clamp(m.HealShare, 0, 1)), 2.5));
                     dc.Pop();
                 }
             }

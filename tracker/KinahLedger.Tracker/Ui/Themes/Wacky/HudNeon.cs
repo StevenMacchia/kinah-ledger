@@ -914,22 +914,45 @@ sealed partial class HudNeon : WackyLook, IThemeCard
         /// <summary>A crowded line drops the Combat Power, then the share, before the name is cut (WkCard.Crowd).</summary>
         void Crowd() => WkCard.Crowd(_row, _root.ActualWidth, _cp, _cpWanted, on => _share.Visibility = on ? Visibility.Visible : Visibility.Hidden, _detail);
 
+        // what this row last set (2026-12-13: a set sets only what changed; the brushes, the rank's runs, the detail's words and
+        // the crowding rule's measures were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        (string Rank, uint Rc, int Deaths, bool Died)? _rankAt;
+        (bool You, bool Even)? _bandAt;
+        Color? _nameAt;
+        uint? _neonAt;
+        bool? _topAt;
+        string? _detailAt;
+        static readonly SolidColorBrush DeathInk = Wk.S(0xFF4545), BandEven = Wk.S(0xFFFFFF, .035);
+        static readonly Brush BandYou = Wk.Lin(0, 0, 1, 0, (Mag, .26, 0), (Mag, .06, 1));
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             uint rc = RankColor(m.Rank);
-            _rank.Inlines.Clear();
-            _rank.Inlines.Add(new Run(m.RankText()) { FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Wk.S(rc) });
-            // deaths in the suffix's place, a red ✖ and the count ("4✖2"): on the row's own line, off the name's
-            if (m.Deaths > 0) _rank.Inlines.Add(new Run("✖" + m.Deaths.ToString(System.Globalization.CultureInfo.InvariantCulture)) { FontSize = 9, FontWeight = FontWeights.Bold, Foreground = Wk.S(0xFF4545) });
-            else if (!m.Died) _rank.Inlines.Add(new Run(Suffix(m.Rank)) { FontSize = 9, FontWeight = FontWeights.Bold, Foreground = Wk.S(rc, .85) });
-            _band.Background = m.You ? Wk.Lin(0, 0, 1, 0, (Mag, .26, 0), (Mag, .06, 1)) : m.Rank % 2 == 0 ? Wk.S(0xFFFFFF, .035) : null;
-            _edge.Background = m.You ? MagB : null;
-            _you.Text = m.You ? "▶ " : ""; _you.Visibility = m.You ? Visibility.Visible : Visibility.Collapsed;
+            var rank = (m.RankText(), rc, m.Deaths, m.Died);
+            if (_rankAt != rank)
+            {
+                _rankAt = rank;
+                _rank.Inlines.Clear();
+                _rank.Inlines.Add(new Run(rank.Item1) { FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Wk.S(rc) });
+                // deaths in the suffix's place, a red ✖ and the count ("4✖2"): on the row's own line, off the name's
+                if (m.Deaths > 0) _rank.Inlines.Add(new Run("✖" + m.Deaths.ToString(System.Globalization.CultureInfo.InvariantCulture)) { FontSize = 9, FontWeight = FontWeights.Bold, Foreground = DeathInk });
+                else if (!m.Died) _rank.Inlines.Add(new Run(Suffix(m.Rank)) { FontSize = 9, FontWeight = FontWeights.Bold, Foreground = Wk.S(rc, .85) });
+            }
+            var band = (m.You, m.Rank % 2 == 0);
+            if (_bandAt != band)
+            {
+                _bandAt = band;
+                _band.Background = m.You ? BandYou : m.Rank % 2 == 0 ? BandEven : null;
+                _edge.Background = m.You ? MagB : null;
+                _you.Text = m.You ? "▶ " : ""; _you.Visibility = m.You ? Visibility.Visible : Visibility.Collapsed;
+            }
             var cc = m.ClassColor;
             uint neon = Wk.Vivid(Wk.Hex(cc), .85, 1);
             _name.Text = m.Name;
-            _name.Foreground = new SolidColorBrush(m.NameColor);
-            foreach (var g in _glows) { g.Text = m.Name; g.Foreground = Wk.S(neon, .38); }
+            if (_nameAt != m.NameColor) { _nameAt = m.NameColor; _name.Foreground = new SolidColorBrush(m.NameColor); }
+            bool neonNew = _neonAt != neon;
+            foreach (var g in _glows) { g.Text = m.Name; if (neonNew) g.Foreground = Wk.S(neon, .38); }
             _youTag.Visibility = m.You ? Visibility.Visible : Visibility.Collapsed;
             // Combat Power beside the name once there is damage (before it, the figure is the Combat Power: said once)
             _cpValue.Text = m.Cp; _cpWanted = m.Cp.Length > 0 && !m.CpOnly;
@@ -937,22 +960,36 @@ sealed partial class HudNeon : WackyLook, IThemeCard
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : ""; _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _healHost.Visibility = m.Heal.Length > 0 && m.HealShare > 0 ? Visibility.Visible : Visibility.Collapsed;
             _topSign.Visibility = m.TopDps || m.TopHeals ? Visibility.Visible : Visibility.Collapsed;
-            uint tc = m.TopDps ? Yel : TubeC;
-            _topText.Text = m.TopDps ? L.T("TOP DPS") : L.T("TOP HEALS"); _topText.Foreground = Wk.S(tc);
-            _top.BorderBrush = Wk.S(tc); _top.Background = Wk.S(tc, .14);
-            Wk.Detail(_detail, m, c, _critWord);
+            if (_topAt != m.TopDps)
+            {
+                _topAt = m.TopDps;
+                uint tc = m.TopDps ? Yel : TubeC;
+                _topText.Text = m.TopDps ? L.T("TOP DPS") : L.T("TOP HEALS"); _topText.Foreground = Wk.S(tc);
+                _top.BorderBrush = Wk.S(tc); _top.Background = Wk.S(tc, .14);
+            }
+            Wk.Detail(_detail, m, c, _critWord, ref _detailAt);
             if (_cpOnly != m.CpOnly) { _cpOnly = m.CpOnly; Wk.FigureCols(_row.ColumnDefinitions[6], _row.ColumnDefinitions[7], m.CpOnly, Wk.Bahn, 15, FontWeights.Bold, Wk.Bahn, 11, FontWeights.SemiBold); }
             _figure.Text = m.Figure; _share.Text = m.ShareText;
             _figure.Foreground = m.Rank == 1 && !m.CpOnly ? YelB : WhiteB;
             // the bar: the class's neon round a glass tinted in it (deeper at its start), its glow a wider faint ring; against the
             // top member's damage, so the top row's runs the table's width
-            _tubeLine.BorderBrush = Wk.S(neon, .95);
-            _tubeLine.Background = Wk.Lin(0, 0, 1, 0, (neon, .36, 0), (neon, .27, 1));   // (its end lit too: a glass fading to .16 read as a bar ending at 70%)
-            _tubeGlow.BorderBrush = Wk.S(neon, .3);
+            if (neonNew)
+            {
+                _neonAt = neon;
+                _tubeLine.BorderBrush = Wk.S(neon, .95);
+                _tubeLine.Background = Wk.Lin(0, 0, 1, 0, (neon, .36, 0), (neon, .27, 1));   // (its end lit too: a glass fading to .16 read as a bar ending at 70%)
+                _tubeGlow.BorderBrush = Wk.S(neon, .3);
+            }
             _tubeHost.Visibility = m.CpOnly ? Visibility.Hidden : Visibility.Visible;
             _fill.Set(Wk.Bar(m, c), c, "bar", fresh);
             _healFill.Set(m.HealShare, c, "heal", fresh);
-            Crowd();
+            // the crowding rule, worked out again only when what it measures changed or the room did (the row's width calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, _root.ActualWidth, RowDraw.Tabular(_heal) && RowDraw.Tabular(_detail), RowWords.Heal | RowWords.Detail, null, _heal, _detail))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                _detail.Visibility = _detailAt is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;   // (a crowded line hid it)
+                Crowd();
+            }
         }
     }
 }

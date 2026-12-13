@@ -829,6 +829,9 @@ public sealed partial class ChatParser
             if (skin.Success) name = $"{skin.Groups["set"].Value.Trim()} (Skin: {skin.Groups["slot"].Value.Trim()})";
             // "Acquired .107 Kina" with a mark the Kina rule didn't expect: Kina is never an item, and a garbled amount isn't counted
             if (System.Text.RegularExpressions.Regex.IsMatch(name, @"\bk[i1l]n[ao]h?\s*$", RegexOptions.IgnoreCase)) yield break;
+            // "Acquired 89 (Bound).": a Kina line whose word the read lost leaves no name at all, and a line with no name is never an item
+            // (2026-12-11 15:02:21, Eastern Cantas Valley: counted as a reward " x89" once the left run had closed)
+            if (name.Count(char.IsLetter) < 2) yield break;
             // "Obtained 1 Natura Soul Crystals.": a pet crystal, kept apart from drops and rated by zone, not by kill.
             // The recognizer garbles these often ("Varian SouI Crystals", "Papis Soul poin!s"), so the match is loose:
             // anything with "soul" followed by "cryst" or "poin" is one of the two, never a drop.

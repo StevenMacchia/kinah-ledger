@@ -131,7 +131,7 @@ internal static class Program
                     WindowCapture.Stop();
                     return 0;
                 }
-                case "bench": return opts.ContainsKey("sizing") ? Platform.BenchSizing.Run(settings, opts) : Platform.Bench.Run(settings, int.TryParse(pos.FirstOrDefault(), out var bn) ? bn : 15);
+                case "bench": return opts.ContainsKey("enemies") ? Platform.BenchSizing.Enemies(opts) : opts.ContainsKey("sizing") ? Platform.BenchSizing.Run(settings, opts) : Platform.Bench.Run(settings, int.TryParse(pos.FirstOrDefault(), out var bn) ? bn : 15);
                 case "in-view": return InView(settings);
                 case "ocr-file": return OcrFile(pos, opts);
                 case "badge-file": return BadgeFile(pos, opts);
@@ -212,6 +212,7 @@ internal static class Program
                     return 0;
                 }
                 case "replay": return Replay(settings, pos, opts);
+                case "enemy-kills": return EnemyKills(pos, opts);
                 case "report-replay": return ReportReplay(settings, pos);
                 case "bench-replay": return Session.BenchReplay.Run(settings, pos, opts);
                 case "log-mine": return Session.LogMine.Run(settings, pos, opts);
@@ -1028,6 +1029,7 @@ options: --process aion[,other]");
             Console.WriteLine($"Game data: {feed.Count:N0} decoded changes, {feed[0].At.ToLocalTime():HH:mm:ss} to {feed[^1].At.ToLocalTime():HH:mm:ss}.");
         }
         var s = new TrackerSession(null, settings, items, "Replay") { Packets = reader };
+        if (opts.ContainsKey("enemies")) s.Engine.CreditLog = new();
         // the window's overall count, so a replay says how often it would have started over (0.10.70: how steady a day was)
         s.AllView = new SessionEngine(items);
         s.OverallRestart += _ => { var a = s.FreshAll ?? new SessionEngine(items); if (s.FreshAll == null) a.SetZone(s.Zone); s.AllView = a; };
@@ -1248,12 +1250,86 @@ options: --process aion[,other]");
         Console.WriteLine($"  loot list            {s.CrossCheck.Matched} matched the chat · {s.CrossCheck.Added} added (chat missed) · {s.CrossCheck.Duplicates} chat repeats skipped");
         Console.WriteLine("  by enemy:");
         foreach (var m in e.MobSnapshot().Take(12)) Console.WriteLine($"    {m.Name,-36} {m.Kills,4} kills  {m.Kinah,9:N0} Kinah");
+        // --enemies: every enemy's row (zone, kills, Kinah, drops) and every pickup's credit, to diff two builds' replays enemy by enemy
+        if (opts.ContainsKey("enemies"))
+        {
+            Console.WriteLine($"  kills the game named: {s.GameNamedKills} of {s.GameNamedKills + s.GameUnnamedKills} monster kills");
+            foreach (var m in e.MobSnapshot().OrderBy(m => m.Zone, StringComparer.Ordinal).ThenBy(m => m.Name, StringComparer.Ordinal))
+                Console.WriteLine($"    enemy {m.Zone} | {m.Name}: {m.Kills} kills ({m.KinahDrops} Kinah pickups, {m.CurrencyLines} soul lines), {m.Kinah:N0} Kinah, {m.Crystals} crystals; drops: {string.Join(", ", m.Drops.OrderBy(d => items.NameOf(d.Key), StringComparer.Ordinal).Select(d => $"{items.NameOf(d.Key)} x{d.Value}"))}");
+            foreach (var (at, what, mob) in e.CreditLog ?? new()) Console.WriteLine($"    credit {at.ToLocalTime():HH:mm:ss.f}  {what}  -> {mob ?? "nobody"}");
+        }
         var notes = File.ReadAllLines(Path.Combine(CrashLog.DirOverride, "reads.log"));
         Console.WriteLine($"  reads that didn't line up: {notes.Count(n => n.Contains("couldn't line"))}");
         Console.WriteLine($"  place moves (the zone view started over): {s.PlaceMoves} · overall count started over: {notes.Count(n => n.Contains("so the overall count starts over"))} at a zone change, {notes.Count(n => n.Contains("back from a break"))} after a break");
         PrintRuns(s, items, landed, first, signals);
         if (opts.TryGetValue("notes", out var notesOut)) File.Copy(Path.Combine(CrashLog.DirOverride, "reads.log"), notesOut, true);
         CrashLog.DirOverride = null; CrashLog.Clock = null; KinahLedger.Packets.PacketClock.Fixed = null; _ = real;
+        return 0;
+    }
+
+    /// <summary>
+    /// enemy-kills &lt;recording.pcapng&gt;...: the player's monster kills in a recording of the game's data, by monster number,
+    /// with the enemy Data/EnemyIds.cs names for it (built-in table and this PC's pairs) and the soul each kill gave; --each
+    /// prints every kill ("kill HH:mm:ss.f number flags souls"), for pairing numbers with the logs' names (data/enemy-ids.txt).
+    /// </summary>
+    static int EnemyKills(List<string> pos, Dictionary<string, string> opts)
+    {
+        if (pos.Count == 0) { Console.WriteLine("enemy-kills <recording.pcapng> [more.pcapng ...] [--each]"); return 2; }
+        var feed = KinahLedger.Packets.PacketTests.Decode(pos).OrderBy(x => x.At).ToList();
+        if (feed.Count == 0) { Console.Error.WriteLine("nothing decoded (this build has no decoder, or the recording is empty)"); return 1; }
+        var kills = new List<(DateTime At, uint Id, KinahLedger.Packets.FightFlags Flags, List<long> Souls)>();
+        // --gaps: how far each Kinah rise is from the nearest kill of the player's (for SessionEngine.GameKillAfter)
+        if (opts.ContainsKey("gaps"))
+        {
+            var ks = feed.Where(x => x.Ev is KinahLedger.Packets.FightEvent { Kind: KinahLedger.Packets.FightKind.Kill } kf && kf.Flags.HasFlag(KinahLedger.Packets.FightFlags.Mine)).Select(x => x.At).ToList();
+            var gaps = new List<double>();
+            foreach (var (at, ev) in feed)
+                if (ev is KinahLedger.Packets.CurrencyChange { First: false, Delta: > 0 } c && c.What is KinahLedger.Packets.CurrencyKind.Kinah or KinahLedger.Packets.CurrencyKind.BoundKinah && ks.Count > 0)
+                    gaps.Add(ks.Select(k => (k - c.At).TotalMilliseconds).OrderBy(Math.Abs).First());
+            foreach (var g in gaps.GroupBy(g => Math.Round(g / 50) * 50).OrderBy(g => g.Key)) Console.WriteLine($"gap {g.Key,8:0} ms (kill minus Kinah): {g.Count()}");
+        }
+        // --pair: each Kinah rise with the player's kill it goes with by SessionEngine's rule (the last at or before it, GameKillAfter), to check a replay's credits
+        if (opts.ContainsKey("pair"))
+        {
+            var ks = feed.Where(x => x.Ev is KinahLedger.Packets.FightEvent { Kind: KinahLedger.Packets.FightKind.Kill } kf && kf.Flags.HasFlag(KinahLedger.Packets.FightFlags.Mine)
+                && !kf.Flags.HasFlag(KinahLedger.Packets.FightFlags.VictimMe) && kf.Flags.HasFlag(KinahLedger.Packets.FightFlags.VictimMonster)).Select(x => (x.At, ((KinahLedger.Packets.FightEvent)x.Ev).MonsterId)).ToList();
+            foreach (var (at, ev) in feed)
+                if (ev is KinahLedger.Packets.CurrencyChange { First: false, Delta: > 0 } c && c.What is KinahLedger.Packets.CurrencyKind.Kinah or KinahLedger.Packets.CurrencyKind.BoundKinah)
+                {
+                    var k = ks.LastOrDefault(x => (x.At - c.At).TotalSeconds <= Session.SessionEngine.GameKillAfter);
+                    // and the nearest monster kill of anyone's (a party's kill pays its share in the same moment)
+                    var any = feed.Where(x => x.Ev is KinahLedger.Packets.FightEvent { Kind: KinahLedger.Packets.FightKind.Kill } af && af.Flags.HasFlag(KinahLedger.Packets.FightFlags.VictimMonster) && Math.Abs((x.At - c.At).TotalSeconds) <= 1)
+                        .OrderBy(x => Math.Abs((x.At - c.At).TotalMilliseconds)).Select(x => (x.At, (KinahLedger.Packets.FightEvent)x.Ev)).FirstOrDefault();
+                    Console.WriteLine($"kinah {c.At.ToLocalTime():yyyy-MM-dd HH:mm:ss.fff} +{c.Delta} " + (k.At == default || (c.At - k.At).TotalSeconds > Session.SessionEngine.TargetGraceSeconds ? "no kill"
+                        : $"kill {k.At.ToLocalTime():HH:mm:ss.fff} ({(k.At - c.At).TotalMilliseconds:+0;-0} ms) {k.MonsterId} {EnemyIds.Name(k.MonsterId) ?? "not known"}")
+                        + (any.Item2 == null ? "" : $" · any kill {(any.At - c.At).TotalMilliseconds:+0;-0} ms {any.Item2.MonsterId} {any.Item2.Flags}"));
+                }
+                // an item's rise and the monster souls in the same update: a soul is its kill's, so it says whose drop came with it
+                else if (ev is List<KinahLedger.Packets.ItemChange> rows && rows.Any(r => !ItemDictionary.IsMonsterSoul(r.ItemId) && (r.First || r.Delta > 0)))
+                {
+                    var souls = rows.Where(r => ItemDictionary.IsMonsterSoul(r.ItemId) && (r.First || r.Delta > 0)).Select(r => r.ItemId).Distinct();
+                    var k = ks.LastOrDefault(x => (x.At - at).TotalSeconds <= Session.SessionEngine.GameKillAfter);
+                    Console.WriteLine($"items {at.ToLocalTime():yyyy-MM-dd HH:mm:ss.fff} {string.Join(", ", rows.Where(r => !ItemDictionary.IsMonsterSoul(r.ItemId) && (r.First || r.Delta > 0)).Select(r => $"{r.ItemId}+{(r.First ? r.Total : r.Delta)}"))} · souls {string.Join(",", souls)}"
+                        + (k.At == default || (at - k.At).TotalSeconds > Session.SessionEngine.TargetGraceSeconds ? "" : $" · last kill {k.At.ToLocalTime():HH:mm:ss.fff} {k.MonsterId} {EnemyIds.Name(k.MonsterId) ?? "not known"}"));
+                }
+        }
+        for (int i = 0; i < feed.Count; i++)
+        {
+            if (feed[i].Ev is not KinahLedger.Packets.FightEvent { Kind: KinahLedger.Packets.FightKind.Kill } f || !f.Flags.HasFlag(KinahLedger.Packets.FightFlags.VictimMonster) || f.MonsterId == 0) continue;
+            if (!f.Flags.HasFlag(KinahLedger.Packets.FightFlags.Mine) && !f.Flags.HasFlag(KinahLedger.Packets.FightFlags.NoKiller)) continue;
+            // the soul that came with it: a monster soul going up in the next second and a half
+            var souls = new List<long>();
+            for (int j = i + 1; j < feed.Count && (feed[j].At - f.At).TotalSeconds <= 1.5; j++)
+                if (feed[j].Ev is List<KinahLedger.Packets.ItemChange> rows)
+                    souls.AddRange(rows.Where(r => ItemDictionary.IsMonsterSoul(r.ItemId) && (r.First || r.Delta > 0)).Select(r => r.ItemId));
+            kills.Add((f.At, f.MonsterId, f.Flags, souls.Distinct().ToList()));
+            if (opts.ContainsKey("each")) Console.WriteLine($"kill {f.At.ToLocalTime():yyyy-MM-dd HH:mm:ss.f} {f.MonsterId} {(f.Flags.HasFlag(KinahLedger.Packets.FightFlags.Mine) ? "mine" : "nokiller")} {string.Join(",", souls.Distinct())}");
+        }
+        foreach (var g in kills.GroupBy(k => k.Id).OrderByDescending(g => g.Count()))
+            Console.WriteLine($"monster {g.Key}: {g.Count()} kills ({g.Count(k => k.Flags.HasFlag(KinahLedger.Packets.FightFlags.Mine))} named the player) · {EnemyIds.Name(g.Key) ?? "not known"} · souls {string.Join(",", g.SelectMany(k => k.Souls).GroupBy(x => x).OrderByDescending(x => x.Count()).Select(x => $"{x.Key}x{x.Count()}"))}");
+        int mine = kills.Count(k => k.Flags.HasFlag(KinahLedger.Packets.FightFlags.Mine));
+        int named = kills.Count(k => k.Flags.HasFlag(KinahLedger.Packets.FightFlags.Mine) && EnemyIds.Name(k.Id) != null);
+        Console.WriteLine($"{kills.Count} monster kills ({mine} named the player), {kills.Select(k => k.Id).Distinct().Count()} monster numbers; the player's kills named: {named} of {mine}");
         return 0;
     }
 
@@ -1722,9 +1798,17 @@ options: --process aion[,other]");
                 Console.WriteLine($"  garbled loot line {gline,-30} -> {ggot}  {(ggot == gexpect ? "ok" : "MISMATCH, expected " + gexpect)}");
             }
         }
+        // a Kina line whose word the read lost ("Acquired 89 (Bound).", 2026-12-11 15:02:21 while a run was being left): no name, no item
+        {
+            var gp0 = new ChatParser(items) { InRun = () => true };
+            var nevs = gp0.Parse("Acquired 89 (Bound).", DateTime.UtcNow).Select(e => Describe(e, items)).ToList();
+            var ngot = nevs.Count == 0 ? "(nothing)" : string.Join("; ", nevs);
+            ok &= ngot == "(nothing)";
+            Console.WriteLine($"  a line with no name in a run    Acquired 89 (Bound). -> {ngot}  {(ngot == "(nothing)" ? "ok" : "MISMATCH, expected (nothing)")}");
+        }
         // a name partly hidden (something over the chat, the line cut at the edge): its closest item, when only one fits
         {
-            var gp2 = new ChatParser(items) { Likely = () => new[] { "Spiritstone", "Raw Leather" } };
+            var gp2 =new ChatParser(items) { Likely = () => new[] { "Spiritstone", "Raw Leather" } };
             string G(string line) { var evs = gp2.Parse(line, DateTime.UtcNow).ToList(); return evs.Count == 0 ? "(nothing)" : string.Join("; ", evs.Select(e2 => Describe(e2, items) + (e2.Via.Length > 0 ? " [" + e2.Via + "]" : ""))); }
             foreach (var (gname, gline, gwant) in new[] {
                 ("end hidden, a likely item", "Spiritst acquired.", "Spiritstone ×1 [guessed]"),

@@ -20,6 +20,9 @@ public static partial class WpfApp
     /// time of day (the capture's own day) the recording's pace starts at; before it, it goes through as fast as it can (a
     /// slow stretch an hour into a recording is reached at once). <paramref name="tab"/>: the Parser page's tab to time.
     /// </summary>
+    /// <summary>The CPU the calling thread (the window's) has used, in seconds.</summary>
+    static double WindowThreadCpu() => UiThreadMs() / 1000;
+
     public static int ParserLatencyReplay(Settings settings, List<string> files, string mode, double minutes, int port, TimeSpan? from = null, string? tab = null)
     {
         if (NativeDecoder.Version < 4) { Console.WriteLine($"this build's decoder reads no fights for the Parser (interface version {NativeDecoder.Version}); put a version 4 klnet.dll beside the exe"); return 1; }
@@ -133,6 +136,7 @@ public static partial class WpfApp
             finally { done = true; }
         }) { IsBackground = true, Name = "packet reading (replay)", Priority = ThreadPriority.BelowNormal };
         feeder.Start();
+        double cpu0 = WindowThreadCpu(); var wall = Stopwatch.StartNew();
         // the window's own loop runs meanwhile; the session's pass part (the stale check, a fight's end) each second, as live
         var frame = new System.Windows.Threading.DispatcherFrame();
         var tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -141,6 +145,7 @@ public static partial class WpfApp
         tick.Start();
         System.Windows.Threading.Dispatcher.PushFrame(frame);
         DoEvents();
+        double cpu = WindowThreadCpu() - cpu0, wallS = wall.Elapsed.TotalSeconds;
         System.Windows.Media.CompositionTarget.Rendering -= onFrame;
         var (p50, p95, max, n) = MainWindow.ParserLatencyStats.Stats();
         Console.WriteLine($"events: {bossEvents:N0} boss events, {killEvents:N0} kill events, {gaps} gaps, over {fedSeconds:0} s at the recordings' pace; {BossParser.Name(parser.Mode)} kept {kept.Count} records");
@@ -149,10 +154,11 @@ public static partial class WpfApp
         var (d50, d95, dmax, dn) = MainWindow.MeterDrawStats.Stats();
         var (g50, g95, gmax, gn) = frameGaps.Stats();
         Console.WriteLine($"meter draws ({dn:N0}, the window's own time): median {d50:0.0} ms, 95th percentile {d95:0.0} ms, worst {dmax:0.0} ms; frames: {frames / Math.Max(1, frameClock.Elapsed.TotalSeconds):0} a second, gap median {g50:0.0} ms, 95th percentile {g95:0.0} ms, worst {gmax:0} ms");
+        Console.WriteLine($"window thread: {cpu:0.0} s of CPU over {wallS:0} s, {cpu / Math.Max(1, wallS):0.000} cores");
         if (MainWindow.PageProfile)
         {
             int b = Math.Max(1, MainWindow.PageBuilds); var p = MainWindow.PageMs;
-            Console.WriteLine($"page builds {MainWindow.PageBuilds:N0}, a build: head {p[0] / b:0.0} ms, fight {p[1] / b:0.0} ms, list {p[2] / b:0.0} ms, layout {p[3] / b:0.0} ms; graphs drawn {ParserGraphs.Draws:N0}x ({ParserGraphs.DrawMs:0} ms), their data {ParserGraphs.DataMs:0} ms");
+            Console.WriteLine($"page builds {MainWindow.PageBuilds:N0}, a build: head {p[0] / b:0.0} ms, fight {p[1] / b:0.0} ms, list {p[2] / b:0.0} ms, layout {p[3] / b:0.0} ms; graphs drawn {ParserGraphs.Draws:N0}x ({ParserGraphs.DrawMs:0} ms), their data {ParserGraphs.DataMs:0} ms; the fight set in place {MainWindow.LiveSetInPlace:N0}x, its strip built {MainWindow.LiveStripBuilds:N0}x, its table built {ParserCommand.LiveGroup.Builds:N0}x and set {ParserCommand.LiveGroup.Updates:N0}x (its rows moved {ParserCommand.Reorders:N0}x)");
         }
         hud.Close();
         w.Close();

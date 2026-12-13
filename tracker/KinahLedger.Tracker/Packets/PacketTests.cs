@@ -34,6 +34,84 @@ public static class PacketTests
             Check(wg.SequenceEqual(B(0, 10)), "...across the sequence number rolling over");
         }
 
+        // which enemy a kill was, by the game's monster number (Data/EnemyIds.cs, 2026-12-13): its Kinah and drop go to it
+        // whatever the target bar last said, two kills a moment apart each keep their own, a number not known yet leaves its
+        // pickups to the target bar, and a pair is learnt from three agreeing target bar reads at kills, kept across restarts
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "kinah-enemy-ids-test"); Directory.CreateDirectory(dir);
+            var learnt = Path.Combine(dir, "enemy-ids.json"); File.Delete(learnt);
+            EnemyIds.PathOverride = learnt; EnemyIds.Reset();
+            EnemyIds.TableForTest(new() { [2100006] = "Cairn Tog", [2100015] = "Splendent Hill Sparkie", [2100009] = "Gentle Papis" });
+            var t0 = DateTime.UtcNow.AddSeconds(-200);
+            var clock = t0; PacketClock.Fixed = () => clock;
+            try
+            {
+                var items = ItemDictionary.LoadOrEmpty(settings.ItemsFile);
+                long stone = items.Find("Refining Stone") ?? 0;
+                var reader = new PacketReader(); reader.ReadingForTest();
+                reader.AmountForTest(CurrencyKind.Kinah, 1_000_000, t0.AddSeconds(-10));
+                var s = new TrackerSession(null, settings, items, "Test") { Packets = reader };
+                s.ApplyZone("Eastern Cantas Valley", t0);
+                long kinah = 1_000_000;
+                void At(double sec) { clock = t0.AddSeconds(sec); reader.ReadingForTest(); s.DrainPacketsForTest(); }
+                void Kill(double sec, uint id) => reader.FightsForTest(new FightEvent(t0.AddSeconds(sec), FightKind.Kill, FightFlags.Mine | FightFlags.VictimMonster, 1, 2, id, 0, 0, "", ""));
+                void Pay(double sec, long n) { kinah += n; reader.AmountForTest(CurrencyKind.Kinah, kinah, t0.AddSeconds(sec)); }
+                string Who(DateTime at, long n) => s.Engine.CreditedTo(at, n) ?? "nobody";
+                // the target bar last read Gentle Papis; the game says the kill was a Cairn Tog
+                s.Engine.SetTarget("Gentle Papis", t0.AddSeconds(0.5));
+                Kill(1, 2100006); Pay(1, 301); At(1.1);
+                reader.ItemsForTest(new ItemChange(t0.AddSeconds(1.3), stone, ItemOp.Changed, 5, 1, 10, false, 9001, 1, false)); At(1.9); At(4.5);
+                var tog = s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Cairn Tog");
+                Check(Who(t0.AddSeconds(1), 301) == "Cairn Tog" && tog?.Drops.GetValueOrDefault(stone) == 1 && s.Engine.MobSnapshot().All(m => m.Name != "Gentle Papis"),
+                    $"enemies: a kill's Kinah and drop go to the enemy the game named (Kinah to {Who(t0.AddSeconds(1), 301)}, Refining Stone to {(tog?.Drops.GetValueOrDefault(stone) == 1 ? "Cairn Tog" : "someone else")}), not the target bar's Gentle Papis");
+                // two kills a fifth of a second apart, both drained at once: each Kinah to its own kill
+                Kill(20, 2100006); Pay(20, 302); Kill(20.2, 2100015); Pay(20.2, 303); At(20.4);
+                Check(Who(t0.AddSeconds(20), 302) == "Cairn Tog" && Who(t0.AddSeconds(20.2), 303) == "Splendent Hill Sparkie",
+                    $"...two kills a moment apart each keep their own Kinah: {Who(t0.AddSeconds(20), 302)}, {Who(t0.AddSeconds(20.2), 303)}");
+                // the Sparkie's soul line comes 1.5 s later: one kill of the Sparkie, its Kinah stays
+                s.CommitForTest(new CurrencyGained(t0.AddSeconds(21.7), "Soul Points", 5, "Sparkie") { Via = "chat" }); At(21.8);
+                var sp = s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Splendent Hill Sparkie");
+                Check(sp is { Kills: 1, Kinah: 303, CurrencyLines: 1 } && Who(t0.AddSeconds(20.2), 303) == "Splendent Hill Sparkie",
+                    $"...the kill's soul line is that kill's, its Kinah where the game put it: Sparkie {sp?.Kills} kill, {sp?.Kinah:N0} Kinah, {sp?.CurrencyLines} soul line");
+                Check(s.GameNamesEnemies(clock), "...three named kills in a zone: the game names the enemies there (the target bar's names and the nameplates not read)");
+                // a number not known: its Kinah goes to the target bar's enemy, and the screen reads the enemies again
+                s.Engine.SetTarget("Gentle Papis", t0.AddSeconds(39.5));
+                Kill(40, 2199999); Pay(40, 304); At(40.2);
+                Check(Who(t0.AddSeconds(40), 304) == "Gentle Papis" && !s.GameNamesEnemies(clock) && s.GameUnnamedKills == 1,
+                    $"...a kill of a number not known yet leaves its Kinah to the target bar ({Who(t0.AddSeconds(40), 304)}), and the screen reads the enemies again");
+                // a Kinah rise counted before its kill came in (one update, drained between the two): the kill takes it back
+                Kill(59, 2100006); At(59.1); Pay(59.6, 305); At(59.65); Kill(59.6, 2100015); At(59.7);
+                Check(Who(t0.AddSeconds(59.6), 305) == "Splendent Hill Sparkie", $"...a kill that comes in after its Kinah takes it: {Who(t0.AddSeconds(59.6), 305)}, not the Cairn Tog killed 0.6 s before");
+                // Kinah with no kill of the player's at that moment is the target bar's, as before, not the last kill's
+                s.Engine.SetTarget("Gentle Papis", t0.AddSeconds(69.5)); Kill(68, 2100006); At(68.1); Pay(70, 306); At(70.1);
+                Check(Who(t0.AddSeconds(70), 306) == "Gentle Papis", $"...Kinah two seconds after a kill isn't that kill's: {Who(t0.AddSeconds(70), 306)}");
+                // a drop goes to the kill whose soul came in its update, though another kill came between
+                Kill(80, 2100006); Kill(80.4, 2100015); At(80.45);
+                reader.ItemsForTest(new ItemChange(t0.AddSeconds(80.5), stone, ItemOp.Changed, 5, 1, 12, false, 9002, 2, false),
+                    new ItemChange(t0.AddSeconds(80.5), 534660160, ItemOp.Changed, 77, 1, 40, false, 9002, 2, false));
+                At(80.6); At(84);
+                Check(s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Cairn Tog")?.Drops.GetValueOrDefault(stone) == 2 && s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Splendent Hill Sparkie")?.Drops.GetValueOrDefault(stone) is null or 0,
+                    $"...a drop with a kill's soul in its update is that kill's, not the next one's (Cairn Tog's stones {s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Cairn Tog")?.Drops.GetValueOrDefault(stone)})");
+                // a pet crystal line goes to the kill of the Kina line just before it in the chat, not the last kill at the read
+                Kill(90, 2100015); Pay(90, 307); Kill(90.5, 2100006); Pay(90.5, 308); At(90.6);
+                int spC = s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Splendent Hill Sparkie")?.Crystals ?? 0, togC = s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Cairn Tog")?.Crystals ?? 0;
+                s.CommitForTest(new KinahChanged(t0.AddSeconds(92), 307, false) { Via = "chat" });
+                s.CommitForTest(new PetCrystal(t0.AddSeconds(92), "Natura Soul Crystal", 1) { Via = "chat" });
+                s.CommitForTest(new KinahChanged(t0.AddSeconds(92), 308, false) { Via = "chat" }); At(92.1);
+                int spC2 = s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Splendent Hill Sparkie")?.Crystals ?? 0, togC2 = s.Engine.MobSnapshot().FirstOrDefault(m => m.Name == "Cairn Tog")?.Crystals ?? 0;
+                Check(spC2 == spC + 1 && togC2 == togC, $"...a crystal line is the kill of the Kina line before it: Sparkie +{spC2 - spC}, Cairn Tog +{togC2 - togC}");
+                // learning: three agreeing reads name it, two more that disagree drop it again (3 of 5 is under three quarters)
+                EnemyIds.Vote(2199999, "Gentle Papis"); var one = EnemyIds.Vote(2199999, "Gentle Papis"); var two = EnemyIds.Vote(2199999, "Gentle Papis");
+                EnemyIds.Reset();
+                var kept = EnemyIds.Name(2199999);
+                EnemyIds.Vote(2199999, "Cairn Tog"); var three = EnemyIds.Vote(2199999, "Cairn Tog");
+                var shipped = EnemyIds.Vote(2100006, "Gentle Papis");
+                Check(one == null && two == "Gentle Papis" && kept == "Gentle Papis" && three == null && EnemyIds.Name(2199999) == null && shipped == "Cairn Tog",
+                    $"...a pair is learnt from three agreeing target bar reads ({one ?? "none"}, then {two ?? "none"}), kept across a restart ({kept ?? "lost"}), dropped when the reads disagree ({three ?? "dropped"}); the built-in table takes no votes ({shipped})");
+            }
+            finally { PacketClock.Fixed = null; EnemyIds.TableForTest(null); EnemyIds.PathOverride = null; EnemyIds.Reset(); }
+        }
+
         // the party finder (the decoder's version 11): the Applicants window's list, through the reader as the decoder hands them
         {
             var reader = new PacketReader();
