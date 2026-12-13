@@ -468,7 +468,8 @@ public sealed partial class TrackerSession
     }
 
     /// <summary>
-    /// Inside an event run, an inventory update is the run's by the game's own item data (2026-11-15, Steven: "all shugo
+    /// Inside an event, expedition or Transcendence run (expeditions since 1.0.75: InstanceLog.TableGameLocked), an inventory
+    /// update is the run's by the game's own item data (2026-11-15, Steven: "all shugo
     /// festival runs right now are requiring review - it shouldn't.... fix it based on packets"): each item that went up,
     /// bound or not by its id (a bound item has its own), with an id the item list lacks or a stack first seen kept as not
     /// known. This comes before the pickup gate, which leaves an update out with a reward screen open or the chat calling it
@@ -478,7 +479,7 @@ public sealed partial class TrackerSession
     /// </summary>
     void GameRewards(PacketReader p, ItemBatch b)
     {
-        if (Instances.CurrentKind != "Event" || !p.ReadsItemsAt(b.At)) return;
+        if (!Instances.GameRewardsRun || !p.ReadsItemsAt(b.At)) return;
         if (b.Fell) { CrashLog.Note($"packets: an update with something going down inside {Instances.Open}: not the run's rewards"); return; }
         var rises = new List<(long Id, long Count, bool Bound, bool Listed, bool FirstSeen, string Name)>();
         foreach (var (gid, n, unknown) in b.Net())
