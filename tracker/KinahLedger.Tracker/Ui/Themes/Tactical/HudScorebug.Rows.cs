@@ -284,44 +284,84 @@ sealed partial class HudScorebug
             }
         }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the quiet line, the brushes and glows, the crowding
+        // rule's measures and the LEDs were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        (bool You, Color Rank, bool RankLight)? _plateAt;
+        Color? _colAt;
+        int _subAt = -1;
+        TextBlock? _cpT;
+        (Color Col, bool Healer, double HealBar)? _ledsAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public override void Set(MeterMember m, MeterContext c, bool fresh)
         {
             M = m;
             if (_expanded != c.Expanded) { _expanded = c.Expanded; Words.ColumnDefinitions[4].Width = new GridLength(c.Expanded ? _moreW : 0); }
             var col = m.ClassColor;
-            _ground.Background = m.You ? Tac.Grad(false, (Tac.A(RedC, .32), 0), (Tac.A(RedC, .08), 1)) : Frozen(Tac.A(Colors.White, .025));
-            _ground.BorderBrush = Frozen(Tac.A(RedC, .8)); _ground.BorderThickness = new Thickness(0, m.You ? 1 : 0, 0, m.You ? 1 : 0);
-            _rc = RankColor(m); if (_rc == SlateC) _rc = Color.FromRgb(0x23, 0x27, 0x2F);
-            _rankArt.InvalidateVisual();
+            var rc = RankColor(m);
+            var plate = (m.You, rc, rc == SlateC || m.You);
+            if (_plateAt != plate)
+            {
+                _plateAt = plate;
+                _ground.Background = m.You ? Tac.Grad(false, (Tac.A(RedC, .32), 0), (Tac.A(RedC, .08), 1)) : Frozen(Tac.A(Colors.White, .025));
+                _ground.BorderBrush = Frozen(Tac.A(RedC, .8)); _ground.BorderThickness = new Thickness(0, m.You ? 1 : 0, 0, m.You ? 1 : 0);
+                _rc = rc; if (_rc == SlateC) _rc = Color.FromRgb(0x23, 0x27, 0x2F);
+                _rankArt.InvalidateVisual();
+                _rankT.Foreground = Frozen(rc == SlateC || m.You ? Colors.White : InkC0);
+                _dps.Foreground = Frozen(m.You ? Color.FromRgb(0xFF, 0xE3, 0xA3) : Colors.White);
+                _dps.Effect = Glow(8, 0, .5, m.You ? Amber : Colors.White);
+            }
             _rankT.Text = m.RankText();
-            _rankT.Foreground = Frozen(RankColor(m) == SlateC || m.You ? Colors.White : InkC0);
-            _stripe.Background = Tac.Grad(true, (Tac.Mix(col, Colors.White, .3), 0), (col, 1));
-            _stripe.Effect = Glow(6, 0, .8, col);
+            if (_colAt != col)
+            {
+                _colAt = col;
+                _stripe.Background = Tac.Grad(true, (Tac.Mix(col, Colors.White, .3), 0), (col, 1));
+                _stripe.Effect = Glow(6, 0, .8, col);
+                _leds.Effect = Glow(9, 0, .7, col);
+            }
             _name.Text = Up(m.Name);
-            // the quiet line: Combat Power, deaths, the TOP marks (to their glyphs short of room)
-            _sub.Children.Clear(); _keep.Clear(); _give.Clear();
-            TextBlock Small(string s, Color cl, FontWeight fw, string? tag = null) { var t = C(s, 10, cl, fw, Semi); t.Margin = new Thickness(0, 0, 6, 0); t.Tag = tag; _sub.Children.Add(t); return t; }
-            TextBlock? cp = m.Cp.Length > 0 ? Small(m.Cp, Quiet, FontWeights.SemiBold) : null;
-            if (m.Deaths > 0) _keep.Add(Small(m.Deaths > 1 ? "✕" + m.Deaths : "✕", Coral, FontWeights.Bold));
-            if (m.TopDps) { var f = Small("★ " + Up(L.T("TOP DPS")), Amber, FontWeights.Bold, "top-dps"); var s = Small("★", Amber, FontWeights.Bold, "top-dps"); s.ToolTip = L.T("Top DPS"); _give.Add((f, s)); }
-            if (m.TopHeals) { var f = Small("✚ " + Up(L.T("TOP HEALS")), Mint, FontWeights.Bold, "top-heals"); var s = Small("✚", Mint, FontWeights.Bold, "top-heals"); s.ToolTip = L.T("Top heals"); _give.Add((f, s)); }
-            if (cp != null) _give.Add((cp, null));
-            _subHost.Visibility = _sub.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the quiet line: Combat Power, deaths, the TOP marks (to their glyphs short of room); made again only when what it
+            // holds changes, the CP set in place
+            int sub = RowDraw.Marks(m) * 2 + (m.Cp.Length > 0 ? 1 : 0);
+            if (sub != _subAt)
+            {
+                _subAt = sub;
+                _sub.Children.Clear(); _keep.Clear(); _give.Clear();
+                TextBlock Small(string s, Color cl, FontWeight fw, string? tag = null) { var t = C(s, 10, cl, fw, Semi); t.Margin = new Thickness(0, 0, 6, 0); t.Tag = tag; _sub.Children.Add(t); return t; }
+                _cpT = m.Cp.Length > 0 ? Small(m.Cp, Quiet, FontWeights.SemiBold) : null;
+                if (m.Deaths > 0) _keep.Add(Small(m.Deaths > 1 ? "✕" + m.Deaths : "✕", Coral, FontWeights.Bold));
+                if (m.TopDps) { var f = Small("★ " + Up(L.T("TOP DPS")), Amber, FontWeights.Bold, "top-dps"); var s = Small("★", Amber, FontWeights.Bold, "top-dps"); s.ToolTip = L.T("Top DPS"); _give.Add((f, s)); }
+                if (m.TopHeals) { var f = Small("✚ " + Up(L.T("TOP HEALS")), Mint, FontWeights.Bold, "top-heals"); var s = Small("✚", Mint, FontWeights.Bold, "top-heals"); s.ToolTip = L.T("Top heals"); _give.Add((f, s)); }
+                if (_cpT != null) _give.Add((_cpT, null));
+                _subHost.Visibility = _sub.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (_cpT != null) _cpT.Text = m.Cp;
             // the bar
             _healer = m.Heal.Length > 0;
-            double healAll = c.E.Members.Sum(f => (double)f.HealingEffective), healTop = c.E.Members.Select(f => (double)f.HealingEffective).DefaultIfEmpty(0).Max();
+            double healAll = 0, healTop = 0;
+            foreach (var f in c.E.Members) { double h = f.HealingEffective; healAll += h; healTop = Math.Max(healTop, h); }
             _healBar = _healer && healTop > 0 && healAll > 0 ? Math.Clamp(m.HealShare / (healTop / healAll), 0, 1) : 0;
             _heal.Text = _healer ? "+" + m.Heal : "";
             _healBox.Visibility = _healer ? Visibility.Visible : Visibility.Collapsed;
-            _leds.Effect = Glow(9, 0, .7, col);
             _dps.Text = m.Figure; _dps.FontSize = m.CpOnly ? 16 : 20;
-            _dps.Foreground = Frozen(m.You ? Color.FromRgb(0xFF, 0xE3, 0xA3) : Colors.White);
-            _dps.Effect = Glow(8, 0, .5, m.You ? Amber : Colors.White);
             _pct.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : ""; _crit.Text = c.Expanded ? m.Crit : "";
-            Refit?.Invoke();
-            SlideBar(_leds, c, "bar", Tac.BarOf(m, c), v => { Bar = v; _leds.InvalidateVisual(); });
-            _leds.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed or the line's room did (the row's width
+            // calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, _subHost.ActualWidth, true, RowWords.None))
+            {
+                if (_subHost.ActualWidth <= 0) _fitIn.Forget();
+                Refit?.Invoke();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == Bar) return; Bar = v; _leds.InvalidateVisual(); };
+            double share = Tac.BarOf(m, c);
+            if (c.Moves) Motion.Slide(_leds, _barKey!, share, _applyBar); else _applyBar(share);   // (TacticalLook.SlideBar, its key kept)
+            // the LEDs drawn again for what they show besides the bar (the slide draws the bar)
+            var leds = (col, _healer, _healBar);
+            if (_ledsAt != leds) { _ledsAt = leds; _leds.InvalidateVisual(); }
         }
 
         void DrawLeds(DrawingContext dc, Size s)

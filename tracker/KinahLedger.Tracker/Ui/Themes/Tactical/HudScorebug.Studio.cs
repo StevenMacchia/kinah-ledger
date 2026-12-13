@@ -215,32 +215,71 @@ sealed partial class HudScorebug
             VerticalAlignment = VerticalAlignment.Center, Tag = tag, Child = C(s, 9.5, fg, FontWeights.Bold, Semi),
         };
 
+        // what this row last set (2026-12-13: a set sets only what changed; the line's parts, the card's glow, the crowding
+        // rule's measures and the card were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        (Color Rank, bool Light)? _rankAt;
+        int _lineAt = -1;
+        TextBlock? _cpT, _healT;
+        bool? _youAt;
+        (Color Tone, bool You)? _cardAt;
+        string? _nameAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public override void Set(MeterMember m, MeterContext c, bool fresh)
         {
             M = m;
             if (_expanded != c.Expanded) { _expanded = c.Expanded; _top.ColumnDefinitions[2].Width = new GridLength(c.Expanded ? _moreW : 0); }
-            _rc = m.You ? RedC : RankColor(m) == SlateC ? Color.FromRgb(0x2A, 0x2E, 0x38) : RankColor(m);
-            _rankArt.InvalidateVisual();
+            var rc = RankColor(m);
+            _rc = m.You ? RedC : rc == SlateC ? Color.FromRgb(0x2A, 0x2E, 0x38) : rc;
+            var rank = (_rc, rc == SlateC || m.You);
+            if (_rankAt != rank)
+            {
+                _rankAt = rank;
+                _rankArt.InvalidateVisual();
+                _rankT.Foreground = Frozen(rank.Item2 ? Colors.White : InkC0);
+            }
             _rankT.Text = m.RankText();
-            _rankT.Foreground = Frozen(RankColor(m) == SlateC || m.You ? Colors.White : InkC0);
-            if (_cls != m.Class + "|" + m.Name) { _cls = m.Class + "|" + m.Name; _iconHost.Child = ThemeText.Icon(m.Class, 18, m.Name); }
+            if (_cls != m.Class || _nameAt != m.Name) { _cls = m.Class; _nameAt = m.Name; _iconHost.Child = ThemeText.Icon(m.Class, 18, m.Name); }
             _name.Text = m.Name;
-            _line.Children.Clear(); _keep.Clear(); _give.Clear();
-            _line.Children.Add(_name);
-            TextBlock Small(string s, Color col) { var t = C(s, 11, col, FontWeights.SemiBold, Semi); t.Margin = new Thickness(6, 2, 0, 0); _line.Children.Add(t); return t; }
-            var cp = m.Cp.Length > 0 ? Small(m.Cp, PaperSub) : null;
-            if (m.Heal.Length > 0) { var h = Small("+" + m.Heal, Color.FromRgb(0x0F, 0x8A, 0x4F)); h.FontWeight = FontWeights.Bold; h.Tag = "heal-figures"; _keep.Add(h); }
-            if (m.Deaths > 0) { var d = Tag(m.Deaths > 1 ? "✕" + m.Deaths : "✕", Color.FromRgb(0xD6, 0x25, 0x38), Colors.White); _line.Children.Add(d); _keep.Add(d); }
-            if (m.TopDps) { var f = Tag(Up(L.T("TOP DPS")), GoldTab, InkC0, "top-dps"); var s = Tag("★", GoldTab, InkC0, "top-dps"); s.ToolTip = L.T("Top DPS"); _line.Children.Add(f); _line.Children.Add(s); _give.Add((f, s)); }
-            if (m.TopHeals) { var f = Tag(Up(L.T("TOP HEALS")), Color.FromRgb(0x1F, 0xB8, 0x6A), Colors.White, "top-heals"); var s = Tag("✚", Color.FromRgb(0x1F, 0xB8, 0x6A), Colors.White, "top-heals"); s.ToolTip = L.T("Top heals"); _line.Children.Add(f); _line.Children.Add(s); _give.Add((f, s)); }
-            if (cp != null) _give.Add((cp, null));
+            // the line's parts, made again only when what it holds changes (the CP and the healing set in place)
+            int line = RowDraw.Marks(m) * 4 + (m.Cp.Length > 0 ? 1 : 0) + (m.Heal.Length > 0 ? 2 : 0);
+            if (line != _lineAt)
+            {
+                _lineAt = line;
+                _line.Children.Clear(); _keep.Clear(); _give.Clear();
+                _line.Children.Add(_name);
+                TextBlock Small(string s, Color col) { var t = C(s, 11, col, FontWeights.SemiBold, Semi); t.Margin = new Thickness(6, 2, 0, 0); _line.Children.Add(t); return t; }
+                _cpT = m.Cp.Length > 0 ? Small(m.Cp, PaperSub) : null;
+                _healT = null;
+                if (m.Heal.Length > 0) { var h = Small("+" + m.Heal, Color.FromRgb(0x0F, 0x8A, 0x4F)); h.FontWeight = FontWeights.Bold; h.Tag = "heal-figures"; _keep.Add(h); _healT = h; }
+                if (m.Deaths > 0) { var d = Tag(m.Deaths > 1 ? "✕" + m.Deaths : "✕", Color.FromRgb(0xD6, 0x25, 0x38), Colors.White); _line.Children.Add(d); _keep.Add(d); }
+                if (m.TopDps) { var f = Tag(Up(L.T("TOP DPS")), GoldTab, InkC0, "top-dps"); var s = Tag("★", GoldTab, InkC0, "top-dps"); s.ToolTip = L.T("Top DPS"); _line.Children.Add(f); _line.Children.Add(s); _give.Add((f, s)); }
+                if (m.TopHeals) { var f = Tag(Up(L.T("TOP HEALS")), Color.FromRgb(0x1F, 0xB8, 0x6A), Colors.White, "top-heals"); var s = Tag("✚", Color.FromRgb(0x1F, 0xB8, 0x6A), Colors.White, "top-heals"); s.ToolTip = L.T("Top heals"); _line.Children.Add(f); _line.Children.Add(s); _give.Add((f, s)); }
+                if (_cpT != null) _give.Add((_cpT, null));
+            }
+            if (_cpT != null) _cpT.Text = m.Cp;
+            if (_healT != null) _healT.Text = "+" + m.Heal;
             _dps.Text = m.Figure; _dps.FontSize = m.CpOnly ? 16 : 19;
             _pct.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : ""; _crit.Text = c.Expanded ? m.Crit : "";
-            _card.Effect = m.You ? Glow(14, 2, .6, RedC) : Glow(10, 3, .45);
-            Refit?.Invoke();
-            SlideBar(_card, c, "bar", Tac.BarOf(m, c), v => { Bar = v; _card.InvalidateVisual(); });
-            _card.InvalidateVisual();
+            if (_youAt != m.You) { _youAt = m.You; _card.Effect = m.You ? Glow(14, 2, .6, RedC) : Glow(10, 3, .45); }
+            // the crowding rule, worked out again only when what it measures changed or the line's room did (the row's width
+            // calls it itself)
+            bool tabular = (_cpT == null || RowDraw.Tabular(_cpT)) && (_healT == null || RowDraw.Tabular(_healT));
+            if (_fitIn.Changed(m, c.Expanded, _lineHost.ActualWidth, tabular, RowWords.Heal, healLike: _healT))
+            {
+                if (_lineHost.ActualWidth <= 0) _fitIn.Forget();
+                Refit?.Invoke();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == Bar) return; Bar = v; _card.InvalidateVisual(); };
+            double share = Tac.BarOf(m, c);
+            if (c.Moves) Motion.Slide(_card, _barKey!, share, _applyBar); else _applyBar(share);   // (TacticalLook.SlideBar, its key kept)
+            // the card drawn again for what it shows besides the band (the slide draws that)
+            var card = (m.ClassColor, m.You);
+            if (_cardAt != card) { _cardAt = card; _card.InvalidateVisual(); }
         }
 
         void DrawCard(DrawingContext dc, Size s)

@@ -846,6 +846,7 @@ sealed partial class HudSticker : WackyLook, IThemeCard
 
         Grid _words = null!;
         bool _cpWanted;
+        string? _detailAt;
         void Crowd() => WkCard.Crowd(_words, _root.ActualWidth, _cp, _cpWanted, on => _share.Visibility = on ? Visibility.Visible : Visibility.Hidden, _detail, Stack);
 
         /// <summary>
@@ -865,6 +866,13 @@ sealed partial class HudSticker : WackyLook, IThemeCard
             _topText.FontSize = on ? 7.5 : 8.5; _topText.LineHeight = on ? 8.5 : 10;
         }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the brushes, the detail's words and the crowding
+        // rule's measures were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        bool? _youAt;
+        Color? _tapeAt;
+        static readonly SolidColorBrush PinkB = Wk.S(Pink), StampInk = Wk.S(KC), TopDpsB = Wk.S(Gold2), TopHealsB = Wk.S(GoC);
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             bool odd = m.Rank % 2 == 1;
@@ -872,9 +880,13 @@ sealed partial class HudSticker : WackyLook, IThemeCard
             _nudge.X = odd ? -2 : 2;
             _stampTurn.Angle = odd ? -8 : 5;
             // you: edged in hot pink (the stamp and the YOU tag pink too), so it reads at a glance
-            _face.BorderBrush = m.You ? Wk.S(Pink) : K;
-            _face.BorderThickness = new Thickness(m.You ? 3 : 2.5);
-            _stampInk.Fill = Wk.S(m.You ? Pink : KC); _stampInk.Stroke = m.You ? K : PaperB;
+            if (_youAt != m.You)
+            {
+                _youAt = m.You;
+                _face.BorderBrush = m.You ? PinkB : K;
+                _face.BorderThickness = new Thickness(m.You ? 3 : 2.5);
+                _stampInk.Fill = m.You ? PinkB : StampInk; _stampInk.Stroke = m.You ? K : PaperB;
+            }
             _rank.Text = m.RankText();
             _rank.Foreground = m.You ? WhiteB : m.Rank == 1 ? YelB : PaperB;
             if (_cls != m.Class) { _cls = m.Class; _iconHost.Child = ThemeText.Icon(m.Class, 17, m.Name); }
@@ -886,21 +898,31 @@ sealed partial class HudSticker : WackyLook, IThemeCard
             _heal.Text = m.Heal.Length > 0 ? "✚ " + m.Heal : ""; _healTag.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _top.Visibility = m.TopDps || m.TopHeals ? Visibility.Visible : Visibility.Collapsed;
             _topText.Text = m.TopDps ? L.T("TOP DPS") : L.T("TOP HEALS");
-            _top.Background = Wk.S(m.TopDps ? Gold2 : GoC);
+            _top.Background = m.TopDps ? TopDpsB : TopHealsB;
             Panel.SetZIndex(_root, m.Deaths > 0 ? 2 : 0);   // its deaths' tag laps the strip over it, never under
             _dead.Visibility = m.Deaths > 0 ? Visibility.Visible : Visibility.Collapsed;
             _deadText.Text = "✖" + m.Deaths.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Wk.Detail(_detail, m, c, _critWord);
+            Wk.Detail(_detail, m, c, _critWord, ref _detailAt);
             if (_cpOnly != m.CpOnly) { _cpOnly = m.CpOnly; Wk.FigureCols(_row.ColumnDefinitions[6], _row.ColumnDefinitions[7], m.CpOnly, Wk.Heavy, 14.5, FontWeights.Black, Wk.Segoe, 10.5, FontWeights.Bold); }
             _figure.Text = m.Figure; _share.Text = m.ShareText;
             // the highlighter: the class's colour as a light marker ink, so the black words stay crisp on it; against the top
             // member's damage, so the top row's runs the sticker's width
-            uint mc = Wk.Vivid(Wk.Hex(m.ClassColor));
-            var tape = Wk.Lin(0, 0, 0, 1, (Wk.Shade(mc, .62), 1, 0), (Wk.Shade(mc, .46), 1, .55), (Wk.Shade(mc, .36), 1, 1));
-            _tapeBody.Background = tape; _tear.Fill = tape;
+            if (_tapeAt != m.ClassColor)
+            {
+                _tapeAt = m.ClassColor;
+                uint mc = Wk.Vivid(Wk.Hex(m.ClassColor));
+                var tape = Wk.Lin(0, 0, 0, 1, (Wk.Shade(mc, .62), 1, 0), (Wk.Shade(mc, .46), 1, .55), (Wk.Shade(mc, .36), 1, 1));
+                _tapeBody.Background = tape; _tear.Fill = tape;
+            }
             _tapeHost.Visibility = m.CpOnly ? Visibility.Hidden : Visibility.Visible;
             _fill.Set(Wk.Bar(m, c), c, "bar", fresh);
-            Crowd();
+            // the crowding rule, worked out again only when what it measures changed or the room did (the row's width calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, _root.ActualWidth, RowDraw.Tabular(_heal) && RowDraw.Tabular(_detail), RowWords.Heal | RowWords.Detail, null, _heal, _detail))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                _detail.Visibility = _detailAt is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;   // (a crowded line hid it)
+                Crowd();
+            }
         }
     }
 }

@@ -965,13 +965,28 @@ sealed partial class HudHoloCard : WackyLook, IThemeCard
             _heal.Margin = on ? new Thickness(0, 0, 0, 1) : new Thickness(0, 0, 2, 0);
         }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the brushes, the detail's words and the crowding
+        // rule's measures were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        uint? _vAt;
+        bool? _youAt;
+        (string Damage, string Crit)? _detailAt;
+        static readonly Brush GrooveFill = Wk.Lin(0, 0, 0, 1, (0x03050C, .95, 0), (0x101632, .95, 1)), GrooveYou = Wk.Lin(0, 0, 0, 1, (0xFFF0B0, 1, 0), (0xE8B53A, 1, 1)), GrooveEdge = Wk.S(0xFFFFFF, .14);
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             double extra = c.Expanded ? Extra : 0;
             _root.Height = H + extra;
             uint v = Wk.Vivid(Wk.Hex(m.ClassColor));
-            _orbFill.Fill = Wk.Rad(.4, .32, .75, (Wk.Shade(v, .5), 1, 0), (v, 1, .5), (Wk.Shade(v, -.5), 1, 1));
-            _orbFill.Stroke = Wk.S(Wk.Shade(v, -.6));
+            bool vNew = _vAt != v;
+            if (vNew)
+            {
+                _vAt = v;
+                _orbFill.Fill = Wk.Rad(.4, .32, .75, (Wk.Shade(v, .5), 1, 0), (v, 1, .5), (Wk.Shade(v, -.5), 1, 1));
+                _orbFill.Stroke = Wk.S(Wk.Shade(v, -.6));
+                _body.Background = Wk.Lin(0, 0, 1, 0, (Wk.Shade(v, -.62), 1, 0), (Wk.Shade(v, -.4), 1, .7), (Wk.Shade(v, -.25), 1, 1));
+                _lit.Background = Wk.Lin(0, 0, 1, 0, (Wk.Shade(v, -.1), 1, 0), (Wk.Shade(v, .25), 1, 1));
+            }
             _rank.Text = m.RankText();
             if (_cls != m.Class) { _cls = m.Class; _icon.Child = ThemeText.Icon(m.Class, 15, m.Name); }
             _name.Text = m.Name; _name.Fg = m.You ? GoldB : WhiteB;
@@ -980,7 +995,11 @@ sealed partial class HudHoloCard : WackyLook, IThemeCard
             if (_cpBox.Child is TextBlock { Inlines.FirstInline: Run cpw } && !ReferenceEquals(cpw, _cp)) cpw.Text = m.Pvp ? "" : L.T("CP") + " ";   // the PvP panel's line is who killed
             _dead.Visibility = m.Deaths > 0 ? Visibility.Visible : Visibility.Collapsed;
             _deadT.Text = "✖ " + m.Deaths.ToString(CultureInfo.InvariantCulture);
-            if (c.Expanded && m.Damage.Length > 0) { _detail.Text = m.Damage + (m.Crit.Length > 0 ? " · " + m.Crit + " " + L.T("crit") : ""); _detail.Root.Visibility = Visibility.Visible; }
+            if (c.Expanded && m.Damage.Length > 0)
+            {
+                if (_detailAt is not { } d || d.Damage != m.Damage || d.Crit != m.Crit) { _detailAt = (m.Damage, m.Crit); _detail.Text = m.Damage + (m.Crit.Length > 0 ? " · " + m.Crit + " " + L.T("crit") : ""); }
+                _detail.Root.Visibility = Visibility.Visible;
+            }
             else _detail.Root.Visibility = Visibility.Collapsed;
             if (_cpOnly != m.CpOnly)
             {
@@ -989,16 +1008,18 @@ sealed partial class HudHoloCard : WackyLook, IThemeCard
                 _shareCol.Width = new GridLength(Wk.Room(Face, 10, FontWeights.SemiBold, m.CpOnly ? new[] { L.T("CP") } : Wk.ShareForms, 6));
             }
             _fig.Text = m.Figure; _share.Text = m.ShareText;
-            _groove.Background = Wk.Lin(0, 0, 0, 1, (0x03050C, .95, 0), (0x101632, .95, 1));
-            _groove.BorderBrush = m.You ? Wk.Lin(0, 0, 0, 1, (0xFFF0B0, 1, 0), (0xE8B53A, 1, 1)) : Wk.S(0xFFFFFF, .14);
-            _body.Background = Wk.Lin(0, 0, 1, 0, (Wk.Shade(v, -.62), 1, 0), (Wk.Shade(v, -.4), 1, .7), (Wk.Shade(v, -.25), 1, 1));
-            _lit.Background = Wk.Lin(0, 0, 1, 0, (Wk.Shade(v, -.1), 1, 0), (Wk.Shade(v, .25), 1, 1));
+            if (_youAt != m.You) { _youAt = m.You; _groove.Background = GrooveFill; _groove.BorderBrush = m.You ? GrooveYou : GrooveEdge; }
             _healT.Text = m.Heal.Length > 0 ? "✚ " + m.Heal : ""; _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _top.Visibility = m.TopDps || m.TopHeals ? Visibility.Visible : Visibility.Collapsed;
             _topT.Text = m.TopDps ? L.T("TOP DPS") : L.T("TOP HEALS");
             _fill.Visibility = m.CpOnly ? Visibility.Hidden : Visibility.Visible;
             _bar.Set(Wk.Bar(m, c), c, "bar", fresh);
-            Crowd();
+            // the crowding rule, worked out again only when what it measures changed or the room did (the row's width calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, _root.ActualWidth, RowDraw.Tabular(_healT) && RowDraw.Tabular(_detail.Main), RowWords.Heal | RowWords.Detail, null, _healT, _detail.Main))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                Crowd();
+            }
         }
     }
 }

@@ -126,6 +126,15 @@ sealed partial class HudModernFade
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _words.Children.Add(el); }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the marks, the figure column's width and the
+        // crowding rule's measures were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        int _marksAt = -1;
+        readonly FigureWidth _dpsFig = new();
+        (Color Tone, bool You)? _artAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m;
@@ -145,25 +154,43 @@ sealed partial class HudModernFade
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals) { var t = Mark("✚", MarkMint, MarkMintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change
+            int marks = RowDraw.Marks(m);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals) { var t = Mark("✚", MarkMint, MarkMintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            }
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
             _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _dps.Text = m.Figure;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 4));
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured again
+            // only for a figure of another shape: TextW lays digits out tabular)
+            double col = Math.Max(_dpsW, _dpsFig.Of(_dps, m.Figure, TextW) + 4);
+            if (_words.ColumnDefinitions[4].Width.Value != col) _words.ColumnDefinitions[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_wash, c, "bar", BarOf(m, c), v => { _bar = v; _wash.InvalidateVisual(); });
-            _wash.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, col, RowDraw.Tabular(_heal), RowWords.Heal, healLike: _heal))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _wash.InvalidateVisual(); };
+            double share = BarOf(m, c);
+            if (c.Moves) Motion.Slide(_wash, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
+            // the wash drawn again for what it shows besides its length (the slide draws that)
+            var art = (m.ClassColor, m.You);
+            if (_artAt != art) { _artAt = art; _wash.InvalidateVisual(); }
         }
 
         /// <summary>The crowding rule (Mod.Fit): the CP goes first, then the share; the name keeps at least ten characters.</summary>
