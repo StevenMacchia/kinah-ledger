@@ -1219,7 +1219,9 @@ options: --process aion[,other]");
             Console.WriteLine($"  idle (--idle): {used.Count} of {idleWindows.Count} stretches in the cut, {mins / 60:0.00} h; left out {idleChats} chat and {idleLists} loot list reads ({(mins > 0 ? idleLists / mins : 0):0.0} list reads a minute there; idle passes {60000.0 / SceneState.IdlePassMs:0} a minute)");
         }
         Console.WriteLine($"  kills counted        {tot.Kills}   (evidence: {e.KillsSeen} · Kinah pickups {e.KinahDrops} · Soul Points lines {e.CurrencyLines})");
+        Console.WriteLine($"  kills by kind        monsters {e.MonsterKills} · players {e.PlayerKills} · deaths {e.Deaths} · defeated lines {e.KillsDefeated} · experience lines {e.KillsXp}");
         Console.WriteLine($"  quest counter steps  {s.QuestStepsTotal}   (kills of quest enemies, counted by the game)");
+        Console.WriteLine($"  gathering            {tot.Nodes} attempts · {tot.Failed} failed · {tot.Plentiful} plentiful · daily-limit count +{s.GatherDayAdds}");
         Console.WriteLine($"  Kinah                {tot.Kinah:N0}");
         Console.WriteLine($"  drops                {e.Items.Values.Sum()} items · crafts kept out of drops {e.CraftedSkipped}");
         // --items: every item's count, tradeable and bound, and what was set aside as rewards (to compare two builds' replays)

@@ -4298,6 +4298,8 @@ public sealed partial class TrackerSession
     /// <summary>Gathers the bar finished, ok and failed, since the start (the panel's own count).</summary>
     public int GatherBarOk { get; private set; }
     public int GatherBarFailed { get; private set; }
+    /// <summary>Gathering attempts counted toward the game's daily limit (GatherDay) since the session started, for replay's totals.</summary>
+    public int GatherDayAdds { get; private set; }
 
     // ---- the loot list band: the gathering panel, and rows that change in place ----
     DateTime _gatherPanelNoted = DateTime.MinValue;
@@ -5080,6 +5082,7 @@ public sealed partial class TrackerSession
         // the game's daily limit counts every attempt (patch notes 2026-10-28: "the number of times players can gather"), a failed one
         // too: nothing says a failed gather is free. Only races on the live clock count: a replay's times are the recording's.
         var nowUtc = now.ToUniversalTime();
+        GatherDayAdds++;
         if (Math.Abs((nowUtc - DateTime.UtcNow).TotalMinutes) < 10) GatherDay.Add(Server, nowUtc);
         CrashLog.Note($"gathering bar: {(combo ? "upgrade roll " : "")}{(ok ? "success" : "fail")} ({bars})");
         GatherOutcome(now, ok, combo);
