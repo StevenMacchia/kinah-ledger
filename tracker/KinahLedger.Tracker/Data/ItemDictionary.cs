@@ -445,7 +445,10 @@ public sealed class ItemDictionary
     static int Edit(string a, string b, int max)
     {
         if (max < 0) return int.MaxValue;
-        var prev = new int[b.Length + 1]; var cur = new int[b.Length + 1];
+        // the two rows on the stack for any name (a lookup runs this for thousands of names: two arrays each was ~1.4 MB/s of
+        // garbage while the loot list was read, 2026-12-10)
+        Span<int> prev = b.Length < 256 ? stackalloc int[b.Length + 1] : new int[b.Length + 1];
+        Span<int> cur = b.Length < 256 ? stackalloc int[b.Length + 1] : new int[b.Length + 1];
         for (int j = 0; j <= b.Length; j++) prev[j] = j;
         for (int i = 1; i <= a.Length; i++)
         {
@@ -457,7 +460,7 @@ public sealed class ItemDictionary
                 rowMin = Math.Min(rowMin, cur[j]);
             }
             if (rowMin > max) return int.MaxValue;
-            (prev, cur) = (cur, prev);
+            var swap = prev; prev = cur; cur = swap;
         }
         return prev[b.Length];
     }

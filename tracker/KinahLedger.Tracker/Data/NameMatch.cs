@@ -145,6 +145,11 @@ public static class NameMatch
     /// Two first letters that are one of the cheap slips ("l" for "I", "0" for "O"), or the start of two letters read for
     /// one ("vv" for "w"): a misread can start with either.
     /// </summary>
-    public static bool CloseFirst(char a, char b) =>
-        a == b || SubCost(a, b) <= 3 || Multi.Any(m => m.Cost <= 3 && ((m.Two[0] == a && m.One == b) || (m.Two[0] == b && m.One == a)));
+    public static bool CloseFirst(char a, char b)
+    {
+        if (a == b || SubCost(a, b) <= 3) return true;
+        // a loop, not Multi.Any: asked for every name on the list at each lookup, the lambda's closure was ~0.4 MB/s of garbage (2026-12-10)
+        foreach (var m in Multi) if (m.Cost <= 3 && ((m.Two[0] == a && m.One == b) || (m.Two[0] == b && m.One == a))) return true;
+        return false;
+    }
 }

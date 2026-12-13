@@ -12,7 +12,18 @@ public sealed class LootBook
 {
     public const string CreditUrl = "https://metabot.gg/en/aion-2/monsters";
 
-    public sealed record Entry(string Item, long? Id, double? Chance);
+    public sealed record Entry(string Item, long? Id, double? Chance)
+    {
+        string? _key;
+        /// <summary>
+        /// The item's name as <see cref="Norm"/> makes it, kept: Find made every entry's afresh on each call (~0.2 MB/s of
+        /// garbage from the window's tick, 2026-12-10). Set once, shared, when the tables are read.
+        /// </summary>
+        internal string Key { get => _key ??= Norm(Item); init => _key = value; }
+        // equal as before: by the item, id and chance (the key is the item's)
+        public bool Equals(Entry? other) => other is not null && Item == other.Item && EqualityComparer<long?>.Default.Equals(Id, other.Id) && EqualityComparer<double?>.Default.Equals(Chance, other.Chance);
+        public override int GetHashCode() => HashCode.Combine(Item, Id, Chance);
+    }
 
     readonly Dictionary<string, List<Entry>> _tables = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, List<string>> _sourcesByItem = new(StringComparer.OrdinalIgnoreCase);
@@ -45,6 +56,23 @@ public sealed class LootBook
 
     static string Norm(string s) => string.Join(' ', s.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>Whether <paramref name="s"/> made by <see cref="Norm"/> is <paramref name="key"/>, without making it: the same answer, no garbage.</summary>
+    static bool NormIs(string s, string key)
+    {
+        int k = 0;
+        bool gap = false;
+        foreach (char c in s)
+        {
+            if (c == ' ') { gap = k > 0; continue; }
+            // lower-casing a surrogate pair is the string's business: the plain way for any name that has one
+            if (char.IsSurrogate(c)) return Norm(s) == key;
+            if (gap) { if (k >= key.Length || key[k] != ' ') return false; k++; gap = false; }
+            if (k >= key.Length || key[k] != char.ToLowerInvariant(c)) return false;
+            k++;
+        }
+        return k == key.Length;
+    }
+
     /// <summary>Reads {"tables": {"enemy": {"drops": [{"item", "id", "chance"}]}}}.</summary>
     /// <summary>
     /// The enemies whose table lists "Soul: <kind>": the soul a Soul Points line or a loot list row names is a kind, not
@@ -73,8 +101,9 @@ public sealed class LootBook
                 if (item.Length < 2 || NeverKillDrop.Contains(item.Trim())) continue;
                 long? id = d.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number && idEl.TryGetInt64(out var v) && v > 0 ? v : null;
                 double? chance = d.TryGetProperty("chance", out var c) && c.ValueKind == JsonValueKind.Number ? Math.Clamp(c.GetDouble(), 0, 1) : null;
-                list.Add(new Entry(One(item.Trim()), id, chance));
-                var key = Norm(item);
+                var name = One(item.Trim());
+                list.Add(new Entry(name, id, chance) { Key = One(Norm(name)) });
+                var key = One(Norm(item));
                 if (!b._sourcesByItem.TryGetValue(key, out var src)) b._sourcesByItem[key] = src = new List<string>();
                 if (!src.Contains(enemy, StringComparer.OrdinalIgnoreCase)) src.Add(enemy);
             }
@@ -93,9 +122,8 @@ public sealed class LootBook
     public Entry? Find(string enemy, string itemName, long itemId = 0)
     {
         if (!_tables.TryGetValue(enemy, out var t)) return null;
-        var key = Norm(itemName);
-        foreach (var e in t) if (itemId > 0 && e.Id == itemId) return e;
-        foreach (var e in t) if (Norm(e.Item) == key) return e;
+        if (itemId > 0) foreach (var e in t) if (e.Id == itemId) return e;
+        foreach (var e in t) if (NormIs(itemName, e.Key)) return e;
         return null;
     }
 

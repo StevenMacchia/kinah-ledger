@@ -64,6 +64,9 @@ public partial class MainWindow
 
     double PlaceCardWidth => _column - 2;   // 660 at the designed width; as wide as the player dragged the window (1.0.18, Ui/MainWindow.Fit.cs)
 
+    /// <summary>The runs the cards were last built from, as JSON (ShowInstances).</summary>
+    readonly JsonChange _runsJson = new();
+
 
 
     void ShowInstances()
@@ -126,9 +129,13 @@ public partial class MainWindow
 
         // card, shadows and all, twice a second was most of the UI thread)
 
-        var sig = $"{live}|{allShown}|{since:O}|{PlaceCardWidth}|{string.Join(",", _runsOpen)}|{_placePick}|{RunsSortMode}|{_runListAll}|{_runListShown}|{LootSortMode}|{string.Join(",", _todayAll)}|{_fixOpen}|{_runsView}|{_bestDropsSort}|{JsonSerializer.Serialize(runs)}";
+        // the runs as JSON are compared in place, never built as a string (Ui/JsonChange.cs); both checks run every time so
+        // each keeps its last value
+        var sig = $"{live}|{allShown}|{since:O}|{PlaceCardWidth}|{string.Join(",", _runsOpen)}|{_placePick}|{RunsSortMode}|{_runListAll}|{_runListShown}|{LootSortMode}|{string.Join(",", _todayAll)}|{_fixOpen}|{_runsView}|{_bestDropsSort}";
+        bool viewChanged = Changed("runs", sig);
+        bool runsChanged = _runsJson.Changed(runs);
 
-        if (!Changed("runs", sig))
+        if (!viewChanged && !runsChanged)
 
         {
 

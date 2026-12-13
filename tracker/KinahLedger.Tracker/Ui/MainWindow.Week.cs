@@ -62,7 +62,7 @@ public partial class MainWindow
         if (_demo && _demoWeekRuns != null) return _demoWeekRuns;
         var log = _watcher.Chat?.Instances ?? _demoInst;
         if (log == null) return new();
-        var all = log.Snapshot().Where(r => !_hiddenRuns.Contains(RunKey(r.Start, r.Zone))).ToList();
+        var all = log.Snapshot().Where(r => !HiddenRun(r)).ToList();
         RunFixes.ApplyKept(all);
         return all;
     }

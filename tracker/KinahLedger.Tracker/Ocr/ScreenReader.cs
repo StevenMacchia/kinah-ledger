@@ -111,8 +111,13 @@ public sealed class ScreenReader
     static async Task<(OcrResult Result, double Factor)> RecognizeAt(Bitmap src, double scale)
     {
         var (w, h, f) = SizeFor(src, scale);
-        using var soft = WindowCapture.DrawSoftware(w, h, dst => Enlarge(src, dst));
-        return (await Recognize(soft), f);
+        // a bitmap of this size kept from an earlier read is drawn over (WindowCapture.DrawKept), and goes back once recognized
+        var soft = WindowCapture.DrawKept(w, h, dst => Enlarge(src, dst));
+        OcrResult result;
+        try { result = await Recognize(soft); }
+        catch { soft.Dispose(); throw; }
+        WindowCapture.GiveBack(soft);
+        return (result, f);
     }
 
     /// <summary>parse-test: the recognizer's bytes for <paramref name="src"/> at <paramref name="scale"/>, drawn the old way (a new bitmap, copied) and the new way.</summary>
@@ -131,8 +136,13 @@ public sealed class ScreenReader
         var data = dst.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try { for (int y = 0; y < h; y++) System.Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, old, y * w * 4, w * 4); }
         finally { dst.UnlockBits(data); }
-        using var soft = WindowCapture.DrawSoftware(w, h, d => Enlarge(src, d));
-        return (old, Bytes(soft));
+        // drawn the way reads draw it: into a kept bitmap that last held another picture of this size (a mirror image and a
+        // grey field over it), which must come out the same as a fresh one
+        using (var other = new Bitmap(src)) { other.RotateFlip(RotateFlipType.RotateNoneFlipX); using (var g = Graphics.FromImage(other)) g.FillRectangle(Brushes.Gray, 0, 0, other.Width / 2, other.Height / 2); WindowCapture.GiveBack(WindowCapture.DrawKept(w, h, d => Enlarge(other, d))); }
+        int reused = WindowCapture.SoftReused;
+        var soft = WindowCapture.DrawKept(w, h, d => Enlarge(src, d));
+        try { return (old, WindowCapture.SoftReused > reused ? Bytes(soft) : Array.Empty<byte>()); }
+        finally { WindowCapture.GiveBack(soft); }
     }
 
     /// <summary>
