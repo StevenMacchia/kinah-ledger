@@ -2839,7 +2839,9 @@ public sealed partial class TrackerSession
     string? RewardWhy(DateTime t, bool isBox = false, long itemId = 0, DateTime? firstSeen = null, string? crystal = null, bool? inRun = null) =>
         RewardWhyIn(inRun ?? InRun, t, isBox, itemId, firstSeen, crystal);
     string? RewardWhyIn(bool inRun, DateTime t, bool isBox, long itemId, DateTime? firstSeen, string? crystal) =>
-        t <= _achieveUntil ? "an achievement's reward"
+        // an Arcana card is what using its "Arcana:" item gives, and that item counted when it came (Tav, 2026-12-13)
+        itemId != 0 && _items.FromUse(itemId) is { } giver ? $"what using {giver} gives (that counted when it came)"
+        : t <= _achieveUntil ? "an achievement's reward"
         // the Market was open, now or since the chat last lined up: what landed was bought (2026-11-06, Wrathful Mind)
         : t <= _boughtUntil ? "bought at the Market (its window was open)"
         // an event's or expedition's reward screen was up: what lands for a minute after is its rewards, from the picture,
