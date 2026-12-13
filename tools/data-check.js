@@ -81,8 +81,20 @@ if (extra) {
     if (it.grade == null || it.grade === '') warn('extra-items.json', `${who}: no grade`);
     else if (!GRADES.has(it.grade)) bad('extra-items.json', `${who}: unknown grade ${it.grade}`);
     if (!it.icon) warn('extra-items.json', `${who}: no icon`);
+    // the same item's other grades under one name (an Arcana's four): each its own game id, never the entry's own
+    if (it.grades != null) {
+      if (typeof it.grades !== 'object' || Array.isArray(it.grades)) bad('extra-items.json', `${who}: grades must be an object of grade -> id`);
+      else for (const [g, gid] of Object.entries(it.grades)) {
+        if (!GRADES.has(g)) bad('extra-items.json', `${who}: grades: unknown grade ${g}`);
+        if (!Number.isInteger(gid) || gid <= 0) bad('extra-items.json', `${who}: grades: ${g} must be a positive integer id`);
+        if (g === it.grade || gid === it.id) bad('extra-items.json', `${who}: grades: ${g} repeats the entry's own grade or id`);
+      }
+    }
+    if (it.from != null && !isStr(it.from)) bad('extra-items.json', `${who}: from must name the item that gives it`);
     names.add(norm(it.name));
   });
+  // "from" names an item some list knows (an Arcana card's Arcana item)
+  items.forEach(it => { if (isStr(it.from) && !names.has(norm(it.from))) bad('extra-items.json', `${it.name}: from names ${it.from}, which no list knows`); });
 }
 const skins = json('skins.json');
 if (skins) {

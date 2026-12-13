@@ -139,9 +139,10 @@ sealed partial class HudStorm
         {
             int seed = (int)(Math.Abs(_m!.Id) % 997);
             double k = quiet ? 0 : 1;   // an edge under words or figures ends straight
-            double[] o = (seed % 3) switch { 0 => new[] { 2.5, -3, 2, -2.5 }, 1 => new[] { -2.0, 3, -3, 2 }, _ => new[] { 3.0, -2, 3, -3 } };
-            return new List<Point> { new(ex + o[0] * k, .5), new(ex + o[1] * k, h * .34), new(ex + o[2] * k, h * .64), new(ex + o[3] * k, h - .5) };
+            double[] o = ZigCuts[seed % 3];
+            return new List<Point>(4) { new(ex + o[0] * k, .5), new(ex + o[1] * k, h * .34), new(ex + o[2] * k, h * .64), new(ex + o[3] * k, h - .5) };
         }
+        static readonly double[][] ZigCuts = { new[] { 2.5, -3, 2, -2.5 }, new[] { -2.0, 3, -3, 2 }, new[] { 3.0, -2, 3, -3 } };
 
         /// <summary>A class colour a touch richer (about 15% more saturated), so the conduits read as charged.</summary>
         static Color Rich(Color c)
@@ -150,7 +151,7 @@ sealed partial class HudStorm
             byte F(byte v) => (byte)Math.Clamp(Math.Round(g + (v - g) * 1.15), 0, 255);
             return Color.FromArgb(c.A, F(c.R), F(c.G), F(c.B));
         }
-        string _crownKey = "";
+        (bool, int, Color, double, bool) _crownKey;
         DrawingGroup? _crown;
         double _scrimW;
 
@@ -212,7 +213,7 @@ sealed partial class HudStorm
                 _words.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
                 _words.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
             if (m.Class != _cls)
             {
                 _cls = m.Class;
@@ -222,33 +223,73 @@ sealed partial class HudStorm
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Mark("★ " + L.T("DPS"), VoltInk, VoltC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals) { var t = Mark("✚", MarkMint, MarkMintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change (2026-12-13: a draw sets only what changed)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Mark("★ " + L.T("DPS"), VoltInk, VoltC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals) { var t = Mark("✚", MarkMint, MarkMintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 14 : 16.5;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 4));
+            double size = m.CpOnly ? 14 : 16.5;
+            if (_dps.FontSize != size) _dps.FontSize = size;
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured
+            // again only for a figure of another shape: the digits are tabular)
+            if (_dpsShape == null || size != _dpsShapeSize || !ElemRows.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeSize = size; _dpsShapeW = TextW(_dps, m.Figure); }
+            var cols = _words.ColumnDefinitions;
+            double col = Math.Max(_dpsW, _dpsShapeW + 4);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            _glyph.Visibility = Lead ? Visibility.Visible : Visibility.Collapsed;
-            _rank.Margin = new Thickness(Lead ? 0 : 3, 0, 0, 0);
-            SlideBar(_art, c, "bar", BarOf(m, c), v => { _bar = v; Clip(); _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !ElemRows.SameShape(_fitHeal!, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            bool lead = Lead;
+            if (lead != _leadAt)
+            {
+                _leadAt = lead;
+                _glyph.Visibility = lead ? Visibility.Visible : Visibility.Collapsed;
+                _rank.Margin = new Thickness(lead ? 0 : 3, 0, 0, 0);
+            }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; Clip(); _art.InvalidateVisual(); };
+            _slide.Go(_art, c, BarOf(m, c), _applyBar);
+            // the conduit drawn again for what it shows besides the bar (the slide draws the bar): the words' places decide
+            // where its end may spark, so what lays them out is in the key
+            var art = (m.Id, m.ClassColor, m.You, m.HealShare, ParserRows.HealBarsPref, m.CpOnly, lead, m.Name, m.Cp, marks, m.Heal, cols[4].Width.Value, cols[5].Width.Value, cols[6].Width.Value, cols[7].Width.Value);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
             // a rank won: a charge runs along the bar of the row that climbed (the glide carries it up)
             if (!fresh && c.Moves && _rankWas > 0 && m.Rank < _rankWas)
                 Motion.Play(_sweepHost, 520, Sweep, () => Sweep(-1));
             _rankWas = m.Rank;
         }
+
+        // what this row last set (2026-12-13)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitHealOn, _fitExpanded;
+        bool? _leadAt;
+        string? _healAt, _dpsShape, _fitName, _fitCp, _fitHeal;
+        double _dpsShapeSize, _dpsShapeW, _fitCol = double.NaN;
+        (long, Color, bool, double, bool, bool, bool, string, string, int, string, double, double, double, double)? _artAt;
+        Action<double>? _applyBar;
+        readonly BarSlide _slide = new();
 
         /// <summary>The charge band's room: the bar as filled now.</summary>
         void Clip() => _sweepClip.Rect = new Rect(0, 0, Math.Max(0, Math.Min(EdgeX + 1, _root.ActualWidth - _scrimW - 6)), H);   // the charge stops short of the figures
@@ -397,9 +438,10 @@ sealed partial class HudStorm
                 bool lead = Lead;
                 int dir = ex > s.Width - 16 ? -1 : 1;
                 bool sparks = !UnderWords(.5 + fx, s.Width);
-                var key = $"{lead}|{dir}|{tone}|{h}|{sparks}";
+                var key = (lead, dir, tone, h, sparks);
                 if (_crown == null || key != _crownKey)
                 {
+
                     _crownKey = key;
                     var g = new DrawingGroup();
                     using (var gc = g.Open()) Crown(gc, h, dir, lead, tone, (int)(Math.Abs(m.Id) % 100003) + 17, sparks);

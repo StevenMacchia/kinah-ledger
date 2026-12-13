@@ -219,14 +219,18 @@ sealed partial class HudMagma
                 _words.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
                 _words.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
             // the crown on the top row once there is damage (by Combat Power before it, the rank stays a number)
             _crown = m.Rank == 1 && !m.CpOnly && !m.Pvp;
-            _crownHost.Visibility = _crown ? Visibility.Visible : Visibility.Collapsed;
-            // the numeral always shows; under the crown it sits low in the cell, a size smaller
-            _rank.FontSize = _crown ? 11 : 12;
-            _rank.VerticalAlignment = _crown ? VerticalAlignment.Bottom : VerticalAlignment.Center;
-            _rank.Margin = new Thickness(0, 0, 0, _crown ? 1 : 0);
+            if (_crown != _crownAt)
+            {
+                _crownAt = _crown;
+                _crownHost.Visibility = _crown ? Visibility.Visible : Visibility.Collapsed;
+                // the numeral always shows; under the crown it sits low in the cell, a size smaller
+                _rank.FontSize = _crown ? 11 : 12;
+                _rank.VerticalAlignment = _crown ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+                _rank.Margin = new Thickness(0, 0, 0, _crown ? 1 : 0);
+            }
             if (!fresh && c.Moves && _lastRank > 0)
             {
                 if (_crown && _lastRank > 1) { Rise(); _look.Lead(); }
@@ -242,27 +246,62 @@ sealed partial class HudMagma
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Chip("★ " + L.T("DPS"), LavaYel, LavaHotC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals) { var t = Chip("✚", MarkMint, MintC2); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
-            if (m.You) { var y = Chip(L.T("YOU"), White, LavaHotC, filled: true); y.Tag = "you"; Add(y); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change (2026-12-13: a draw sets only what changed)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Chip("★ " + L.T("DPS"), LavaYel, LavaHotC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals) { var t = Chip("✚", MarkMint, MintC2); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
+                if (m.You) { var y = Chip(L.T("YOU"), White, LavaHotC, filled: true); y.Tag = "you"; Add(y); }
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 13.5 : 16;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 4));
+            double size = m.CpOnly ? 13.5 : 16;
+            if (_dps.FontSize != size) _dps.FontSize = size;
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured
+            // again only for a figure of another shape: the digits are tabular)
+            if (_dpsShape == null || size != _dpsShapeSize || !ElemRows.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeSize = size; _dpsShapeW = TextW(_dps, m.Figure); }
+            var cols = _words.ColumnDefinitions;
+            double col = Math.Max(_dpsW, _dpsShapeW + 4);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", m.CpOnly ? 0 : BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !ElemRows.SameShape(_fitHeal!, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); };
+            _slide.Go(_art, c, m.CpOnly ? 0 : BarOf(m, c), _applyBar);
+            // the channel drawn again for what it shows besides the flow (the slide draws the flow); the figure's for its
+            // underglow, which follows the DPS figure's place
+            var art = (m.You, m.ClassColor, m.HealShare, ParserRows.HealBarsPref, _crown, _seed, m.Figure, cols[4].Width.Value, cols[5].Width.Value, cols[6].Width.Value, cols[7].Width.Value);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
         }
+
+        // what this row last set (2026-12-13)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitHealOn, _fitExpanded;
+        bool? _crownAt;
+        string? _healAt, _dpsShape, _fitName, _fitCp, _fitHeal;
+        double _dpsShapeSize, _dpsShapeW, _fitCol = double.NaN;
+        (bool, Color, double, bool, bool, int, string, double, double, double, double)? _artAt;
+        Action<double>? _applyBar;
+        readonly BarSlide _slide = new();
 
         /// <summary>The crowding rule (Mod.Fit): the CP goes first, then the share; the name keeps at least ten characters.</summary>
         void Fit()
@@ -414,11 +453,14 @@ sealed partial class HudMagma
         {
             if (_m is not { } m || s.Width < 30) return;
             var r = new Rect(.5, .5, s.Width - 1, s.Height - 1);
-            var channel = Mod.Pill(r, 3.5);
+            // (2026-12-13: the brushes and pens made once, the channel's shape kept for the row's size, the class's stripe per
+            // class: the channel is drawn again each time the flow moves)
+            if (_channelFor != s || _channel == null) { _channelFor = s; _channel = Mod.Pill(r, 3.5); }
+            var channel = _channel;
             // the channel cut in the stone: near black, a shadow under its top lip
-            dc.DrawGeometry(Frozen(Mod.A(TrenchC, .94)), null, channel);
+            dc.DrawGeometry(TrenchFill, null, channel);
             dc.PushClip(channel);
-            dc.DrawRectangle(Mod.Grad(true, (Mod.A(Colors.Black, .55), 0), (Mod.A(Colors.Black, 0), 1)), null, new Rect(r.X, r.Y, r.Width, 5));
+            dc.DrawRectangle(LipShade, null, new Rect(r.X, r.Y, r.Width, 5));
             var (flow, front) = FlowNow(s.Width);
             double fx = front - flow.X;
             double heat = _crown ? 1 : .3 + .45 * Math.Clamp(_bar, 0, 1);
@@ -426,19 +468,32 @@ sealed partial class HudMagma
             if (_dps.ActualWidth > 0 && _dps.IsDescendantOf(_root))
             {
                 var p = _dps.TranslatePoint(new Point(_dps.ActualWidth / 2, _dps.ActualHeight / 2), _root);
-                var ug = new RadialGradientBrush(Mod.A(LavaC, .32), Mod.A(LavaC, 0)); ug.Freeze();
-                dc.DrawEllipse(ug, null, new Point(p.X, p.Y + 4), _dps.ActualWidth * .7 + 4, r.Height * .55);
+                dc.DrawEllipse(Underglow, null, new Point(p.X, p.Y + 4), _dps.ActualWidth * .7 + 4, r.Height * .55);
             }
             Flow(dc, flow, fx, heat, _seed, veins: false);   // the crust plain under the words: no line crosses a name or a figure
             // a healer's share of the group's healing as a mint line along the channel's foot (Settings' heal bars)
             if (ParserRows.HealBarsPref && m.HealShare > 0)
-                dc.DrawRectangle(Mod.Br(MintC2, .9), null, new Rect(r.X, r.Bottom - 2, Math.Max(3, r.Width * Math.Clamp(m.HealShare, 0, 1)), 2));
+                dc.DrawRectangle(HealLine, null, new Rect(r.X, r.Bottom - 2, Math.Max(3, r.Width * Math.Clamp(m.HealShare, 0, 1)), 2));
             // the class's stripe down the channel's left edge
-            dc.DrawRectangle(Mod.Grad(true, (Mod.Mix(m.ClassColor, Colors.White, .25), 0), (m.ClassColor, .5), (Mod.Mix(m.ClassColor, Colors.Black, .35), 1)), null, new Rect(r.X, r.Y, 2.5, r.Height));
+            if (_stripe == null || _stripeFor != m.ClassColor)
+            {
+                _stripeFor = m.ClassColor;
+                _stripe = Mod.Grad(true, (Mod.Mix(m.ClassColor, Colors.White, .25), 0), (m.ClassColor, .5), (Mod.Mix(m.ClassColor, Colors.Black, .35), 1));
+            }
+            dc.DrawRectangle(_stripe, null, new Rect(r.X, r.Y, 2.5, r.Height));
             dc.Pop();
             // the rim: a warm bevel on its lower lip; yours glowing orange
-            if (m.You) dc.DrawGeometry(null, Mod.P(Mod.Br(LavaHotC, .95), 1.2), channel);
-            else dc.DrawGeometry(null, Mod.P(Mod.Grad(true, (Mod.A(RimC, .9), 0), (Mod.A(BevelC, .75), 1)), 1), channel);
+            dc.DrawGeometry(null, m.You ? YouRim : RowRim, channel);
         }
+
+        Size _channelFor;
+        Geometry? _channel;
+        Brush? _stripe;
+        Color _stripeFor;
+        static readonly Brush TrenchFill = Frozen(Mod.A(TrenchC, .94)), LipShade = Mod.Grad(true, (Mod.A(Colors.Black, .55), 0), (Mod.A(Colors.Black, 0), 1)),
+            Underglow = MakeUnderglow(), HealLine = Mod.Br(MintC2, .9);
+        static readonly Pen YouRim = Mod.P(Mod.Br(LavaHotC, .95), 1.2), RowRim = Mod.P(Mod.Grad(true, (Mod.A(RimC, .9), 0), (Mod.A(BevelC, .75), 1)), 1);
+        static Brush MakeUnderglow() { var g = new RadialGradientBrush(Mod.A(LavaC, .32), Mod.A(LavaC, 0)); g.Freeze(); return g; }
+
     }
 }

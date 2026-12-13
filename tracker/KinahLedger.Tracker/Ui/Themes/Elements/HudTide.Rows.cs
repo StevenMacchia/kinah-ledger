@@ -93,7 +93,7 @@ sealed partial class HudTide
         double _bar, _climb = -1;
         int _was;
         bool _expanded, _shareOn = true, _ledDrawn;
-        string _drawSig = "";
+        (Color, bool, bool, int, string, bool, bool, string, Visibility)? _drawSig;
         // the moments' parts: the band of light in the water (clipped to it), the crest's glow, over the words the pearl's shine and ripples
         readonly Canvas _fx = new() { IsHitTestVisible = false }, _bandHost = new() { Visibility = Visibility.Collapsed }, _top = new() { IsHitTestVisible = false };
         readonly System.Windows.Shapes.Rectangle _band = new() { Width = 60, Height = H, Fill = BandB, Opacity = 0 };
@@ -160,11 +160,16 @@ sealed partial class HudTide
                 _words.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
                 _words.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
             // the leader's numeral at the left of its cell, the pearl beside it
-            _rank.HorizontalAlignment = Leads ? HorizontalAlignment.Left : HorizontalAlignment.Center;
-            _rank.Margin = new Thickness(Leads ? 2 : 0, 0, 0, 0);
-            _rank.Foreground = Leads ? White : Aqua;
+            bool leads = Leads;
+            if (leads != _rankLeads)
+            {
+                _rankLeads = leads;
+                _rank.HorizontalAlignment = leads ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+                _rank.Margin = new Thickness(leads ? 2 : 0, 0, 0, 0);
+                _rank.Foreground = leads ? White : Aqua;
+            }
             if (m.Class != _cls)
             {
                 _cls = m.Class;
@@ -174,31 +179,63 @@ sealed partial class HudTide
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals) { var t = Mark("✚", MarkMint, MarkMintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change (2026-12-13: a draw sets only what changed)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals) { var t = Mark("✚", MarkMint, MarkMintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 4));
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured
+            // again only for a figure of another shape: the digits are tabular)
+            if (_dpsShape == null || !ElemRows.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeW = TextW(_dps, m.Figure); }
+            var cols = _words.ColumnDefinitions;
+            double col = Math.Max(_dpsW, _dpsShapeW + 4);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !ElemRows.SameShape(_fitHeal!, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
             // filled against the top member's (the top bar full, the rest in proportion, 2026-11-20: Encounter.BarOf)
-            SlideBar(_art, c, "bar", m.CpOnly ? 0 : c.E.BarOf(m.F), v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); });
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); };
+            _slide.Go(_art, c, m.CpOnly ? 0 : c.E.BarOf(m.F), _applyBar);
             // drawn again only when what it shows changed (a tick that changes nothing redraws nothing)
-            var sig = $"{m.ClassColor}|{m.You}|{Leads}|{m.Rank}|{m.Figure}|{_shareOn}|{c.Expanded}|{m.Cp}|{_cp.Visibility}";
+            var sig = (m.ClassColor, m.You, leads, m.Rank, m.Figure, _shareOn, c.Expanded, m.Cp, _cp.Visibility);
             if (sig != _drawSig) { _drawSig = sig; _art.InvalidateVisual(); }
             if (Leads != _ledDrawn) { _ledDrawn = Leads; _crown.InvalidateVisual(); }
             if (Leads) _look.Lead(this, m, c);
         }
+
+        // what this row last set (2026-12-13)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitHealOn, _fitExpanded;
+        bool? _rankLeads;
+        string? _healAt, _dpsShape, _fitName, _fitCp, _fitHeal;
+        double _dpsShapeW, _fitCol = double.NaN;
+        Action<double>? _applyBar;
+        readonly BarSlide _slide = new();
+        Size _pillFor;
+        Geometry? _pillIn, _pill;
 
         /// <summary>The crowding rule (Mod.Fit): the CP goes first, then the share; the name keeps at least ten characters.</summary>
         void Fit()
@@ -304,8 +341,11 @@ sealed partial class HudTide
             if (_m is not { } m || s.Width < 20) return;
             var r = new Rect(0, 0, s.Width, s.Height);
             // the channel: deep water darker than the glass round it, a faint aqua hairline
-            dc.DrawGeometry(ChannelB, m.You ? ChannelYouP : ChannelP, Mod.Pill(new Rect(.5, .5, s.Width - 1, s.Height - 1), 7));
-            dc.PushClip(Mod.Pill(r, 7));
+            // (2026-12-13: the channel's shapes kept for the row's size)
+            if (_pillFor != s || _pill == null) { _pillFor = s; _pillIn = Mod.Pill(new Rect(.5, .5, s.Width - 1, s.Height - 1), 7); _pill = Mod.Pill(r, 7); }
+            dc.DrawGeometry(ChannelB, m.You ? ChannelYouP : ChannelP, _pillIn);
+            dc.PushClip(_pill);
+
             double fx = s.Width * Math.Clamp(_bar, 0, 1), foam = -1;
             Rect? cpAt = null;
             if (_cp.Visibility == Visibility.Visible && _cp.ActualWidth > 0 && _cp.IsDescendantOf(_root))

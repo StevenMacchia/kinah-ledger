@@ -166,14 +166,23 @@ sealed partial class HudFinals
             _lead = lead;
             // the tight shade only where the words sit on gold (the graphite bars are dark enough without it)
             if (lead != (_words.Effect != null)) _words.Effect = lead ? Shade() : null;
-            _rank.Text = m.RankText();
-            // the rank always shows: the leader's "1" in pale gold at the foot of the column, the trophy standing over it
-            _rank.VerticalAlignment = lead ? VerticalAlignment.Bottom : VerticalAlignment.Center;
-            _rank.Margin = lead ? new Thickness(0, 0, 0, .5) : new Thickness(0);
-            _rank.FontSize = 13;
-            _rank.Foreground = lead ? AuPale : White;
-            _trophy.Visibility = lead ? Visibility.Visible : Visibility.Collapsed;
-            _icon.BorderBrush = lead ? GoldMetal : Mod.Br(Colors.White, .3);
+            // (2026-12-13: a draw sets only what changed, as the Hype rows do: the rank, the lead's colours, the marks, the
+            // figures' sizes and the crowding rule, and the art drawn again only for what it shows besides the bar)
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
+            if (lead != _leadAt)
+            {
+                _leadAt = lead;
+                // the rank always shows: the leader's "1" in pale gold at the foot of the column, the trophy standing over it
+                _rank.VerticalAlignment = lead ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+                _rank.Margin = lead ? new Thickness(0, 0, 0, .5) : new Thickness(0);
+                _rank.FontSize = 13;
+                _rank.Foreground = lead ? AuPale : White;
+                _trophy.Visibility = lead ? Visibility.Visible : Visibility.Collapsed;
+                _icon.BorderBrush = lead ? GoldMetal : IconRim;
+                _cp.Foreground = lead ? LeadCp : RowCp;   // pale gold on the leader's gold, where grey goes faint
+                _dps.Foreground = lead ? AuPale : White;
+                _share.Foreground = lead ? AuPale : ShareFg;
+            }
             if (_iconCls != m.Class)
             {
                 _iconCls = m.Class;
@@ -182,33 +191,64 @@ sealed partial class HudFinals
                 _icon.Child = ic;
             }
             _name.Text = m.Name;
-            while (_nameLine.Children.Count > 1) _nameLine.Children.RemoveAt(1);
-            _keep.Clear(); _give.Clear();
             _cp.Text = m.Cp;
-            _cp.Foreground = lead ? LeadCp : RowCp;   // pale gold on the leader's gold, where grey goes faint
-            if (m.Cp.Length > 0) _nameLine.Children.Add(_cp);
-            FrameworkElement Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _nameLine.Children.Add(el); return el; }
-            if (m.TopDps) _give.Add((Add(Mark("★ " + L.T("DPS"), false)), Add(Mark("★", false, L.T("Top DPS")))));
-            if (m.TopHeals) _give.Add((Add(Mark("✚ " + L.T("Heal"), true)), Add(Mark("✚", true, L.T("Top heals")))));
-            if (m.You) { var y = Chip(L.T("YOU"), filled: true); y.Tag = "you"; _keep.Add(Add(y)); }
-            if (m.Deaths > 0) { var d = T("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), 11.5, Coral, FontWeights.SemiBold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); _keep.Add(Add(d)); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the CP and the marks after the name, made again only when they change
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (m.Cp.Length > 0 ? 8 : 0) | (Math.Max(0, m.Deaths) << 4);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                while (_nameLine.Children.Count > 1) _nameLine.Children.RemoveAt(1);
+                _keep.Clear(); _give.Clear();
+                if (m.Cp.Length > 0) _nameLine.Children.Add(_cp);
+                FrameworkElement Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _nameLine.Children.Add(el); return el; }
+                if (m.TopDps) _give.Add((Add(Mark("★ " + L.T("DPS"), false)), Add(Mark("★", false, L.T("Top DPS")))));
+                if (m.TopHeals) _give.Add((Add(Mark("✚ " + L.T("Heal"), true)), Add(Mark("✚", true, L.T("Top heals")))));
+                if (m.You) { var y = Chip(L.T("YOU"), filled: true); y.Tag = "you"; _keep.Add(Add(y)); }
+                if (m.Deaths > 0) { var d = T("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), 11.5, Coral, FontWeights.SemiBold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); _keep.Add(Add(d)); }
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 14.5 : 17.5;
-            _dps.Foreground = lead ? AuPale : White;
+            double size = m.CpOnly ? 14.5 : 17.5;
+            if (_dps.FontSize != size) _dps.FontSize = size;
             _share.Text = m.ShareText;
-            _share.Foreground = lead ? AuPale : Mod.Br(Colors.White, .8);
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", m.CpOnly ? 0 : c.E.BarOf(m.F), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself; the
+            // DPS and the heal are measured in it, their digits tabular)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !EsportsFx.SameShape(_fitHeal, m.Heal))
+                || _fitSize != size || !EsportsFx.SameShape(_fitDps, m.Figure) || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitSize = size; _fitDps = m.Figure; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (_bar != v) { _bar = v; _art.InvalidateVisual(); } };
+            double share = m.CpOnly ? 0 : c.E.BarOf(m.F);
+            if (c.Moves) Motion.Slide(_art, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
+            // the art drawn again for what it shows besides the bar (the slide draws the bar)
+            var art = (m.You, lead, m.ClassColor, m.HealShare, ParserRows.HealBarsPref);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
             // a row that climbed: a glint runs along it as it glides up into its place
             if (!fresh && c.Moves && _lastRank > 0 && m.Rank < _lastRank && !lead)
                 Motion.Play(_shine, 650, t => Glint(Seg(t, .05, 1)), () => Glint(-1));
             _lastRank = m.Rank;
         }
+
+        // what this row last set (2026-12-13)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitExpanded, _fitHealOn;
+        bool? _leadAt;
+        string? _healAt, _barKey, _barKeyOf, _fitName, _fitCp, _fitHeal, _fitDps;
+        double _fitSize;
+        (bool, bool, Color, double, bool)? _artAt;
+        Action<double>? _applyBar;
+        static readonly Brush IconRim = Mod.Br(Colors.White, .3), ShareFg = Mod.Br(Colors.White, .8);
 
         /// <summary>The trophy rising into the seed box (the lead just taken, or the fight just begun).</summary>
         public void Crown(double ms) { if (_lead) _trophy.Rise(ms); }
@@ -292,10 +332,20 @@ sealed partial class HudFinals
             if (_m is not { } m || s.Width < 40) return;
             double h = s.Height;
             var r = new Rect(.5, .5, s.Width - 1, h - 1);
-            var tile = Mod.Pill(r, 3);
+            // (2026-12-13: the brushes, pens and the shapes that only follow the row's size made once: the art is drawn again
+            // each time the bar moves)
+            if (_shapesFor != (s.Width, h))
+            {
+                _shapesFor = (s.Width, h);
+                _tileGeo = Mod.Pill(r, 3);
+                _seedGeo = Mod.Pill(new Rect(PadX + (RankW - 20) / 2, r.Y + 4, 20, r.Height - 8), 2);
+            }
+            var tile = _tileGeo!;
             var tone = m.ClassColor;
+            if (_toneFor != tone || _toneB == null) { _toneFor = tone; _toneB = ToneBrushes(tone); }
+            var tb = _toneB;
             // the graphite tile, a breath lighter at its top
-            dc.DrawGeometry(Mod.Grad(true, (Color.FromRgb(0x22, 0x22, 0x26), 0), (Color.FromRgb(0x17, 0x17, 0x1A), 1)), null, tile);
+            dc.DrawGeometry(TileFill, null, tile);
             // the bar: from after the seed box, as long as the member's part of the top
             var lane = new Rect(BarX, r.Y + 1, Math.Max(0, r.Right - 1 - BarX), r.Height - 2);
             double fx = lane.Width * Math.Clamp(_bar, 0, 1);
@@ -308,38 +358,62 @@ sealed partial class HudFinals
                 {
                     // brushed gold: a lit band where the lathe caught the light behind the name, running dark under the figures (so they
                     // read in pale gold on near-black), bevelled top and foot
-                    var gold = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(fill.X, 0), EndPoint = new Point(fill.Right, 0) };
-                    foreach (var (c, at) in new[] { (Color.FromRgb(0x4A, 0x36, 0x12), 0.0), (Color.FromRgb(0x8E, 0x6A, 0x26), .18), (Color.FromRgb(0xC2, 0x98, 0x40), .4), (Color.FromRgb(0x7E, 0x5D, 0x21), .56), (Color.FromRgb(0x3A, 0x2A, 0x0E), .68), (Color.FromRgb(0x1E, 0x16, 0x08), 1.0) })
-                        gold.GradientStops.Add(new GradientStop(c, at));
-                    gold.Freeze();
-                    dc.DrawRectangle(gold, null, fill);
+                    // (the gold's stops across the bar itself, as the fill rect drawn: its own box)
+                    dc.DrawRectangle(LeadGold, null, fill);
                     dc.PushOpacity(.7); dc.DrawRectangle(Brushed, null, fill); dc.Pop();
-                    dc.DrawRectangle(Mod.Grad(true, (Mod.A(Colors.White, .2), 0), (Mod.A(Colors.White, 0), .42), (Mod.A(Colors.Black, 0), .6), (Mod.A(Colors.Black, .3), 1)), null, fill);
-                    dc.DrawRectangle(Mod.Br(AuPaleC, .75), null, new Rect(fill.X, fill.Y, fx, 1));
+                    dc.DrawRectangle(LeadBevel, null, fill);
+                    dc.DrawRectangle(LeadTop, null, new Rect(fill.X, fill.Y, fx, 1));
                 }
                 else
                 {
                     // graphite lit from inside in the class's colour: deepening toward the leading edge, a glow along top and foot
-                    dc.DrawRectangle(Mod.Grad(false, (Color.FromRgb(0x2A, 0x2A, 0x30), 0), (Color.FromRgb(0x2F, 0x2F, 0x36), 1)), null, fill);
-                    dc.DrawRectangle(Mod.Grad(false, (Mod.A(tone, .07), 0), (Mod.A(tone, .2), .75), (Mod.A(tone, .32), 1)), null, fill);
-                    dc.DrawRectangle(Mod.Grad(true, (Mod.A(tone, .45), 0), (Mod.A(tone, 0), .28), (Mod.A(tone, 0), .72), (Mod.A(tone, .36), 1)), null, fill);
+                    dc.DrawRectangle(Graphite, null, fill);
+                    dc.DrawRectangle(tb.Across, null, fill);
+                    dc.DrawRectangle(tb.Glow, null, fill);
                     // the class's mark: a solid edge where the bar starts
-                    dc.DrawRectangle(Mod.Br(tone, .95), null, new Rect(fill.X, fill.Y, Math.Min(3, fx), fill.Height));
+                    dc.DrawRectangle(tb.Mark, null, new Rect(fill.X, fill.Y, Math.Min(3, fx), fill.Height));
                     double ex = fill.Right;
                     // the leading edge: a soft glow and a slim line, quiet enough that a figure over it still reads
-                    dc.DrawRectangle(Mod.Grad(false, (Mod.A(tone, 0), 0), (Mod.A(Mod.Mix(tone, Colors.White, .2), .38), 1)), null, new Rect(Math.Max(fill.X, ex - 14), fill.Y, Math.Min(14, fx), fill.Height));
-                    dc.DrawRectangle(Mod.Br(Mod.Mix(tone, Colors.White, .2), .7), null, new Rect(Math.Max(fill.X, ex - 1.5), fill.Y, Math.Min(1.5, fx), fill.Height));
+                    dc.DrawRectangle(tb.EdgeGlow, null, new Rect(Math.Max(fill.X, ex - 14), fill.Y, Math.Min(14, fx), fill.Height));
+                    dc.DrawRectangle(tb.Edge, null, new Rect(Math.Max(fill.X, ex - 1.5), fill.Y, Math.Min(1.5, fx), fill.Height));
                 }
                 dc.Pop();
             }
             // a healer's share of the group's healing as a mint line along the foot (Settings' heal bars)
             if (ParserRows.HealBarsPref && m.HealShare > 0)
-                dc.DrawRectangle(Mod.Br(MintC, .9), null, new Rect(lane.X, lane.Bottom - 2.5, Math.Max(3, lane.Width * Math.Clamp(m.HealShare, 0, 1)), 2.5));
+                dc.DrawRectangle(HealLine, null, new Rect(lane.X, lane.Bottom - 2.5, Math.Max(3, lane.Width * Math.Clamp(m.HealShare, 0, 1)), 2.5));
             // the seed: a black box with the rank; the leader's a pool of gold light the trophy stands in
             if (_lead) dc.DrawEllipse(CupGlow, null, new Point(CupX, h / 2 - 3), 19, 16);
-            else dc.DrawGeometry(Mod.Br(Black0, .92), Mod.P(Mod.Br(AuC, .3), 1), Mod.Pill(new Rect(PadX + (RankW - 20) / 2, r.Y + 4, 20, r.Height - 8), 2));
+            else dc.DrawGeometry(SeedFill, SeedEdge, _seedGeo);
             // the tile's edge: yours in gold, the rest a faint line
-            dc.DrawGeometry(null, Mod.P(m.You ? Mod.Br(AuLightC, .8) : Mod.Br(Colors.White, .07), m.You ? 1.2 : 1), tile);
+            dc.DrawGeometry(null, m.You ? YouEdge : TileEdge, tile);
+        }
+
+        (double W, double H)? _shapesFor;
+        Geometry? _tileGeo, _seedGeo;
+        Color _toneFor;
+        ToneSet? _toneB;
+        /// <summary>A class colour's paints for the graphite bar, made once per colour (a row keeps its member's).</summary>
+        sealed record ToneSet(Brush Across, Brush Glow, Brush Mark, Brush EdgeGlow, Brush Edge);
+        static ToneSet ToneBrushes(Color tone) => new(
+            Mod.Grad(false, (Mod.A(tone, .07), 0), (Mod.A(tone, .2), .75), (Mod.A(tone, .32), 1)),
+            Mod.Grad(true, (Mod.A(tone, .45), 0), (Mod.A(tone, 0), .28), (Mod.A(tone, 0), .72), (Mod.A(tone, .36), 1)),
+            Mod.Br(tone, .95),
+            Mod.Grad(false, (Mod.A(tone, 0), 0), (Mod.A(Mod.Mix(tone, Colors.White, .2), .38), 1)),
+            Mod.Br(Mod.Mix(tone, Colors.White, .2), .7));
+        static readonly Brush TileFill = Mod.Grad(true, (Color.FromRgb(0x22, 0x22, 0x26), 0), (Color.FromRgb(0x17, 0x17, 0x1A), 1)),
+            Graphite = Mod.Grad(false, (Color.FromRgb(0x2A, 0x2A, 0x30), 0), (Color.FromRgb(0x2F, 0x2F, 0x36), 1)),
+            LeadGold = MakeLeadGold(),
+            LeadBevel = Mod.Grad(true, (Mod.A(Colors.White, .2), 0), (Mod.A(Colors.White, 0), .42), (Mod.A(Colors.Black, 0), .6), (Mod.A(Colors.Black, .3), 1)),
+            LeadTop = Mod.Br(AuPaleC, .75), HealLine = Mod.Br(MintC, .9), SeedFill = Mod.Br(Black0, .92);
+        static readonly Pen SeedEdge = Mod.P(Mod.Br(AuC, .3), 1), YouEdge = Mod.P(Mod.Br(AuLightC, .8), 1.2), TileEdge = Mod.P(Mod.Br(Colors.White, .07), 1);
+        static Brush MakeLeadGold()
+        {
+            var gold = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+            foreach (var (c, at) in new[] { (Color.FromRgb(0x4A, 0x36, 0x12), 0.0), (Color.FromRgb(0x8E, 0x6A, 0x26), .18), (Color.FromRgb(0xC2, 0x98, 0x40), .4), (Color.FromRgb(0x7E, 0x5D, 0x21), .56), (Color.FromRgb(0x3A, 0x2A, 0x0E), .68), (Color.FromRgb(0x1E, 0x16, 0x08), 1.0) })
+                gold.GradientStops.Add(new GradientStop(c, at));
+            gold.Freeze();
+            return gold;
         }
     }
 }

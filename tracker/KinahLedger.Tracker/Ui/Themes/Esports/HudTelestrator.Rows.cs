@@ -173,7 +173,15 @@ sealed partial class HudTelestrator
         readonly Border _iconHost = new() { Width = 17, Height = 17, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         readonly List<FrameworkElement> _marks = new();
         readonly double _dpsW, _shareW, _dmgW, _critW;
-        string _cls = "\0", _markSig = "";
+        string _cls = "\0";
+        // what this row last set (2026-12-13: the figure column's width and the crowding rule's measures were made again on every draw)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitExpanded, _fitHealOn;
+        string? _healAt, _barKey, _barKeyOf, _fitName, _fitCp, _fitHeal, _dpsShape;
+        double _dpsShapeW, _fitCol = double.NaN;
+        Action<double>? _applyBar;
+        Geometry? _cap;
+        double _capAt = double.NaN;
         Brush _fillBr = Brushes.Transparent, _headBr = Brushes.Transparent;
         MeterMember? _m;
         double _barV, _crown = 1, _climb = -1;
@@ -233,7 +241,7 @@ sealed partial class HudTelestrator
                 _words.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
                 _words.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
             if (m.Class != _cls)
             {
                 _cls = m.Class;
@@ -247,10 +255,11 @@ sealed partial class HudTelestrator
             _name.Text = m.Name;
             _cp.Text = m.Cp;
             // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); built again only when they change
-            var sig = $"{m.TopDps}|{m.TopHeals}|{m.Deaths}|{m.You}";
-            if (sig != _markSig)
+            // (2026-12-13: a draw sets only what changed: the marks' key, the figure column and the crowding rule as the Hype rows do)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
             {
-                _markSig = sig;
+                _marksAt = marks;
                 foreach (var mk in _marks) _line.Children.Remove(mk);
                 _marks.Clear();
                 void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
@@ -259,19 +268,35 @@ sealed partial class HudTelestrator
                 if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
                 if (m.You) { var y = Chip(L.T("YOU"), PinkC, light: true); y.Tag = "you"; Add(y); }
             }
-            _heal.Text = m.Heal;
-            _healBox.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal;
+                _healBox.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            double dw = Math.Max(_dpsW, TextW(_dps, m.Figure) + 4);
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured again
+            // only for a figure of another shape: the digits are tabular)
+            if (!EsportsFx.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeW = TextW(_dps, m.Figure); }
+            double dw = Math.Max(_dpsW, _dpsShapeW + 4);
             if (Math.Abs(_words.ColumnDefinitions[4].Width.Value - dw) > .1) _words.ColumnDefinitions[4].Width = new GridLength(dw);
+            double col = _words.ColumnDefinitions[4].Width.Value;
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
             bool lead = m.Rank == 1 && !m.CpOnly && !m.Pvp && c.E.HasDamage;
             if (lead != _lead || m.You != _you) { _lead = lead; _you = m.You; _ink.InvalidateVisual(); }
-            Fit();
-            SlideBar(_bar, c, "bar", BarOf(m, c), v => { _barV = v; _bar.InvalidateVisual(); });
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !EsportsFx.SameShape(_fitHeal, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (_barV != v) { _barV = v; _bar.InvalidateVisual(); } };
+            double share = BarOf(m, c);
+            if (c.Moves) Motion.Slide(_bar, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
             if (_lead) _look.Lead(this, m, c);
         }
 
@@ -352,7 +377,8 @@ sealed partial class HudTelestrator
                 if (fx > 4)
                 {
                     // a scrubber's head: a white cap pointing down onto the bar's end, a stub at its foot
-                    dc.DrawGeometry(PlayheadBr, null, PlayCap(fx - 1));
+                    if (_capAt != fx) { _capAt = fx; _cap = PlayCap(fx - 1); }   // (made again only where the bar's end moved)
+                    dc.DrawGeometry(PlayheadBr, null, _cap);
                     dc.DrawRectangle(PlayheadBr, null, new Rect(fx - 2, 0, 2, 4.5));
                     dc.DrawRectangle(PlayheadBr, null, new Rect(fx - 2, s.Height - 4.5, 2, 6.5));
                 }

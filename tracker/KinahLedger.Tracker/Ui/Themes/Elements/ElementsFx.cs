@@ -192,3 +192,31 @@ static class ElemFx
         return g;
     }
 }
+
+/// <summary>
+/// What the Elements rows keep between draws (2026-12-13: a meter draw, up to 25 a second, made their marks again, measured
+/// their figure column with a new TextBlock and ran the crowding rule every time; they now do each only when its inputs change).
+/// </summary>
+static class ElemRows
+{
+    /// <summary>Two figures that lay out as wide: as long, their digits where each other's are (tabular), every other character the same.</summary>
+    public static bool SameShape(string a, string b)
+    {
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+            if (a[i] != b[i] && !(char.IsAsciiDigit(a[i]) && char.IsAsciiDigit(b[i]))) return false;
+        return true;
+    }
+}
+
+/// <summary>A row's bar slid as ModernLook.SlideBar slides it (key: the row's key + "|bar"), the key's string made once per row key.</summary>
+sealed class BarSlide
+{
+    string? _of, _key;
+    public void Go(UIElement el, MeterContext c, double share, Action<double> apply)
+    {
+        if (!c.Moves) { apply(share); return; }
+        if (!ReferenceEquals(_of, c.Key)) { _of = c.Key; _key = c.Key + "|bar"; }
+        Motion.Slide(el, _key!, share, apply);
+    }
+}

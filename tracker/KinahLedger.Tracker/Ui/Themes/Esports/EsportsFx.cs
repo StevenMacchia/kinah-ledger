@@ -24,6 +24,18 @@ static class EsportsFx
     static double Seg(double p, double a, double b) => Math.Clamp((p - a) / (b - a), 0, 1);
 
     /// <summary>
+    /// Two figures that lay out as wide: as long, their digits where each other's are (the rows' digits are tabular), every
+    /// other character the same. (2026-12-13: a row measures its figure column again only for a figure of another shape.)
+    /// </summary>
+    public static bool SameShape(string? a, string b)
+    {
+        if (a == null || a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+            if (a[i] != b[i] && !(char.IsAsciiDigit(a[i]) && char.IsAsciiDigit(b[i]))) return false;
+        return true;
+    }
+
+    /// <summary>
     /// A spray of <paramref name="n"/> pieces (at most 12) from <paramref name="o"/> on <paramref name="layer"/>, fanned between
     /// <paramref name="from"/> and <paramref name="to"/> degrees (0 right, 90 down), flying out up to <paramref name="reach"/> px,
     /// then falling <paramref name="fall"/> px as they fade. Confetti: slips and squares that turn and flip. Sparks
