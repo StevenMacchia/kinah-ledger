@@ -58,6 +58,7 @@ public static class AccuracyTests
         var payload = JsonSerializer.Serialize(AccuracyPayload.From(new AccuracyReport(new() { ["pickups"] = 3 }, new(), null), "abc"));
         Check("the payload: version, install, counters, nothing else", Regex(payload, "\"(\\w+)\":"), "app,install,health,pickups");
         OcrMemoryTests(Check);
+        GridScaleTests.Run(Check, items);
         CaptureCardTests(Check);
         MeterTests(Check);
 

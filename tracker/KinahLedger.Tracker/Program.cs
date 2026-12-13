@@ -1081,7 +1081,7 @@ options: --process aion[,other]");
             idleWindows = ReplaySignals.IdleWindows(readsPath, ReplaySignals.Date(opts.GetValueOrDefault("reads-date")), opts.ContainsKey("reads") ? null : Path.Combine(Path.GetDirectoryName(readsPath)!, "reads.old.log"));
         }
         int wi = 0, idleChats = 0, idleLists = 0; var idleUsed = new HashSet<int>();
-        int si = 0; string? zoneNow = null; string rewardNow = ""; DateTime tickAt = DateTime.MinValue, rewardUntil = DateTime.MinValue, clock = DateTime.MinValue;
+        int si = 0, headersSkipped = 0; string? zoneNow = null; string rewardNow = ""; DateTime tickAt = DateTime.MinValue, rewardUntil = DateTime.MinValue, clock = DateTime.MinValue;
         // the replay's notes carry the replayed reads' times, so they line up with the player's own reads.log
         CrashLog.Clock = () => clock == DateTime.MinValue ? DateTime.Now : clock.ToLocalTime();
         // the farming clock on the replayed reads' times too, so the farming time and the hours (--zones) are the day's
@@ -1151,7 +1151,8 @@ options: --process aion[,other]");
                     case "zone": zoneNow = sg.Value; tickAt = sg.At; s.ApplyZone(sg.Value, sg.At); break;
                     case "reward": rewardNow = sg.Value; if (sg.Value.Length > 0) s.Target.MarkReward(sg.At, sg.Value); break;
                     case "reward-once": s.Target.MarkReward(sg.At, sg.Value); rewardUntil = sg.At.AddSeconds(10); break;
-                    case "header": s.EventHeaderSeen(sg.Value, sg.At); break;
+                    // the live loop doesn't read the header while the game's own messages told the event (HeaderFromGame)
+                    case "header": if (!s.HeaderFromGame) s.EventHeaderSeen(sg.Value, sg.At); else headersSkipped++; break;
                     case "market": s.MarketSeen(sg.At); break;
                     case "loading": s.LoadingSeen(sg.At); break;
                 }
@@ -1219,7 +1220,10 @@ options: --process aion[,other]");
             Console.WriteLine($"  idle (--idle): {used.Count} of {idleWindows.Count} stretches in the cut, {mins / 60:0.00} h; left out {idleChats} chat and {idleLists} loot list reads ({(mins > 0 ? idleLists / mins : 0):0.0} list reads a minute there; idle passes {60000.0 / SceneState.IdlePassMs:0} a minute)");
         }
         Console.WriteLine($"  kills counted        {tot.Kills}   (evidence: {e.KillsSeen} · Kinah pickups {e.KinahDrops} · Soul Points lines {e.CurrencyLines})");
+        Console.WriteLine($"  kills by kind        monsters {e.MonsterKills} · players {e.PlayerKills} · deaths {e.Deaths} · defeated lines {e.KillsDefeated} · experience lines {e.KillsXp}");
         Console.WriteLine($"  quest counter steps  {s.QuestStepsTotal}   (kills of quest enemies, counted by the game)");
+        if (headersSkipped > 0) Console.WriteLine($"  event header reads left out (the game's own messages told the event): {headersSkipped}");
+        Console.WriteLine($"  gathering            {tot.Nodes} attempts · {tot.Failed} failed · {tot.Plentiful} plentiful · daily-limit count +{s.GatherDayAdds}");
         Console.WriteLine($"  Kinah                {tot.Kinah:N0}");
         Console.WriteLine($"  drops                {e.Items.Values.Sum()} items · crafts kept out of drops {e.CraftedSkipped}");
         // --items: every item's count, tradeable and bound, and what was set aside as rewards (to compare two builds' replays)
@@ -1850,6 +1854,7 @@ options: --process aion[,other]");
         ok &= Session.LogMine.SelfTest();
         ok &= UnsentRunsTest(items, s);
         ok &= Session.RunDataTests.Run(items, s);
+        ok &= Session.GameRewardTests.Run(items);   // expedition and Transcendence rewards from the game's own item data (1.0.75)
         ok &= Session.TodayTests.Run(items, s);
         ok &= Session.FreshListsTests.Run(items, s);   // the PvP kills belong to one visit, the applicants end at a dungeon's door
         ok &= Session.CsvExportTests.Run(items, s);

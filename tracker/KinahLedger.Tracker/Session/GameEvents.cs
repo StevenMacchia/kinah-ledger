@@ -19,7 +19,14 @@ public sealed record KinahChanged(DateTime Time, long Delta, bool Bound) : GameE
     /// <summary>Bound Kina of a kill's size with a kill of the player's beside it: that kill's Kina, counted as farming Kinah anywhere (TrackerSession.KillPaid).</summary>
     public bool KillPay { get; init; }
 }
-public sealed record MobKilled(DateTime Time, long MobId) : GameEvent(Time);
+public sealed record MobKilled(DateTime Time, long MobId) : GameEvent(Time)
+{
+    /// <summary>
+    /// The game's own data counted this kill of the player's (FightCounted, a moment before the line): the line is only its
+    /// witness, never a kill of its own (TrackerSession.KillLine).
+    /// </summary>
+    public bool GameCounted { get; init; }
+}
 /// <summary>
 /// A kill or death of the player's as the game's own messages tell it (Packets/FightTally.cs): a kill of a player
 /// (<paramref name="Player"/>) or of a monster, or the player's death (<paramref name="Death"/>; Player then means a

@@ -102,6 +102,7 @@ public sealed partial class TrackerSession
         while (p.NextArea() is { } area)
         {
             Instances.GameSaid(area, Zone);
+            EventHeard(area, p);
             // its end too: a dungeon's boss room closing and opening again after its last boss is a new run in the same copy
             if (area.What is AreaEvent.Kind.Phase or AreaEvent.Kind.Over or AreaEvent.Kind.Closed && area.Code.Length > 0)
                 Fights.MapEvent(area.Code, area.At, closed: area.What == AreaEvent.Kind.Closed, over: area.What == AreaEvent.Kind.Over);
@@ -468,7 +469,8 @@ public sealed partial class TrackerSession
     }
 
     /// <summary>
-    /// Inside an event run, an inventory update is the run's by the game's own item data (2026-11-15, Steven: "all shugo
+    /// Inside an event, expedition or Transcendence run (expeditions since 1.0.75: InstanceLog.TableGameLocked), an inventory
+    /// update is the run's by the game's own item data (2026-11-15, Steven: "all shugo
     /// festival runs right now are requiring review - it shouldn't.... fix it based on packets"): each item that went up,
     /// bound or not by its id (a bound item has its own), with an id the item list lacks or a stack first seen kept as not
     /// known. This comes before the pickup gate, which leaves an update out with a reward screen open or the chat calling it
@@ -478,7 +480,7 @@ public sealed partial class TrackerSession
     /// </summary>
     void GameRewards(PacketReader p, ItemBatch b)
     {
-        if (Instances.CurrentKind != "Event" || !p.ReadsItemsAt(b.At)) return;
+        if (!Instances.GameRewardsRun || !p.ReadsItemsAt(b.At)) return;
         if (b.Fell) { CrashLog.Note($"packets: an update with something going down inside {Instances.Open}: not the run's rewards"); return; }
         var rises = new List<(long Id, long Count, bool Bound, bool Listed, bool FirstSeen, string Name)>();
         foreach (var (gid, n, unknown) in b.Net())
@@ -613,6 +615,50 @@ public sealed partial class TrackerSession
 
     // ---- kills and deaths (0.10.72) ----
     readonly FightTally _fightTally = new();
+
+    /// <summary>
+    /// Whether the game reader is live and healthy enough that the game's data is the reading and the screen the backup: on,
+    /// not switched off (here or remotely), and its decoder not too old for <paramref name="reads"/> (a decoder from before
+    /// a kind of data exists says so, and the screen reads it as before).
+    /// </summary>
+    bool GameReaderLive(Func<PacketReader, bool> reads) =>
+        !Update.RemoteConfig.Current.Off("packets_first") && Packets is { Enabled: true, On: true } p && reads(p);
+
+    /// <summary>
+    /// The player's Kinah as the game's own data says it, while the game reader counts Kinah (live, its baseline in, not
+    /// stopped: FullReadingWhy's Kinah conditions) and reads the inventory at each connection (what tells a character
+    /// switch from a move to another server, GameWatcher). The Kinah counter on screen isn't read then. Null otherwise.
+    /// </summary>
+    internal long? GameKinahNow(DateTime now) =>
+        GameReaderLive(p => p.ReadsBag && p.Broken(CurrencyKind.Kinah) == null && p.Counting(CurrencyKind.Kinah, now)) ? Packets!.Kinah?.Amount : null;
+
+    /// <summary>The player's own kills the game's data told lately: when, and whether a "You defeated" line has claimed it.</summary>
+    readonly List<(DateTime At, bool Claimed)> _gameKills = new();
+    void GameKill(DateTime at) { _gameKills.Add((at, false)); if (_gameKills.Count > 60) _gameKills.RemoveAt(0); }
+
+    /// <summary>
+    /// The chat's "You defeated X." line while the game's data counts the player's kills (Steven, 2026-12-13: wherever the
+    /// game's data can be used it should be, over the screen): the kill was counted from the game's data (FightCounted),
+    /// so the line is that kill's witness and no longer a separate counter. Each line claims the nearest kill of the
+    /// player's the game told in the seconds before it (the line lags the game by a read or two). A line no such kill
+    /// stands beside (the game named another killer, as in the Abyss, or its data stopped) counts as before.
+    /// </summary>
+    GameEvent KillLine(GameEvent ev)
+    {
+        if (ev is not MobKilled { GameCounted: false } mk || _gameKills.Count == 0 || !GameReaderLive(p => p.ReadsFights)) return ev;
+        double lag = PacketNearSeconds + (Packets?.ScreenLagSeconds ?? 0);
+        int best = -1;
+        for (int i = 0; i < _gameKills.Count; i++)
+        {
+            var (at, claimed) = _gameKills[i];
+            double d = (mk.Time - at).TotalSeconds;
+            if (claimed || d < -2 || d > lag) continue;
+            if (best < 0 || Math.Abs(d) < Math.Abs((mk.Time - _gameKills[best].At).TotalSeconds)) best = i;
+        }
+        if (best < 0) return ev;
+        _gameKills[best] = (_gameKills[best].At, true);
+        return mk with { GameCounted = true };
+    }
     /// <summary>Rank Points the player gained since the tracker started, from the game's messages.</summary>
     public long PacketRankPoints => _fightTally.RankPoints;
 
@@ -626,14 +672,19 @@ public sealed partial class TrackerSession
         while (p.NextFight() is { } f)
         {
             _fightTally.Add(f);
+            bool mine = f.Kind == FightKind.Kill && f.Flags.HasFlag(FightFlags.Mine) && !f.Flags.HasFlag(FightFlags.VictimMe);
             // the player's own kill is its Kinah's and drops' evidence as it comes (0.10.73), not once the tally decides it
             // 3 s later: the first pickup of a fight counts at once too
-            if (f.Kind == FightKind.Kill && f.Flags.HasFlag(FightFlags.Mine) && !f.Flags.HasFlag(FightFlags.VictimMe) && f.At > _lastKillAt) _lastKillAt = f.At;
+            if (mine && f.At > _lastKillAt) _lastKillAt = f.At;
+            // ...and the "You defeated" line the chat prints for it is its witness (KillLine)
+            if (mine) GameKill(f.At);
         }
         foreach (var o in _fightTally.Take(now))
         {
             // an assist is a death at someone else's hand: no drop of the player's comes with it
             if (!o.Death && !o.Assist && (o.At - _lastKillAt).TotalSeconds > 0) _lastKillAt = o.At;
+            // a kill that named no killer, credited to the player by their Rank Points: theirs too (its line's witness)
+            if (o.Credited && !o.Death && !o.Assist) GameKill(o.At);
             string what = o.Death ? $"died{(o.Name.Length > 0 ? " to " + o.Name : "")}"
                 : o.Assist ? $"an assist on the player {(o.Name.Length > 0 ? o.Name : "(unnamed)")}: killed by {(o.Killer.Length > 0 ? o.Killer : "someone else")}, your last hit {o.HitBefore:0.0} s before"
                 : $"killed {(o.Player ? "the player " + (o.Name.Length > 0 ? o.Name : "(unnamed)") : "a monster")}{(o.Credited ? " (the game named no killer; your Rank Points rose with it)" : "")}";
@@ -697,6 +748,9 @@ public sealed partial class TrackerSession
             string how = g.Outcome switch { GatherEnd.Upgrade => "the upgrade roll won", GatherEnd.Failed => "failed", _ => "worked" };
             string what = g.Outcome == GatherEnd.Failed ? $"a {name} node" : $"{item} x{g.Count}";
             if (!p.CountingGathers(g.At)) { CrashLog.Note($"packets: gathering {how}, {what}: the screen counts gathering now ({p.GathersBroken ?? "the reading just began"})"); continue; }
+            // one attempt toward the game's daily gathering limit, from the game's own word (the gathering bar's race is the
+            // backup: at the backup's pace of a pass every 2.5 s it missed races)
+            GatherDayAdd(g.At);
             lock (_tallyLock) Named(family, name, "result", g.At);
             if (GatherInRun) { CrashLog.Note($"packets: gathering {how}, {what}: inside the run, not farming's gathering"); continue; }
             foreach (var e in FarmEngines()) { e.AttemptsFromTally = true; e.GatherAttempt(g.At, family, name, g.Outcome != GatherEnd.Failed, g.Outcome == GatherEnd.Upgrade, newNode); }
@@ -708,6 +762,7 @@ public sealed partial class TrackerSession
         {
             a.Held = false;
             CrashLog.Note($"gather attempt at {a.At.ToLocalTime():HH:mm:ss.f}: {a.Node}, {(a.Ok ? "success" : "failed")}: the game's messages didn't show it, so the screen's count does");
+            GatherDayAdd(a.At);   // toward the daily limit too: a race was left out of it while the game's data counted gathering
             if (GatherInRun) continue;
             foreach (var e in FarmEngines()) { e.AttemptsFromTally = true; e.GatherAttempt(a.At, a.Family, a.Node, a.Ok); }
         }
