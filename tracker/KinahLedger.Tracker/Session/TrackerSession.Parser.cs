@@ -142,6 +142,13 @@ public sealed partial class TrackerSession
     int _partyGroupCount;
     string _partySig = "";
     List<string> _partyNames = new();
+    bool _partyFromGame;
+    /// <summary>A class as the game's data gave it is known: a name, or a number paired with one.</summary>
+    static bool ClassKnown(string cls)
+    {
+        var c = cls.Trim();
+        return c.Length > 0 && (!int.TryParse(c, out var n) || ClassNumbers.Name(n) != null);
+    }
     /// <summary>Read again this often while a party list was seen last time, and this often to look for one otherwise.</summary>
     const double PartyEverySeconds = 5, PartyLookSeconds = 20, PartyNamesSeconds = 30;
 
@@ -154,9 +161,16 @@ public sealed partial class TrackerSession
     {
         if (GameRect is not { } g || g.Height < 200) return;
         var now = DateTime.UtcNow;
-        int count = Fights.Group.Count;
+        var group = Fights.Group;
+        int count = group.Count;
         bool changed = count != _partyGroupCount;
         _partyGroupCount = count;
+        // every member of the group named, with a class the game's data gave (a name, or a number already paired with one,
+        // Parser/ClassNumbers.cs): the party list has nothing to add, so it isn't read; a member the game's data leaves
+        // unnamed or unclassed, a new group or the game reader stopping reads it again
+        bool known = count >= 2 && GameReaderLive(p => p.ReadsBosses) && group.All(m => m.Name.Trim().Length > 0 && ClassKnown(m.Class));
+        if (known != _partyFromGame) { _partyFromGame = known; CrashLog.Note(known ? "parser: the party list isn't read (the game's data names every member and class)" : "parser: the party list is read again"); }
+        if (known) return;
         if (!changed && (now - _partyAt).TotalSeconds < (_partySeen || count > 1 ? PartyEverySeconds : PartyLookSeconds)) return;
         _partyAt = now;
         var region = Ocr.PartyFrame.Region(g);
