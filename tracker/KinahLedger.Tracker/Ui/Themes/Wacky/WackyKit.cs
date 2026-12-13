@@ -488,6 +488,17 @@ static class Wk
     /// </summary>
     public static void Detail(TextBlock t, MeterMember m, MeterContext c, System.Windows.Documents.Run label)
     {
+        string? at = null;
+        Detail(t, m, c, label, ref at);
+    }
+
+    /// <param name="at">What the detail last said (its words set again only when they change, 2026-12-13: a row is set up to 25 a
+    /// second). Unchanged, its shown or hidden is left as the row's crowding rule last set it: show it again before that rule runs.</param>
+    public static void Detail(TextBlock t, MeterMember m, MeterContext c, System.Windows.Documents.Run label, ref string? at)
+    {
+        string now = !c.Expanded || m.Damage.Length == 0 ? "" : m.Damage + "\n" + m.Crit + "\n" + L.T("crit");
+        if (at != null && now == at) return;
+        at = now;
         t.Inlines.Clear();
         if (!c.Expanded || m.Damage.Length == 0) { t.Visibility = Visibility.Collapsed; return; }
         t.Inlines.Add(new System.Windows.Documents.Run(m.Damage + (m.Crit.Length > 0 ? " · " + m.Crit + " " : "")));

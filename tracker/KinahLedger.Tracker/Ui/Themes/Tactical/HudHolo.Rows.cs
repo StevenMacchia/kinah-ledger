@@ -79,6 +79,13 @@ sealed partial class HudHolo
             Drop = drop;
             foreach (var r in _short.Keys.ToList()) if (r != row) r.Refit();
         }
+
+        /// <summary>A row the call was made with has gone (its word still counted): the next row set reports again.</summary>
+        public bool Stale(HoloRow row)
+        {
+            foreach (var r in _short.Keys) if (r != row && !r.Shown) return true;
+            return false;
+        }
     }
 
     /// <summary>
@@ -167,6 +174,19 @@ sealed partial class HudHolo
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _root.Children.Add(el); }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the marks, the lines' parts, the crowding rule's
+        // measures and the art were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        readonly List<TextBlock> _healFigs = new();
+        (int Marks, bool Cp, bool Heal, bool Two)? _partsAt;
+        Color? _nameAt;
+        bool? _pvpAt;
+        string? _artFig;
+        int _artFigN;
+        (Color Tone, bool You, bool Podium, int Fig, bool Expanded, bool Pvp)? _artAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m;
@@ -179,50 +199,75 @@ sealed partial class HudHolo
             _rank.Text = m.RankText();
             _name.Text = m.Name;
             // the name in a light tint of its class: it reads on its own class's light
-            _name.Foreground = Frozen(Tac.Mix(m.NameColor, Colors.White, .4));
+            if (_nameAt != m.NameColor) { _nameAt = m.NameColor; _name.Foreground = Frozen(Tac.Mix(m.NameColor, Colors.White, .4)); }
             _two = c.Expanded;
             _root.Height = _two ? H2 : H;
-            while (_top.Children.Count > 1) _top.Children.RemoveAt(1);
-            _under.Children.Clear();
-            _keep.Clear(); _give.Clear(); _keepUnder.Clear(); _giveUnder.Clear();
-            FrameworkElement Add(FrameworkElement el) { _top.Children.Add(el); return el; }
-            FrameworkElement Under(FrameworkElement el) { el.Margin = new Thickness(_under.Children.Count > 0 ? 8 : 0, 0, 0, 0); _under.Children.Add(el); return el; }
-            FrameworkElement Top(string s, Color c, string tag, string? tip = null) { var p = Chip(s, c, filled: false); p.Tag = tag; p.ToolTip = tip; p.Margin = new Thickness(6, 0, 0, 0); return p; }
-            // quiet beside the name: Combat Power once there's damage (before it, the figure itself is the CP), a healer's healing
             _hasCp = m.Cp.Length > 0;
             _cp.Children[0].Visibility = m.Pvp ? Visibility.Collapsed : Visibility.Visible;   // the PvP panel's line is who killed, not CP
-            if (_hasCp && _two) { _cpFig.Text = m.Cp; _giveUnder.Add((Under(_cp), null)); }
-            else if (_hasCp) { _cpFig.Text = m.Cp; _cp.Margin = new Thickness(7, 1, 0, 0); Add(_cp); }
-            // the kill's top healer: the figure and TOP HEALS, short of room the figure in the green chip (it says TOP HEALS)
-            (FrameworkElement, FrameworkElement?)? topHeal = null;
-            if (m.Heal.Length > 0 && _two) _keepUnder.Add(Under(HealFig(m.Heal)));
-            else if (m.Heal.Length > 0 && m.TopHeals)
+            // the line's parts made again only when what they hold changes; the figures set in place
+            var parts = (RowDraw.Marks(m), _hasCp, m.Heal.Length > 0, _two);
+            if (_partsAt != parts)
             {
-                var full = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) };
-                full.Children.Add(HealFig(m.Heal)); full.Children.Add(Top(L.T("TOP HEALS"), GreenC, "top-heals"));
-                var chip = HealChip(m.Heal); chip.ToolTip = L.T("Top heals"); chip.Margin = new Thickness(6, 0, 0, 0);
-                topHeal = (Add(full), Add(chip));
+                _partsAt = parts;
+                _healFigs.Clear();
+                while (_top.Children.Count > 1) _top.Children.RemoveAt(1);
+                _under.Children.Clear();
+                _keep.Clear(); _give.Clear(); _keepUnder.Clear(); _giveUnder.Clear();
+                FrameworkElement Add(FrameworkElement el) { _top.Children.Add(el); return el; }
+                FrameworkElement Under(FrameworkElement el) { el.Margin = new Thickness(_under.Children.Count > 0 ? 8 : 0, 0, 0, 0); _under.Children.Add(el); return el; }
+                FrameworkElement Top(string s, Color c, string tag, string? tip = null) { var p = Chip(s, c, filled: false); p.Tag = tag; p.ToolTip = tip; p.Margin = new Thickness(6, 0, 0, 0); return p; }
+                // quiet beside the name: Combat Power once there's damage (before it, the figure itself is the CP), a healer's healing
+                if (_hasCp && _two) _giveUnder.Add((Under(_cp), null));
+                else if (_hasCp) { _cp.Margin = new Thickness(7, 1, 0, 0); Add(_cp); }
+                TextBlock Heal(TextBlock h) { _healFigs.Add(h); return h; }
+                // the kill's top healer: the figure and TOP HEALS, short of room the figure in the green chip (it says TOP HEALS)
+                (FrameworkElement, FrameworkElement?)? topHeal = null;
+                if (m.Heal.Length > 0 && _two) _keepUnder.Add(Under(Heal(HealFig(m.Heal))));
+                else if (m.Heal.Length > 0 && m.TopHeals)
+                {
+                    var full = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) };
+                    full.Children.Add(Heal(HealFig(m.Heal))); full.Children.Add(Top(L.T("TOP HEALS"), GreenC, "top-heals"));
+                    var chip = HealChip(m.Heal, Heal); chip.ToolTip = L.T("Top heals"); chip.Margin = new Thickness(6, 0, 0, 0);
+                    topHeal = (Add(full), Add(chip));
+                }
+                else if (m.Heal.Length > 0) { var h = Heal(HealFig(m.Heal)); h.Margin = new Thickness(7, 0, 0, 0); _keep.Add(Add(h)); }
+                // the marks: deaths, a kill's chips (to their glyph when short of room), YOU (it goes: the lit glass says it)
+                if (m.Deaths > 0) { var d = Tt(m.Deaths > 1 ? $"✖{m.Deaths}" : "✖", 11, Coral, Face, FontWeights.Bold); d.Margin = new Thickness(5, 0, 0, 0); _keep.Add(Add(d)); }
+                if (m.TopDps) _give.Add((Add(Top(L.T("TOP DPS"), AmberC, "top-dps")), Add(Top("★", AmberC, "top-dps", L.T("Top DPS")))));
+                if (topHeal is { } th) _give.Add(th);
+                else if (m.TopHeals) _give.Add((Add(Top(L.T("TOP HEALS"), GreenC, "top-heals")), Add(Top("✚", GreenC, "top-heals", L.T("Top heals")))));
+                if (m.You) { var y = Chip(L.T("YOU"), CyanC, filled: true); y.Margin = new Thickness(7, 0, 0, 0); _give.Add((Add(y), null)); }
+                bool under = _under.Children.Count > 0;
+                _under.Visibility = under ? Visibility.Visible : Visibility.Collapsed;
+                _top.VerticalAlignment = under ? VerticalAlignment.Top : VerticalAlignment.Center;
+                _top.Margin = new Thickness(TextIn, under ? 1 : 0, 0, 0);
             }
-            else if (m.Heal.Length > 0) { var h = HealFig(m.Heal); h.Margin = new Thickness(7, 0, 0, 0); _keep.Add(Add(h)); }
-            // the marks: deaths, a kill's chips (to their glyph when short of room), YOU (it goes: the lit glass says it)
-            if (m.Deaths > 0) { var d = Tt(m.Deaths > 1 ? $"✖{m.Deaths}" : "✖", 11, Coral, Face, FontWeights.Bold); d.Margin = new Thickness(5, 0, 0, 0); _keep.Add(Add(d)); }
-            if (m.TopDps) _give.Add((Add(Top(L.T("TOP DPS"), AmberC, "top-dps")), Add(Top("★", AmberC, "top-dps", L.T("Top DPS")))));
-            if (topHeal is { } th) _give.Add(th);
-            else if (m.TopHeals) _give.Add((Add(Top(L.T("TOP HEALS"), GreenC, "top-heals")), Add(Top("✚", GreenC, "top-heals", L.T("Top heals")))));
-            if (m.You) { var y = Chip(L.T("YOU"), CyanC, filled: true); y.Margin = new Thickness(7, 0, 0, 0); _give.Add((Add(y), null)); }
-            bool under = _under.Children.Count > 0;
-            _under.Visibility = under ? Visibility.Visible : Visibility.Collapsed;
-            _top.VerticalAlignment = under ? VerticalAlignment.Top : VerticalAlignment.Center;
-            _top.Margin = new Thickness(TextIn, under ? 1 : 0, 0, 0);
+            if (_hasCp) _cpFig.Text = m.Cp;
+            foreach (var h in _healFigs) h.Text = "+" + m.Heal;
             _dps.Text = m.Figure;
             _pct.Text = m.ShareText;
             // the PvP panel's Kill or Assist: its column as wide as the longer word, on its own rows only
-            _root.ColumnDefinitions[3].Width = new GridLength(m.Pvp ? Math.Max(_pctW, Tac.FigCol(_pct, Encounter.PvpWords)) : _pctW);
+            if (_pvpAt != m.Pvp) { _pvpAt = m.Pvp; _root.ColumnDefinitions[3].Width = new GridLength(m.Pvp ? Math.Max(_pctW, Tac.FigCol(_pct, Encounter.PvpWords)) : _pctW); }
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", Tac.BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed: the words, the figure's shape, the room the
+            // last layout gave, a row the CP's call was made with gone (the row's width calls it itself)
+            var cols = _root.ColumnDefinitions;
+            bool tabular = RowDraw.Tabular(_dps) && RowDraw.Tabular(_cpFig) && (_healFigs.Count == 0 || RowDraw.Tabular(_healFigs[0]));
+            if (_fitIn.Changed(m, c.Expanded, cols[1].ActualWidth * 1e4 + cols[2].ActualWidth, tabular, RowWords.Figure | RowWords.Heal, _dps, _healFigs.Count > 0 ? _healFigs[0] : null) | _table.Stale(this))
+            {
+                if (cols[1].ActualWidth <= 0) _fitIn.Forget();
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); };
+            double share = Tac.BarOf(m, c);
+            if (c.Moves) Motion.Slide(_art, _barKey!, share, _applyBar); else _applyBar(share);   // (TacticalLook.SlideBar, its key kept)
+            // the art drawn again for what it shows besides the bar (the slide draws the bar; the light stops short of the
+            // figure's room, so a figure of another shape draws it again)
+            if (_artFig == null || !(tabular && RowDraw.SameShape(_artFig, m.Figure)) && _artFig != m.Figure) { _artFig = m.Figure; _artFigN++; }
+            var art = (m.ClassColor, m.You, m.Rank <= 3 && !m.CpOnly, _artFigN, c.Expanded, m.Pvp);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
         }
 
         /// <summary>Fitted again (the table's call on the CP changed).</summary>
@@ -268,12 +313,12 @@ sealed partial class HudHolo
         }
 
         /// <summary>The top healer's healing a second in the green cut-cornered chip (TOP HEALS's own outline): the chip is the mark.</summary>
-        static Grid HealChip(string heal)
+        static Grid HealChip(string heal, Func<TextBlock, TextBlock> keep)
         {
             var g = Chip("", GreenC, filled: false);
             g.Tag = "top-heals";
             g.Children.RemoveAt(1);
-            var h = HealFig(heal); h.Margin = new Thickness(4, 0, 4, 0);
+            var h = keep(HealFig(heal)); h.Margin = new Thickness(4, 0, 4, 0);
             g.Children.Add(h);
             return g;
         }
