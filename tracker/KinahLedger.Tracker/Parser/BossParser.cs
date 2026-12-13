@@ -330,6 +330,18 @@ public sealed class BossParser
     /// without the Timeline tab's lanes, casts and biggest hits (<see cref="LiveJson"/>), which only a kept pull draws.</param>
     public static Encounter Copy(Encounter e, bool live = false)
     {
+        // a hand-written deep copy (Parser/Encounter.cs, Encounter.Clone), field for field what the JSON round trip below gave
+        // (2026-12-13: the round trip took the parser's lock ~1 ms a redraw on a long pull, up to 16 redraws a second);
+        // parser-test proves the two equal on records with every field filled
+        var c = e.Clone(live);
+        if (e.BigHits is { Count: > 0 } b) c.BigHits = b.ToList();
+        for (int i = 0; i < c.Roster.Count && i < e.Roster.Count; i++) { c.Roster[i].StreamHitCount = e.Roster[i].StreamHitCount; c.Roster[i].StreamHitSum = e.Roster[i].StreamHitSum; }
+        return c;
+    }
+
+    /// <summary>The copy as it was made before <see cref="Encounter.Clone"/>: a JSON round trip (parser-test measures the clone against it).</summary>
+    internal static Encounter JsonCopy(Encounter e, bool live = false)
+    {
         var c = JsonSerializer.Deserialize<Encounter>(live ? JsonSerializer.Serialize(e, LiveJson) : JsonSerializer.Serialize(e))!;
         if (e.BigHits is { Count: > 0 } b) c.BigHits = b.ToList();
         // the big hit's measure too (a record restored from a copy keeps its members' averages); the round trip keeps the order
@@ -343,7 +355,7 @@ public sealed class BossParser
     /// ability, a mark per cast), and the meter copies the pull under the parser's lock at every redraw, up to 16 a second: on a
     /// 10-minute pull with 25 abilities a copy went from 1 ms to 14 ms with them (parser-test checks the copy leaves them out).
     /// </summary>
-    static readonly JsonSerializerOptions LiveJson = new()
+    internal static readonly JsonSerializerOptions LiveJson = new()
     {
         TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
         {

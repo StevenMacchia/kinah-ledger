@@ -50,7 +50,7 @@ sealed class CommandCtx
 /// boss), the boss's HP on the ring; tabs for what the record carries (Damage, Compare, Timeline, Taken); a dense table of the
 /// group; a member's inspect view with every ability column the record has. A column or tab with no data behind it is not drawn.
 /// </summary>
-static class ParserCommand
+static partial class ParserCommand
 {
     const double Wd = 630;
     static Brush Ink => K("Ink"); static Brush Muted => K("Muted"); static Brush Faint => K("Faint"); static Brush Text2 => K("Text2");
@@ -179,9 +179,11 @@ static class ParserCommand
     /// fit goes under it. The share pictures keep <see cref="Hero"/>.
     /// </summary>
     /// <param name="when">"Pulled … · Ended …" for a kept fight: the result's hover.</param>
-    public static Border Strip(FightView v, CommandCtx ctx, bool live, IEnumerable<FrameworkElement> extras, string? when = null)
+    /// <param name="refs">Filled with the strip's figures, so a redraw of the same fight can set them in place (<see cref="UpdateStrip"/>).</param>
+    public static Border Strip(FightView v, CommandCtx ctx, bool live, IEnumerable<FrameworkElement> extras, string? when = null, StripRefs? refs = null)
     {
         var e = v.E;
+        if (refs != null) refs.Shape = StripShape(v, ctx, live, extras.Any(), when);
         var body = new StackPanel();
         // the first line: the boss, the result, where; the tabs on the right
         var top = Cols(-1, 0);
@@ -191,7 +193,7 @@ static class ParserCommand
         var title = T(e.Title, 15.5, Ink, FontWeights.Bold); title.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
         AutomationProperties.SetName(title, $"{(e.ModeKind == ParserMode.Run ? "Run" : e.ModeKind == ParserMode.Fights ? "Fight" : "Boss")} {e.Title}");
         Left(title);
-        Left(M(ResultChip(v, ctx, live, when), 10, 0, 0, 0));
+        Left(M(ResultChip(v, ctx, live, when, refs), 10, 0, 0, 0));
         var where = Where(e);
         if (where.Length > 0) { var wt = M(T(where, 12, Muted), 10, 1, 0, 0); wt.TextTrimming = TextTrimming.WordEllipsis; wt.VerticalAlignment = VerticalAlignment.Center; wt.ToolTip = ctx.Tip(where); line.Children.Add(wt); }
         else line.Children.Add(new Border());
@@ -211,10 +213,13 @@ static class ParserCommand
             if (live && v.GroupDpsOrNull is { } g1) Motion.Number(big, $"parser|gdps|{e.Id}", g1, x => Int(x), tintRise: -1);
             AutomationProperties.SetName(big, $"{gtext} group DPS");
             grp.Children.Add(big);
+            if (refs != null) refs.Big = big;
             var gs = new StackPanel { Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             gs.Children.Add(T(e.ModeKind == ParserMode.Run && (e.BossView || !e.TargetsSplit) ? L.T("Group DPS on boss pulls") : L.T("group DPS"), 11, Muted, FontWeights.SemiBold, trim: false));
             var dmg = T("", 11, Muted, trim: false); Typography(dmg);
-            dmg.Inlines.Add(R(Amounts.Short(v.Members.Sum(m => m.Damage)), 11, Text2, FontWeights.Bold)); dmg.Inlines.Add(R(" " + L.T("damage"), 11, Muted));
+            var dmgFig = R(Amounts.Short(v.Members.Sum(m => m.Damage)), 11, Text2, FontWeights.Bold);
+            dmg.Inlines.Add(dmgFig); dmg.Inlines.Add(R(" " + L.T("damage"), 11, Muted));
+            if (refs != null) refs.Damage = dmgFig;
             gs.Children.Add(dmg);
             grp.Children.Add(gs);
             row.Children.Add(grp);
@@ -227,12 +232,12 @@ static class ParserCommand
             yd.VerticalAlignment = VerticalAlignment.Center;
             yb.Children.Add(yd);
             var ys = new StackPanel { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            ys.Children.Add(T(L.F("You  ·  {0} of {1}", Rank(you.Rank), v.Members.Count(m => m.Damage > 0)), 11, GoldInk, FontWeights.Bold, trim: false));
+            var place = T(YouPlace(v, you), 11, GoldInk, FontWeights.Bold, trim: false);
+            ys.Children.Add(place);
             // against your best kill of this boss and your last pull of it (kept on this PC)
             var cmp = T("", 11, Muted, trim: false);
-            if (v.Best != null) { double d = you.Dps / v.Best.Dps - 1; cmp.Inlines.Add(R(Signed(d), 11, C(d >= 0 ? Mint : Coral), FontWeights.Bold)); cmp.Inlines.Add(R(L.T(" best"), 11, Muted)); }
-            if (v.Last != null) { double d = you.Dps / v.Last.Dps - 1; if (v.Best != null) cmp.Inlines.Add(R("  ·  ", 11, Faint)); cmp.Inlines.Add(R(Signed(d), 11, C(d >= 0 ? Mint : Coral), FontWeights.Bold)); cmp.Inlines.Add(R(L.T(" last"), 11, Muted)); }
-            if (v.Best == null && v.Last == null) cmp.Inlines.Add(R(L.F("{0} of the group's damage", Pct(you.Share)), 11, Muted));
+            FillAgainst(cmp, v, you);
+            if (refs != null) { refs.YouDps = yd; refs.YouPlace = place; refs.Against = cmp; refs.AgainstKey = AgainstKey(v, you); }
             if (v.Best != null || v.Last != null) cmp.ToolTip = ctx.Tip(L.F("Against your {0}.", string.Concat(v.Best != null ? L.F("best kill of {0} ({1} DPS, {2:MMM d})", e.Boss, Int(v.Best.Dps), v.Best.When.ToLocalTime()) : "", v.Best != null && v.Last != null ? L.T(" and your ") : "", v.Last != null ? L.F("last pull of it ({0} DPS, {1:MMM d})", Int(v.Last.Dps), v.Last.When.ToLocalTime()) : "")));
             ys.Children.Add(cmp);
             yb.Children.Add(ys);
@@ -252,7 +257,7 @@ static class ParserCommand
         }
         if (e.ModeKind == ParserMode.Bosses && e.BossHpLeft is { } hp && e.BossMaxHp > 0)
         {
-            if (live) Fig(null, Amounts.Short(Math.Max(0, e.BossHp)), L.F("of {0} HP left", Amounts.Short(e.BossMaxHp)));
+            if (live) { var hpLine = Fig(null, Amounts.Short(Math.Max(0, e.BossHp)), L.F("of {0} HP left", Amounts.Short(e.BossMaxHp))); if (refs != null) refs.HpLeft = hpLine; }
             else if (e.Outcome == "wipe") Fig(null, $"{Math.Round(hp * 100):0}%", L.T("HP left"), C(Coral));
         }
         TextBlock? second = null;
@@ -288,7 +293,7 @@ static class ParserCommand
     /// The strip's result: "Live 1:12" with the boss's HP left while the pull lasts; "Killed 2:34", "Wiped 3:08"
     /// in the result's colour after it, when it was on hover.
     /// </summary>
-    static Border ResultChip(FightView v, CommandCtx ctx, bool live, string? when)
+    static Border ResultChip(FightView v, CommandCtx ctx, bool live, string? when, StripRefs? refs = null)
     {
         var e = v.E;
         var c = live ? Gold : e.Tone switch { "good" => Mint, "bad" => Coral, "quiet" => Color.FromRgb(0x86, 0x8D, 0xA1), _ => Gold };
@@ -301,6 +306,7 @@ static class ParserCommand
         clock.Margin = new Thickness(6, 0, 0, 0); clock.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetName(clock, "Time " + clockText);
         chip.Children.Add(clock);
+        if (refs != null) refs.Clock = clock;
         if (live && e.ModeKind == ParserMode.Bosses && e.BossHpLeft is { } hp)
         {
             chip.Children.Add(new Border { Width = 1, Height = 12, Margin = new Thickness(8, 0, 8, 0), Background = C(c, 0.45), VerticalAlignment = VerticalAlignment.Center });
@@ -308,6 +314,7 @@ static class ParserCommand
             pct.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(pct, $"Boss HP {Math.Round(hp * 100):0}%, {Amounts.Short(Math.Max(0, e.BossHp))} left of {Amounts.Short(e.BossMaxHp)}");
             chip.Children.Add(pct);
+            if (refs != null) refs.HpPct = pct;
         }
         var box = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 2, 9, 3), Background = C(c, 0.14), BorderBrush = C(c, 0.5), BorderThickness = new Thickness(1), Child = chip, Tag = "parser-result" };
         if (when != null) box.ToolTip = ctx.Tip(when);
@@ -452,16 +459,13 @@ static class ParserCommand
     /// The group's table at a width: the columns that fit it (Steven, 2026-11-16, the window at 84%: "everything is cut off"),
     /// the least needed going first: the DPS over time, the max hit, crit, then damage. The member's name keeps room.
     /// </summary>
-    static StackPanel GroupBody(FightView v, CommandCtx ctx, bool live, bool detail, double width)
+    /// <param name="refs">Filled with the table's figures, so a redraw of the same fight can set them in place (<see cref="UpdateGroup"/>).</param>
+    static Panel GroupBody(FightView v, CommandCtx ctx, bool live, bool detail, double width, GroupRefs? refs = null)
     {
         var e = v.E;
-        var body = new StackPanel();
-        bool dmg = v.HasDamage, dmgCol = dmg && (detail || ctx.Details), crit = v.HasCrit, max = v.HasMax, spark = v.HasTimeline;
-        double Need() => 20 + 30 + 38 + GroupNameMin + (dmgCol ? 70 : 0) + (dmg ? 126 : 0) + (crit ? 52 : 0) + (max ? 62 : 0) + (spark ? 80 : 0) + 18;
-        if (Need() > width) spark = false;
-        if (Need() > width) max = false;
-        if (Need() > width) crit = false;
-        if (Need() > width) dmgCol = false;
+        // kept for a fight under way: a stack whose rows can change places without leaving it (RowStack)
+        Panel body = refs != null ? new RowStack() : new StackPanel();
+        var (dmg, dmgCol, crit, max, spark) = GroupCols(v, ctx, detail, width);
         var widths = new List<double> { 30, 38, -1 };
         if (dmgCol) widths.Add(70);
         if (dmg) { widths.Add(70); widths.Add(56); }
@@ -484,6 +488,8 @@ static class ParserCommand
         // buttons top right, after them (on a line of their own above them when the window is too narrow for both)
         var gh = ctx.GroupHead(e);
         var copy = ctx.Share ? null : ctx.Copy(ParserShare.Group);
+        var foot = ctx.GroupFoot(e);
+        if (refs != null) { refs.Body = body; refs.Shape = GroupShape(v, ctx, live, detail, width, gh, copy, foot); }
         var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
         if (gh != null) { gh.HorizontalAlignment = HorizontalAlignment.Right; gh.Measure(inf); }
         if (copy != null) { copy.HorizontalAlignment = HorizontalAlignment.Right; copy.Measure(inf); }
@@ -507,17 +513,18 @@ static class ParserCommand
             body.Children.Add(hg);
         }
         else body.Children.Add(h);
-        var rows = (live && dmg ? v.Members.Where(m => m.Damage > 0) : v.Members).ToList();
-        // a live pull before any member's hit lands (the damage so far is someone else's): the group as it stands, not an empty Max
-        // that threw and left the Parser page blank (crash.log "parser page", 2026-11-18)
-        if (rows.Count == 0) rows = v.Members.ToList();
-        double top = Math.Max(1, rows.Select(m => dmg ? (double)m.Damage : m.F.CombatPower).DefaultIfEmpty(0).Max());
-        double smax = spark ? rows.Select(m => m.PerSecond is { Count: > 0 } p ? Smooth(p.Select(x => (double)x).ToList()).Max() : 0).DefaultIfEmpty(0).Max() : 0;
+        var rows = GroupRows(v, live, dmg);
+        double top = GroupTop(rows, dmg);
+        double smax = spark ? SparkMax(rows) : 0;
+        if (refs != null) refs.RowsStart = body.Children.Count;
         for (int i = 0; i < rows.Count; i++)
         {
             var m = rows[i];
+            var rr = refs != null ? new RowRefs { Id = m.F.Id, You = m.You, Rank = m.Rank } : null;
+            refs?.Rows.Add(rr!);
             var g = Row(); g.MinHeight = ctx.Details ? 46 : 40;
-            if (dmg) g.Children.Add(RankChip(m.Rank, m.F.Class, 22, you: m.You));
+            if (rr != null) rr.Row = g;
+            if (dmg) { var chip = RankChip(m.Rank, m.F.Class, 22, you: m.You); g.Children.Add(chip); if (rr != null) rr.Chip = chip; }
             g.Children.Add(Col(ClassArt.Icon(m.F.Class, 30, m.F.Name), 1));
             var nameBox = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
             // a share picture's names may be longer than the page's ("Member 5" for "Lyra"): its tags wrap rather than end cut
@@ -541,28 +548,32 @@ static class ParserCommand
             }
             if (dmg)
             {
-                var bar = Bar(m.Damage / top, m.You ? Gold : ClassArt.ColorOf(m.F.Class), 3, Track, glow: m.You);
+                var bar = SetBar(m.Damage / top, m.You ? Gold : ClassArt.ColorOf(m.F.Class), 3, Track, glow: m.You, out var setBar);
                 bar.Margin = new Thickness(0, 4, 0, 0);
                 nameBox.Children.Add(bar);
+                if (rr != null) rr.Bar = setBar;
             }
             g.Children.Add(Col(nameBox, 2));
-            if (cDmg >= 0) g.Children.Add(Col(Num(Amounts.Short(m.Damage), 12.5, Text2), cDmg));
+            if (cDmg >= 0) { var dt = Num(Amounts.Short(m.Damage), 12.5, Text2); g.Children.Add(Col(dt, cDmg)); if (rr != null) rr.Damage = dt; }
             if (cDps >= 0)
             {
                 string dtext = m.DpsOrNull is { } dv ? Int(dv) : "–";   // under 3 s no figure yet
                 var d = Num(dtext, 16.5, m.You ? GoldInk : Ink, FontWeights.Bold);
                 if (live && m.DpsOrNull is { } dv2) Motion.Number(d, $"parser|dps|{e.Id}|{m.F.Id}", dv2, x => Int(x), tintRise: -1);
-                d.ToolTip = L.F("{0} damage in {1}{2}{3}", Amounts.Short(m.Damage), BossParser.Clock(TimeSpan.FromSeconds(e.DpsSeconds(m.F, v.Now))), Encounter.ActiveBasis ? L.T(" active") : "", e.BossView ? L.T(", to the boss") : "");
+                d.ToolTip = DpsTip(v, m);
                 AutomationProperties.SetName(d, $"{dtext} DPS, {Pct(m.Share)} of the damage");
                 g.Children.Add(Col(d, cDps));
-                g.Children.Add(Col(Num(Pct(m.Share), 12.5, Text2), cShare));
+                var sh = Num(Pct(m.Share), 12.5, Text2);
+                g.Children.Add(Col(sh, cShare));
+                if (rr != null) { rr.Dps = d; rr.Share = sh; }
             }
-            if (cCrit >= 0) g.Children.Add(Col(Num(m.Crit is { } cr ? Pct(cr) : "–", 12.5, Text2), cCrit));
-            if (cMax >= 0) g.Children.Add(Col(Num(m.MaxHit is { } mx ? Amounts.Short(mx) : "–", 12.5, Text2), cMax));
+            if (cCrit >= 0) { var ct = Num(m.Crit is { } cr ? Pct(cr) : "–", 12.5, Text2); g.Children.Add(Col(ct, cCrit)); if (rr != null) rr.Crit = ct; }
+            if (cMax >= 0) { var mt = Num(m.MaxHit is { } mx ? Amounts.Short(mx) : "–", 12.5, Text2); g.Children.Add(Col(mt, cMax)); if (rr != null) rr.Max = mt; }
             if (cSpark >= 0 && m.PerSecond is { Count: > 1 } ps)
             {
-                var sp = Spark(Smooth(ps.Select(x => (double)x).ToList()), 72, 26, m.You ? Gold : ClassArt.ColorOf(m.F.Class), smax, m.You ? 1.8 : 1.3, glow: m.You);
-                sp.HorizontalAlignment = HorizontalAlignment.Right; g.Children.Add(Col(sp, cSpark));
+                var sp = RowSpark(m, ps, smax);
+                g.Children.Add(Col(sp, cSpark));
+                if (rr != null) { rr.Spark = sp; rr.SparkCol = cSpark; rr.SparkSig = SparkSig(ps, smax); }
             }
             bool canOpen = dmg && m.Abilities.Count > 0 && !ctx.Share;
             if (canOpen)
@@ -583,12 +594,16 @@ static class ParserCommand
                 if (row is Border rb && !m.You) { rb.MouseEnter += (_, _) => rb.Background = K("HoverTint"); rb.MouseLeave += (_, _) => rb.Background = Brushes.Transparent; }
             }
             body.Children.Add(row);
-            if (i < rows.Count - 1 && !m.You && !rows[i + 1].You) body.Children.Add(M(new Border { Height = 1, Background = Hair }, 10, 0, 10, 0));
+            if (rr != null) rr.Wrapper = row;
+            if (i < rows.Count - 1 && !m.You && !rows[i + 1].You) { var rule = RowRule(); body.Children.Add(rule); refs?.Rules.Add(rule); }
         }
         // how much of the boss's HP the rows hold (no "Other" row), the rest and why on hover
-        if (ctx.GroupFoot(e) is { } gf) body.Children.Add(M(gf, 12, 8, 12, 0));
+        if (foot is { } gf) { body.Children.Add(M(gf, 12, 8, 12, 0)); if (refs != null) refs.Foot = gf; }
         return body;
     }
+
+    /// <summary>The hairline between two rows of the group (none beside your framed row).</summary>
+    static FrameworkElement RowRule() => M(new Border { Height = 1, Background = Hair }, 10, 0, 10, 0);
 
     /// <summary>The death recap a hover on a death tag shows: when, the killing blow, the last five hits and the HP after each.</summary>
     static FrameworkElement DeathTip(MemberView m)

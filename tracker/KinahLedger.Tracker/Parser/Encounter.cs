@@ -197,7 +197,9 @@ public sealed class Encounter : IJsonOnDeserialized
     /// A record kept before the honest pass had an "Other" row for the damage no hit named: read, it becomes the record's
     /// uncredited damage (to the boss, as far as the boss's damage goes) and the row is gone.
     /// </summary>
-    void IJsonOnDeserialized.OnDeserialized()
+    void IJsonOnDeserialized.OnDeserialized() => FoldOther();
+
+    void FoldOther()
     {
         var others = Roster.Where(f => f.Other).ToList();
         if (others.Count == 0) return;
@@ -205,6 +207,31 @@ public sealed class Encounter : IJsonOnDeserialized
         foreach (var o in others) Roster.Remove(o);
         Uncredited += sum;
         UncreditedBoss = Math.Min(BossDamage, UncreditedBoss + sum);
+    }
+
+    /// <summary>
+    /// A deep copy, exactly what a JSON round trip of the record gives (BossParser.Copy, which used one): every field the file
+    /// keeps, copied, nothing shared but strings; what JSON leaves out ([JsonIgnore]: Waiting, Always, Pvp, BigHits, a member's
+    /// stream measure) at its default; an older record's Other row folded as it is on reading. <paramref name="live"/>: without
+    /// the Timeline tab's lanes, casts and biggest hits (BossParser.LiveJson). parser-test fills every field of a record and
+    /// checks the two copies the same; a field added here must be added to the clone too, or that check fails.
+    /// </summary>
+    internal Encounter Clone(bool live = false)
+    {
+        var c = new Encounter
+        {
+            Id = Id, Mode = Mode, Kind = Kind, Instance = Instance, GameMode = GameMode, ModeCode = ModeCode, InstanceId = InstanceId,
+            Boss = Boss, BossId = BossId, FinalBoss = FinalBoss, WithIds = Clones.Of(WithIds), Wave = Wave,
+            Start = Start, End = End, LastAt = LastAt, LastDamageAt = LastDamageAt, LastHpFallAt = LastHpFallAt,
+            Outcome = Outcome, Partial = Partial, PartialWhy = Clones.Of(PartialWhy)!,
+            Roster = Clones.All(Roster, f => f.Clone(live))!, Kills = Clones.All(Kills, k => k.Clone())!,
+            HasDamage = HasDamage, BossDamage = BossDamage, Uncredited = Uncredited, UncreditedBoss = UncreditedBoss,
+            UncreditedWhy = Clones.Of(UncreditedWhy)!, TargetsSplit = TargetsSplit, BossHp = BossHp, BossMaxHp = BossMaxHp,
+            App = App, BossHpPerSecond = Clones.Of(BossHpPerSecond), Gaps = Gaps, Splits = Clones.All(Splits, s => s.Clone())!,
+            YourKills = YourKills, PlayerKills = PlayerKills, YourDeaths = YourDeaths, BossResult = BossResult, Opponent = Opponent,
+        };
+        c.FoldOther();
+        return c;
     }
 
     /// <summary>
@@ -775,6 +802,19 @@ public sealed class Fighter
     /// <summary>The game's number for the class, when it came as one (0 = not); the class itself once it is paired (Parser/ClassNumbers.cs).</summary>
     public int ClassNumber { get; set; }
 
+    /// <summary>A deep copy as the JSON round trip gives it (Encounter.Clone): the stream measure left at 0 (BossParser.Copy carries it).</summary>
+    internal Fighter Clone(bool live) => new()
+    {
+        Id = Id, Name = Name, Class = Class, CombatPower = CombatPower, ItemLevel = ItemLevel, You = You, Server = Server,
+        Late = Late, JoinedAt = JoinedAt, Gone = Gone, LeftAt = LeftAt, Other = Other, FromDamage = FromDamage, Damage = Damage, BossDamage = BossDamage,
+        Healing = Healing, HealingEffective = HealingEffective, HealingEstimated = HealingEstimated, HealingSelf = HealingSelf, HealingPotions = HealingPotions,
+        Heals = Clones.All(Heals, h => h.Clone()), Deaths = Deaths, Abilities = Clones.All(Abilities, a => a.Clone(live))!,
+        PerSecond = Clones.Of(PerSecond), BossPerSecond = Clones.Of(BossPerSecond), Taken = Clones.All(Taken, t => t.Clone()),
+        DeathLog = Clones.All(DeathLog, d => d.Clone()), Buffs = Clones.All(Buffs, b => b.Clone()),
+        HealPerSecond = Clones.Of(HealPerSecond), TakenPerSecond = Clones.Of(TakenPerSecond), TopHits = live ? null : Clones.All(TopHits, h => h.Clone()),
+        FirstHit = FirstHit, LastHit = LastHit, ActiveSeconds = ActiveSeconds, StretchesSeconds = StretchesSeconds, StretchStart = StretchStart, ClassNumber = ClassNumber,
+    };
+
     public static Fighter From(GroupMember m)
     {
         var f = new Fighter { Id = m.Id, Name = m.Name.Trim(), CombatPower = Math.Max(0, m.CombatPower), ItemLevel = m.ItemLevel > 0 ? m.ItemLevel : 0, You = m.You, Server = m.Server?.Trim() ?? "" };
@@ -915,6 +955,19 @@ public sealed class AbilityShare
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<int, long>? BossSeconds { get; set; }
     /// <summary>Each cast as it landed (one per counted cast, so as many as <see cref="Casts"/>): when, and the damage and hits of its hits seen.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<CastMark>? CastLog { get; set; }
+
+    /// <summary>A deep copy as the JSON round trip gives it (Encounter.Clone): the kind tables read (unpacked) and copied, as JSON read them.</summary>
+    internal AbilityShare Clone(bool live)
+    {
+        var c = new AbilityShare
+        {
+            Skill = Skill, Damage = Damage, Hits = Hits, Uncounted = Uncounted, BossDamage = BossDamage, BossHits = BossHits, BossUncounted = BossUncounted,
+            Casts = Casts, StreamHits = StreamHits, Max = Max, Min = Min, StreamDamage = StreamDamage, Picks = Picks,
+        };
+        c._kinds = Clones.Of(Kinds); c._kindDamage = Clones.Of(KindDamage); c._kindMax = Clones.Of(KindMax);
+        if (!live) { c.Seconds = Clones.Of(Seconds); c.BossSeconds = Clones.Of(BossSeconds); c.CastLog = Clones.All(CastLog, m => m.Clone()); }
+        return c;
+    }
 }
 
 /// <summary>A cast of yours on the Timeline: seconds from the record's start (its first hit that landed), its hits' damage and their count.</summary>
@@ -923,6 +976,21 @@ public sealed class CastMark
     [JsonPropertyName("t")] public double At { get; set; }
     [JsonPropertyName("d")] public long Damage { get; set; }
     [JsonPropertyName("n")] public int Hits { get; set; }
+    internal CastMark Clone() => new() { At = At, Damage = Damage, Hits = Hits };
+}
+
+/// <summary>The copies <see cref="Encounter.Clone"/> makes of a record's lists and tables: new ones, null for null (as JSON writes and reads them).</summary>
+static class Clones
+{
+    public static List<T>? Of<T>(List<T>? l) => l == null ? null : new List<T>(l);
+    public static Dictionary<TK, TV>? Of<TK, TV>(Dictionary<TK, TV>? d) where TK : notnull => d == null ? null : new Dictionary<TK, TV>(d);
+    public static List<T>? All<T>(List<T>? l, Func<T, T> clone)
+    {
+        if (l == null) return null;
+        var r = new List<T>(l.Count);
+        foreach (var x in l) r.Add(x == null ? x : clone(x));
+        return r;
+    }
 }
 
 /// <summary>One of your biggest hits on the Timeline: seconds from the record's start, the skill, the damage, its kinds as they came (a crit only once Encounter.CritKey names one).</summary>
@@ -932,6 +1000,7 @@ public sealed class TopHit
     public int Skill { get; set; }
     public long Amount { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Kinds { get; set; }
+    internal TopHit Clone() => new() { At = At, Skill = Skill, Amount = Amount, Kinds = Clones.Of(Kinds) };
 }
 
 /// <summary>Healing by one ability: healing done (HP as dealt), its effective part, the heals (ticks for a heal over time), and how many were on the healer.</summary>
@@ -943,6 +1012,7 @@ public sealed class HealShare
     public int Hits { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Self { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Potion { get; set; }
+    internal HealShare Clone() => new() { Skill = Skill, Healing = Healing, Effective = Effective, Hits = Hits, Self = Self, Potion = Potion };
 }
 
 /// <summary>Damage a member took from one attacker's skill: Source is the boss's name when the boss dealt it, else "".</summary>
@@ -953,6 +1023,7 @@ public sealed class TakenShare
     public long SourceId { get; set; }
     public long Damage { get; set; }
     public int Hits { get; set; }
+    internal TakenShare Clone() => new() { Skill = Skill, Source = Source, SourceId = SourceId, Damage = Damage, Hits = Hits };
 }
 
 /// <summary>One death of a member's: seconds from the record's start, the boss's HP left then (0 to 1), the killer and killing skill, the last hits taken (up to 5, the killing blow last).</summary>
@@ -964,6 +1035,7 @@ public sealed class DeathRecord
     public string Killer { get; set; } = "";
     public long KillerId { get; set; }
     public List<TakenHit> Last { get; set; } = new();
+    internal DeathRecord Clone() => new() { At = At, BossHpLeft = BossHpLeft, KillerSkill = KillerSkill, Killer = Killer, KillerId = KillerId, Last = Clones.All(Last, h => h.Clone())! };
 }
 
 /// <summary>A hit taken, in a death's recap: seconds from the record's start, the skill, the attacker, the damage; HP after it when known.</summary>
@@ -974,6 +1046,7 @@ public sealed class TakenHit
     public string Source { get; set; } = "";
     public long Amount { get; set; }
     public double? HpAfter { get; set; }
+    internal TakenHit Clone() => new() { At = At, Skill = Skill, Source = Source, Amount = Amount, HpAfter = HpAfter };
 }
 
 /// <summary>An effect on a member: its id (the skill's id x 100 + n), the skill to name it by (Abilities.Name), seconds on during the record and its share (0 to 1) of the member's time in the group.</summary>
@@ -983,6 +1056,7 @@ public sealed class BuffUptime
     public int Skill { get; set; }
     public double Seconds { get; set; }
     public double Share { get; set; }
+    internal BuffUptime Clone() => new() { Id = Id, Skill = Skill, Seconds = Seconds, Share = Share };
 }
 
 /// <summary>An enemy that died near the player during a record, or one the player killed (Yours; a player when Player).</summary>
@@ -993,6 +1067,7 @@ public sealed class KillNear
     public bool Boss { get; set; }
     public bool Player { get; set; }
     public bool Yours { get; set; }
+    internal KillNear Clone() => new() { At = At, Name = Name, Boss = Boss, Player = Player, Yours = Yours };
 }
 
 /// <summary>One boss pull inside a run: when, how long, how it ended, the group's DPS.</summary>
@@ -1010,6 +1085,7 @@ public sealed class Split
     public bool Partial { get; set; }
     /// <summary>The boss's HP left (0 to 1) when known, for the pull under way.</summary>
     public double? HpLeft { get; set; }
+    internal Split Clone() => new() { Boss = Boss, Start = Start, Seconds = Seconds, Outcome = Outcome, Final = Final, Wave = Wave, Dps = Dps, Partial = Partial, HpLeft = HpLeft };
 
     public static Split From(Encounter pull, DateTime now, bool live) => new()
     {

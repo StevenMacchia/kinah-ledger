@@ -188,6 +188,71 @@ public static partial class WpfApp
     /// picture gives each graph in the share frame; a live fight's graphs grow but are drawn at most every 250 ms; the CPU a
     /// live fight costs on the Graphs tab against the Group tab; every text in Korean and Chinese.
     /// </summary>
+    /// <summary>
+    /// The page set in place (Ui/MainWindow.ParserPage.cs, 2026-12-13) draws what the page built anew draws: a live fight a few
+    /// seconds on, its strip and the group's table set in place each redraw (a member passing another moves the rows), against
+    /// the same moment built from nothing, pixel for pixel. Both pictures go to the temp folder when they differ.
+    /// </summary>
+    static void InPlaceChecks(MainWindow w, Action<bool, string> check)
+    {
+        bool still0 = Motion.Still;
+        Motion.Still = true;   // no figure mid-roll in either picture
+        try
+        {
+            w.ShowGraphsDemo("live70"); DoEvents();
+            int set0 = MainWindow.LiveSetInPlace, moved0 = ParserCommand.Reorders, built0 = ParserCommand.LiveGroup.Builds;
+            for (int i = 0; i < 4; i++) { w.GraphsLiveStepForTest(1.0); w.FillParserPageForTest(); DoEvents(); }
+            // the last member passes everyone: the rows change places
+            var live = w.ParserShownForTest!;
+            var low = live.Members.OrderBy(f => f.BossDamage).First();
+            low.Damage += 3_000_000; low.BossDamage += 3_000_000;
+            w.GraphsLiveStepForTest(1.0); w.FillParserPageForTest(); DoEvents();
+            w.GraphsLiveStepForTest(1.0); w.FillParserPageForTest(); DoEvents();
+            Thread.Sleep(ParserGraphs.LiveFrameMs + 40); DoEvents(); w.UpdateLayout(); DoEvents();
+            var a = PagePixels(w.ParserPage);
+            int set = MainWindow.LiveSetInPlace - set0, moved = ParserCommand.Reorders - moved0, built = ParserCommand.LiveGroup.Builds - built0;
+            w.RedrawParserPageForTest();
+            Thread.Sleep(ParserGraphs.LiveFrameMs + 40); DoEvents(); w.UpdateLayout(); DoEvents();
+            var b = PagePixels(w.ParserPage);
+            int diff = 0;
+            if (a.W == b.W && a.H == b.H) for (int i = 0; i < a.Px.Length; i += 4) if (a.Px[i] != b.Px[i] || a.Px[i + 1] != b.Px[i + 1] || a.Px[i + 2] != b.Px[i + 2] || a.Px[i + 3] != b.Px[i + 3]) diff++;
+            string saved = "";
+            if (diff > 0 || a.W != b.W || a.H != b.H)
+            {
+                var dir = Path.Combine(Path.GetTempPath(), "KinahLedger-inplace");
+                Directory.CreateDirectory(dir);
+                foreach (var (img, name) in new[] { (a, "in-place.png"), (b, "built.png") })
+                {
+                    var bmp = BitmapSource.Create(img.W, img.H, 96, 96, PixelFormats.Pbgra32, null, img.Px, img.W * 4);
+                    using var fs = File.Create(Path.Combine(dir, name));
+                    var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp)); enc.Save(fs);
+                }
+                saved = $"; pictures in {dir}";
+            }
+            check(set >= 6 && moved >= 1 && built == 0 && a.W == b.W && a.H == b.H && diff == 0,
+                $"parser page: a live fight's page set in place ({set} redraws, the rows moved {moved}x, the table built again {built}x) draws the same pixels as the page built anew ({a.W}x{a.H} against {b.W}x{b.H}, {diff} pixels differ{saved})");
+        }
+        finally { Motion.Still = still0; }
+    }
+
+    /// <summary>An element as drawn, its pixels (Pbgra32).</summary>
+    static (int W, int H, byte[] Px) PagePixels(FrameworkElement el)
+    {
+        int wpx = (int)Math.Ceiling(el.ActualWidth), hpx = (int)Math.Ceiling(el.ActualHeight);
+        if (wpx < 1 || hpx < 1) return (0, 0, Array.Empty<byte>());
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(el.TryFindResource("Bg") as Brush ?? Brushes.Black, null, new Rect(0, 0, wpx, hpx));
+            dc.DrawRectangle(new VisualBrush(el) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, el.ActualWidth, el.ActualHeight), Stretch = Stretch.Fill }, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+        }
+        var rtb = new RenderTargetBitmap(wpx, hpx, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        var px = new byte[wpx * hpx * 4];
+        rtb.CopyPixels(px, wpx * 4, 0);
+        return (wpx, hpx, px);
+    }
+
     static void GraphsChecks(Settings settings, Action<bool, string> check)
     {
         // the application stays up after this window closes: the languages part below draws in windows of its own
@@ -271,6 +336,7 @@ public static partial class WpfApp
                 && panel.Shown!.Extent == ext0 && panel.Shown!.YMax == y0,
                 $"graphs, live: the same view kept over {frames} page redraws in {secs:0.0} s; its lines grew from {n0} to {panel.Shown!.N} s in a frame that stood still ({PK.Clock(panel.Shown!.Extent)}, {panel.Shown!.YMax:N0}), its graphs drawn {redraws} times (at most every {ParserGraphs.LiveFrameMs} ms)");
             GraphPictureChecks(w, check, "en");
+            InPlaceChecks(w, check);
             // the group's table straight under the graphs (Steven, 2026-11-18: "group should just be under the graphs"), no Group tab
             w.ShowGraphsDemo("six"); DoEvents(); DoEvents();
             var rowsUnder = new List<FrameworkElement>();
