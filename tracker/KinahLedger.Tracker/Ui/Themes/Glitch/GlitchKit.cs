@@ -555,7 +555,8 @@ sealed class GlitchLevel
     }
 
     /// <summary>The share shown: slid from the last one under <paramref name="key"/> (set at once in a render or a first draw).</summary>
-    public void Slide(string key, double share) => Motion.Slide(Root, key, Math.Clamp(double.IsFinite(share) ? share : 0, 0, 1), v => Share = v);
+    public void Slide(string key, double share) => Motion.Slide(Root, key, Math.Clamp(double.IsFinite(share) ? share : 0, 0, 1), _apply ??= v => Share = v);
+    Action<double>? _apply;   // (2026-12-13: made once, not on every draw)
 }
 
 /// <summary>

@@ -165,57 +165,114 @@ static class TerminalRows
             fig.Margin = new Thickness(8, 0, 3, 0); fig.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(fig, 2); g.Children.Add(fig);
         }
 
+        // what this row last set (2026-12-13: a draw sets only what changed; every run of the name, the figure, the CP and the
+        // heal, the tags and the brushes were made again on every draw, up to 25 times a second)
+        int _youAt = -1, _deathsAt = -1, _topAt = -1;
+        Color? _ccAt;
+        string? _nameAt, _clsAt, _cpAt, _healAt, _barKeyOf, _barKey, _extraDmg, _extraCrit;
+        bool? _extraOn;
+        bool _cpPvp;
+        /// <summary>The figure's form now: its runs kept, the DPS's text set in place on a hit.</summary>
+        int _figForm = -1;
+        double _figCp = double.NaN;
+        System.Windows.Documents.Run? _figRun;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             bool you = m.You;
             var cc = m.ClassColor;
             _rank.Text = m.RankText();
-            _rankBox.Background = you ? Phos : null;
-            _rank.Foreground = you ? Ground : PhosDim;
-            _band.Visibility = you ? Visibility.Visible : Visibility.Collapsed;
-            _band.Background = Br(PhosC, .2);
-            _rules.Visibility = you ? Visibility.Visible : Visibility.Collapsed;
-            _name.Inlines.Clear();
-            _name.Inlines.Add(Rn(m.Name, you ? Br(0xE8FFEE) : Phos));
-            if (you) _name.Inlines.Add(Rn("*", Amber));
-            _name.FontWeight = you ? FontWeights.Bold : FontWeights.SemiBold;
-            _bar.Fill.Background = Frozen(cc);
-            _bar.Slide(c.Key + "|bar", BarOf(m, c));
+            bool youChanged = (you ? 1 : 0) != _youAt;
+            if (youChanged)
+            {
+                _youAt = you ? 1 : 0;
+                _rankBox.Background = you ? Phos : null;
+                _rank.Foreground = you ? Ground : PhosDim;
+                _band.Visibility = you ? Visibility.Visible : Visibility.Collapsed;
+                _band.Background ??= BandFill;
+                _rules.Visibility = you ? Visibility.Visible : Visibility.Collapsed;
+                _name.FontWeight = you ? FontWeights.Bold : FontWeights.SemiBold;
+            }
+            if (youChanged || m.Name != _nameAt)
+            {
+                _nameAt = m.Name;
+                _name.Inlines.Clear();
+                _name.Inlines.Add(Rn(m.Name, you ? NameYou : Phos));
+                if (you) _name.Inlines.Add(Rn("*", Amber));
+            }
+            if (_ccAt != cc)
+            {
+                _ccAt = cc;
+                var tone = Frozen(cc);
+                _bar.Fill.Background = tone;
+                _cls.Foreground = tone;
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _bar.Slide(_barKey!, BarOf(m, c));
             _share.Text = m.ShareText;
             // before a hit no load: the Combat Power short ("cp 167.5K") in the DPS's place, no cells, no brackets
             var lit = m.CpOnly ? Visibility.Hidden : Visibility.Visible;
             _bar.Root.Visibility = _open.Visibility = _close.Visibility = _share.Visibility = _plate.Visibility = lit;
-            _fig.Inlines.Clear();
-            if (m.CpOnly && m.FigureValue > 0) { _fig.Inlines.Add(Rn(L.T("CP").ToLower(CultureInfo.CurrentCulture) + " ", PhosFaint, 10, FontWeights.SemiBold)); _fig.Inlines.Add(Rn(Amounts.Meter(m.FigureValue), PhosDim)); }
-            else _fig.Inlines.Add(Rn(m.Figure, Pale));
-            _fig.FontWeight = FontWeights.Bold;
+            int form = m.CpOnly && m.FigureValue > 0 ? 1 : 0;
+            if (form != _figForm || (form == 1 && m.FigureValue != _figCp))
+            {
+                _figForm = form; _figCp = m.FigureValue;
+                _fig.Inlines.Clear();
+                if (form == 1) { _fig.Inlines.Add(Rn(L.T("CP").ToLower(CultureInfo.CurrentCulture) + " ", PhosFaint, 10, FontWeights.SemiBold)); _fig.Inlines.Add(Rn(Amounts.Meter(m.FigureValue), PhosDim)); _figRun = null; }
+                else _fig.Inlines.Add(_figRun = Rn(m.Figure, Pale));
+                _fig.FontWeight = FontWeights.Bold;
+            }
+            else if (_figRun != null) _figRun.Text = m.Figure;
             // the quiet line
-            _cls.Text = ClassCode(m.Class);
-            _cls.Foreground = Frozen(cc);
-            _cp.Inlines.Clear();
+            if (m.Class != _clsAt) { _clsAt = m.Class; _cls.Text = ClassCode(m.Class); }
             // a PvP row's words where the CP would be ("by Tilly") go inside its bar, on the name's line
             _by.Text = m.Pvp ? m.Cp : "";
             _byPlate.Visibility = _by.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (m.Cp.Length > 0 && !m.Pvp) { _cp.Inlines.Add(Rn(L.T("CP").ToLower(CultureInfo.CurrentCulture) + " ", PhosFaint, 9.5)); _cp.Inlines.Add(Rn(m.Cp, you ? Br(PhosC, .9) : PhosDim)); }
-            _cp.Visibility = _cp.Inlines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _death.Child = m.Deaths > 0 ? Txt("†" + m.Deaths.ToString(CultureInfo.InvariantCulture), 11, Red, Face) : null;
-            _death.Visibility = m.Deaths > 0 ? Visibility.Visible : Visibility.Collapsed;
-            bool top = m.TopDps || m.TopHeals;
-            _tags.Background = m.TopDps ? Amber : Mint2;
-            _tags.Child = top ? Txt(L.T(m.TopDps ? "TOP" : "HEAL"), 10, Ground, Face) : null;
-            _tags.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
-            _heal.Inlines.Clear();
-            if (m.Heal.Length > 0)
+            if (youChanged || m.Cp != _cpAt || m.Pvp != _cpPvp)
             {
-                // "+1.1K" whole, its "/s" dimmer and smaller
-                int sl = m.Heal.LastIndexOf('/'); bool ps = sl > 0;   // "/s" in English, "/초" in Korean
-                _heal.Inlines.Add(Rn("+" + (ps ? m.Heal[..sl] : m.Heal), Mint2));
-                if (ps) _heal.Inlines.Add(Rn(m.Heal[sl..], Br(MintC2, .6), 8.5));
+                _cpAt = m.Cp; _cpPvp = m.Pvp;
+                _cp.Inlines.Clear();
+                if (m.Cp.Length > 0 && !m.Pvp) { _cp.Inlines.Add(Rn(L.T("CP").ToLower(CultureInfo.CurrentCulture) + " ", PhosFaint, 9.5)); _cp.Inlines.Add(Rn(m.Cp, you ? CpYou : PhosDim)); }
+                _cp.Visibility = _cp.Inlines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _extra.Text = c.Expanded && m.Damage.Length > 0 ? m.Damage + (m.Crit.Length > 0 ? " " + m.Crit : "") : "";
-            _extra.Visibility = _extra.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (m.Deaths != _deathsAt)
+            {
+                _deathsAt = m.Deaths;
+                _death.Child = m.Deaths > 0 ? Txt("†" + m.Deaths.ToString(CultureInfo.InvariantCulture), 11, Red, Face) : null;
+                _death.Visibility = m.Deaths > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            int topKey = m.TopDps ? 1 : m.TopHeals ? 2 : 0;
+            if (topKey != _topAt)
+            {
+                _topAt = topKey;
+                bool top = topKey != 0;
+                _tags.Background = m.TopDps ? Amber : Mint2;
+                _tags.Child = top ? Txt(L.T(m.TopDps ? "TOP" : "HEAL"), 10, Ground, Face) : null;
+                _tags.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Inlines.Clear();
+                if (m.Heal.Length > 0)
+                {
+                    // "+1.1K" whole, its "/s" dimmer and smaller
+                    int sl = m.Heal.LastIndexOf('/'); bool ps = sl > 0;   // "/s" in English, "/초" in Korean
+                    _heal.Inlines.Add(Rn("+" + (ps ? m.Heal[..sl] : m.Heal), Mint2));
+                    if (ps) _heal.Inlines.Add(Rn(m.Heal[sl..], PerSecond, 8.5));
+                }
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            bool extraOn = c.Expanded && m.Damage.Length > 0;
+            if (extraOn != _extraOn || (extraOn && (m.Damage != _extraDmg || m.Crit != _extraCrit)))
+            {
+                _extraOn = extraOn; _extraDmg = m.Damage; _extraCrit = m.Crit;
+                _extra.Text = extraOn ? m.Damage + (m.Crit.Length > 0 ? " " + m.Crit : "") : "";
+                _extra.Visibility = _extra.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
+
+        static readonly Brush BandFill = Br(PhosC, .2), NameYou = Br(0xE8FFEE), CpYou = Br(PhosC, .9), PerSecond = Br(MintC2, .6);
 
         /// <summary>A phosphor bloom on this member's lines (a kill's top DPS), decaying as phosphor does.</summary>
         public void Bloom(Color c, double ms)

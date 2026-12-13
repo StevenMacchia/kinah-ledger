@@ -132,7 +132,15 @@ sealed partial class HudElyos
         double _bar;
         Border? _healMark;
         int _lastRank;
-
+        // what this row last set (2026-12-13: a draw sets only what changed)
+        int _marksAt = -1, _fitMarks = -1;
+        bool _rankLead, _fitHealOn, _fitExpanded;
+        string? _healAt, _dpsShape, _fitName, _fitCp, _fitHeal;
+        double _dpsShapeSize, _dpsShapeW, _fitCol = double.NaN;
+        (bool, Color, double, bool)? _artAt;
+        Action<double>? _applyBar;
+        readonly AtreiaBar _slide = new();
+        static readonly SolidColorBrush RankLead = Frozen(Color.FromRgb(0xFF, 0xF4, 0xD0));
 
         bool _expanded, _shareOn = true;
 
@@ -195,7 +203,8 @@ sealed partial class HudElyos
                 _rank.FontSize = 12.5;
                 while (_rank.FontSize > 8 && TextW(_rank, rk) > RankW - 3) _rank.FontSize -= .5;
             }
-            _rank.Foreground = m.Rank == 1 && !m.CpOnly ? Frozen(Color.FromRgb(0xFF, 0xF4, 0xD0)) : GoldHi;
+            bool lead = m.Rank == 1 && !m.CpOnly;
+            if (lead != _rankLead) { _rankLead = lead; _rank.Foreground = lead ? RankLead : GoldHi; }
             if (m.Class != _cls)
             {
                 _cls = m.Class;
@@ -205,27 +214,51 @@ sealed partial class HudElyos
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            _healMark = null;
-            if (m.TopHeals) { var t = Mark("✚ " + L.T("Heal"), MintC2); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); _healMark = t; }
-            if (m.Deaths > 0) { var d = F($"✕{m.Deaths}", 11, Coral, FontWeights.Bold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change (2026-12-13: a draw sets only what changed, as the Hype rows do)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                _healMark = null;
+                if (m.TopHeals) { var t = Mark("✚ " + L.T("Heal"), MintC2); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); _healMark = t; }
+                if (m.Deaths > 0) { var d = F($"✕{m.Deaths}", 11, Coral, FontWeights.Bold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 14.5 : 17;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 4));
+            double size = m.CpOnly ? 14.5 : 17;
+            if (_dps.FontSize != size) _dps.FontSize = size;
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured again
+            // only for a figure of another shape: the digits are tabular)
+            if (size != _dpsShapeSize || !AtreiaRows.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeSize = size; _dpsShapeW = TextW(_dps, m.Figure); }
+            var cols = _words.ColumnDefinitions;
+            double col = Math.Max(_dpsW, _dpsShapeW + 4);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !AtreiaRows.SameShape(_fitHeal, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            _applyBar ??= v => { if (v != _bar) { _bar = v; _art.InvalidateVisual(); } };
+            _slide.Go(_art, c, BarOf(m, c), _applyBar);
+            // the art drawn again for what it shows besides the bar (the slide draws the bar)
+            var art = (m.You, m.ClassColor, m.HealShare, ParserRows.HealBarsPref);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
             bool leader = m is { Rank: 1, CpOnly: false, Pvp: false };
             if (leader != _leader) { _leader = leader; _wingArt.InvalidateVisual(); }
             if (climbed) Glint(0);

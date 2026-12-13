@@ -165,8 +165,15 @@ sealed partial class HudRift
                 _expanded = c.Expanded;
                 _words.ColumnDefinitions[9].Width = new GridLength(c.Expanded ? DmgW : 0);
             }
-            _rank.Text = m.RankText();
-            _rank.Foreground = Leads ? White : RankInk;
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
+            bool leads = Leads;
+            if (leads != _leadsAt)
+            {
+                _leadsAt = leads;
+                _rank.Foreground = leads ? White : RankInk;
+                _icon.BorderBrush = leads ? LeadRim : Rim;
+                _crown.InvalidateVisual();
+            }
             if (_iconCls != m.Class)
             {
                 _iconCls = m.Class;
@@ -174,30 +181,63 @@ sealed partial class HudRift
                 ic.HorizontalAlignment = HorizontalAlignment.Center;
                 _icon.Child = ic;
             }
-            _icon.BorderBrush = Leads ? LeadRim : Rim;
             _name.Text = m.Name;
-            while (_nameLine.Children.Count > 1) _nameLine.Children.RemoveAt(1);
-            _keep.Clear(); _give.Clear();
             _cp.Text = m.Cp;
-            if (m.Cp.Length > 0) _nameLine.Children.Add(_cp);
-            FrameworkElement Add(FrameworkElement el) { el.Margin = new Thickness(4, 0, 0, 0); _nameLine.Children.Add(el); return el; }
-            if (m.TopDps) _give.Add((Add(TopMark("★ " + L.T("DPS"), false)), Add(TopMark("★", false, L.T("Top DPS")))));
-            if (m.TopHeals) _give.Add((Add(TopMark("✚ " + L.T("Heal"), true)), Add(TopMark("✚", true, L.T("Top heals")))));
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true, size: 9); y.Tag = "you"; _keep.Add(Add(y)); }
-            if (m.Deaths > 0) { var d = Tt("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); _keep.Add(Add(d)); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the CP and the marks after the name, made again only when they change (2026-12-13: a draw sets only what changed,
+            // as the Hype rows do)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (m.Cp.Length > 0 ? 8 : 0) | (Math.Max(0, m.Deaths) << 4);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                while (_nameLine.Children.Count > 1) _nameLine.Children.RemoveAt(1);
+                _keep.Clear(); _give.Clear();
+                if (m.Cp.Length > 0) _nameLine.Children.Add(_cp);
+                FrameworkElement Add(FrameworkElement el) { el.Margin = new Thickness(4, 0, 0, 0); _nameLine.Children.Add(el); return el; }
+                if (m.TopDps) _give.Add((Add(TopMark("★ " + L.T("DPS"), false)), Add(TopMark("★", false, L.T("Top DPS")))));
+                if (m.TopHeals) _give.Add((Add(TopMark("✚ " + L.T("Heal"), true)), Add(TopMark("✚", true, L.T("Top heals")))));
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true, size: 9); y.Tag = "you"; _keep.Add(Add(y)); }
+                if (m.Deaths > 0) { var d = Tt("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); _keep.Add(Add(d)); }
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 14 : 17;
+            double size = m.CpOnly ? 14 : 17;
+            if (_dps.FontSize != size) _dps.FontSize = size;
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself): the
+            // name, the CP, the marks, the heal and DPS figures' widths (their digits tabular: as wide for the same shape)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !AtreiaRows.SameShape(_fitHeal, m.Heal))
+                || _fitSize != size || !AtreiaRows.SameShape(_fitFigure, m.Figure) || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitSize = size; _fitFigure = m.Figure; _fitExpanded = c.Expanded;
+                Fit();
+            }
             // filled against the top member's (the top bar full, the rest in proportion, 2026-11-20: Encounter.BarOf)
-            SlideBar(_art, c, "bar", m.CpOnly ? 0 : c.E.BarOf(m.F), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual(); _crown.InvalidateVisual();
-            if (Leads) _look.Lead(this, m, c);
+            _applyBar ??= v => { if (v != _bar) { _bar = v; _art.InvalidateVisual(); } };
+            _slide.Go(_art, c, m.CpOnly ? 0 : c.E.BarOf(m.F), _applyBar);
+            // the art drawn again for what it shows besides the bar (the slide draws the bar): the fissure dims under the words,
+            // so every word's text is in it too (their widths' changes draw it again besides: the SizeChanged above)
+            var art = (m.You, m.ClassColor, leads, m.HealShare, ParserRows.HealBarsPref, m.Rank, m.Name, m.Cp, marks, m.Heal, m.Figure, m.ShareText, c.Expanded ? m.Damage : "", c.Expanded ? m.Crit : "", _fit.Level);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
+            if (leads) _look.Lead(this, m, c);
         }
+
+        // what this row last set (2026-12-13: a draw sets only what changed)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _leadsAt, _fitHealOn, _fitExpanded;
+        string? _healAt, _fitName, _fitCp, _fitHeal, _fitFigure;
+        double _fitSize;
+        (bool, Color, bool, double, bool, int, string, string, int, string, string, string, string, string, int)? _artAt;
+        Action<double>? _applyBar;
+        readonly AtreiaBar _slide = new();
+
 
         /// <summary>A top mark as a violet glass chip: ★ DPS lilac-rimmed, ✚ Heal mint-rimmed.</summary>
         static Border TopMark(string s, bool heal, string? tip = null)
@@ -401,6 +441,10 @@ sealed partial class HudRift
         static readonly Pen YouRim = Mod.P(Mod.Br(StarC, .6), 1.2), RowRim = Mod.P(Mod.Br(LilacC, .14), 1);
         static readonly Brush LeadBody = Mod.Grad(false, (Mod.A(Color.FromRgb(0x3B, 0x10, 0x80), .95), 0), (Mod.A(Color.FromRgb(0x5E, 0x22, 0xC8), .88), .55), (Mod.A(Color.FromRgb(0x8B, 0x3D, 0xFF), .85), 1));
         static readonly Dictionary<Color, Brush> Bodies = new();
+        static readonly Brush HealLine = Mod.Br(Color.FromRgb(0x6C, 0xF5, 0xC2), .9);   // (MintC2's)
+        Rect _pillFor;
+        Geometry? _pill;
+
         static Brush Body(Color tone)
         {
             if (!Bodies.TryGetValue(tone, out var b))
@@ -413,7 +457,8 @@ sealed partial class HudRift
             if (_m is not { } m || s.Width < 40) return;
             double h = s.Height;
             var r = new Rect(.5, .5, s.Width - 1, h - 1);
-            var pill = Mod.Pill(r, 5);
+            if (_pillFor != r) { _pillFor = r; _pill = Mod.Pill(r, 5); }   // (2026-12-13: the shape kept for the row's size)
+            var pill = _pill!;
             var tone = m.ClassColor;
             // the ground: the void, a breath of violet at its top
             dc.DrawGeometry(Ground, null, pill);
@@ -436,7 +481,7 @@ sealed partial class HudRift
             if (ParserRows.HealBarsPref && m.HealShare > 0)
             {
                 dc.PushClip(pill);
-                dc.DrawRectangle(Mod.Br(MintC2, .9), null, new Rect(r.X, r.Bottom - 2.5, Math.Max(3, r.Width * Math.Clamp(m.HealShare, 0, 1)), 2.5));
+                dc.DrawRectangle(HealLine, null, new Rect(r.X, r.Bottom - 2.5, Math.Max(3, r.Width * Math.Clamp(m.HealShare, 0, 1)), 2.5));
                 dc.Pop();
             }
             dc.DrawGeometry(null, m.You ? YouRim : RowRim, pill);

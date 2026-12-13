@@ -174,7 +174,7 @@ sealed partial class HudPrism
                 _words.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
                 _words.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
             bool crowned = Crowned;
             if (m.Class != _cls)
             {
@@ -185,31 +185,52 @@ sealed partial class HudPrism
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            if (_healMark is { } old) { _line.Children.Remove(old.Full); _line.Children.Remove(old.Short); _healMark = null; }
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals)
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change (2026-12-13: a draw sets only what changed, as the Hype rows do)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
             {
-                var full = Mark("✚ " + L.T("Heal"), MarkMint, MarkMintC); full.Tag = "top-heals"; full.ToolTip = L.T("Top heals");
-                var bare = Mark("✚", MarkMint, MarkMintC); bare.Tag = "top-heals"; bare.ToolTip = L.T("Top heals"); bare.Visibility = Visibility.Collapsed;
-                Add(full); bare.Margin = full.Margin; _line.Children.Insert(_line.Children.IndexOf(full) + 1, bare);
-                _healMark = (full, bare);
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                if (_healMark is { } old) { _line.Children.Remove(old.Full); _line.Children.Remove(old.Short); _healMark = null; }
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals)
+                {
+                    var full = Mark("✚ " + L.T("Heal"), MarkMint, MarkMintC); full.Tag = "top-heals"; full.ToolTip = L.T("Top heals");
+                    var bare = Mark("✚", MarkMint, MarkMintC); bare.Tag = "top-heals"; bare.ToolTip = L.T("Top heals"); bare.Visibility = Visibility.Collapsed;
+                    Add(full); bare.Margin = full.Margin; _line.Children.Insert(_line.Children.IndexOf(full) + 1, bare);
+                    _healMark = (full, bare);
+                }
+                if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
             }
-            if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 4));
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured again
+            // only for a figure of another shape: the digits are tabular)
+            if (!AtreiaRows.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeW = TextW(_dps, m.Figure); }
+            var cols = _words.ColumnDefinitions;
+            double col = Math.Max(_dpsW, _dpsShapeW + 4);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !AtreiaRows.SameShape(_fitHeal, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            _applyBar ??= v => { if (v != _bar) { _bar = v; _art.InvalidateVisual(); } };
+            _slide.Go(_art, c, BarOf(m, c), _applyBar);
             // a rank won: the lead takes the crown (and the look sweeps the bars); any other climb catches a glint
             if (!fresh && c.Moves && _lastRank > 0 && m.Rank < _lastRank)
             {
@@ -218,8 +239,21 @@ sealed partial class HudPrism
             }
             _lastRank = m.Rank;
             ShowCrown(crowned);
-            _art.InvalidateVisual();
+            // the art drawn again for what it shows besides the bar (the slide draws the bar): the figures' plate follows their
+            // columns, so their widths are in it too
+            var art = (m.You, m.ClassColor, m.CpOnly, crowned, m.HealShare, ParserRows.HealBarsPref, col, _shareOn, c.Expanded);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
         }
+
+        // what this row last set (2026-12-13: a draw sets only what changed)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitHealOn, _fitExpanded;
+        string? _healAt, _dpsShape, _fitName, _fitCp, _fitHeal;
+        double _dpsShapeW, _fitCol = double.NaN;
+        (bool, Color, bool, bool, double, bool, double, bool, bool)? _artAt;
+        Action<double>? _applyBar;
+        readonly AtreiaBar _slide = new();
+
 
         /// <summary>The sheen's place along this bar (0 to 1; outside it none), set by the look's sweep: the band's transform and opacity only.</summary>
         internal void SweepAt(double p)
@@ -367,31 +401,39 @@ sealed partial class HudPrism
             if (_m is not { } m || s.Width < 40) return;
             double w = s.Width, h = s.Height;
             var r = new Rect(.5, .5, w - 1, h - 1);
-            var shape = Octa(r, 3.5);
+            // (2026-12-13: the shape kept for the row's size, the paints made once or once per class: the art draws each time a bar moves)
+            if (_shapeFor != r) { _shapeFor = r; _shape = Octa(r, 3.5); }
+            var shape = _shape!;
             var tone = m.ClassColor;
+            if (_paintsFor != tone || _tint == null)
+            {
+                _paintsFor = tone;
+                _tint = Mod.Grad(false, (Mod.A(tone, .14), 0), (Mod.A(Mod.Mix(tone, Colors.White, .25), .36), 1));
+                _notch = Mod.Grad(true, (Mod.Mix(tone, Colors.White, .2), 0), (tone, 1));
+            }
             double plate = PlateX(w), ex = EdgeX(w), fx = ex - r.X;
             // the channel: faint glass, a touch lighter at its top
-            dc.DrawGeometry(Mod.Grad(true, (Mod.A(Colors.White, .07), 0), (Mod.A(Colors.White, .025), 1)), null, shape);
+            dc.DrawGeometry(Channel, null, shape);
             dc.PushClip(shape);
             if (fx > 1)
             {
                 var fill = new Rect(r.X, r.Y, fx, r.Height);
                 // clear glass: white, a breath of the class's colour deepening to the edge, lighter along its top half
-                dc.DrawRectangle(Mod.Grad(true, (Mod.A(Colors.White, .2), 0), (Mod.A(Colors.White, .1), 1)), null, fill);
-                dc.DrawRectangle(Mod.Grad(false, (Mod.A(tone, .14), 0), (Mod.A(Mod.Mix(tone, Colors.White, .25), .36), 1)), null, fill);
-                dc.DrawRectangle(Mod.Grad(true, (Mod.A(Colors.White, .12), 0), (Mod.A(Colors.White, 0), .5)), null, fill);
-                dc.DrawRectangle(Mod.Br(Colors.White, .55), null, new Rect(r.X, r.Y, fx, 1));
-                dc.DrawRectangle(Mod.Br(Colors.Black, .25), null, new Rect(r.X, r.Bottom - 1, fx, 1));
+                dc.DrawRectangle(Glass, null, fill);
+                dc.DrawRectangle(_tint, null, fill);
+                dc.DrawRectangle(GlassTop, null, fill);
+                dc.DrawRectangle(White55, null, new Rect(r.X, r.Y, fx, 1));
+                dc.DrawRectangle(Black25, null, new Rect(r.X, r.Bottom - 1, fx, 1));
                 // the light split at the leading edge (in the fight only: before the first hit the bars are Combat Power, quiet):
                 // the leader's beam sprays to the row's end, the others' fan short of the figures
                 if (fx > 4 && !m.CpOnly)
                 {
                     bool lead = Crowned;
                     Beam(dc, ex, lead ? r.Right - 1 : Math.Min(ex + 34, r.Right - 1), r.Top + 1, r.Bottom - 1, lead ? 1 : .8, fade: !lead);
-                    dc.DrawRectangle(Mod.Grad(false, (Mod.A(Colors.White, 0), 0), (Mod.A(Colors.White, .26), 1)), null, new Rect(Math.Max(r.X, ex - 7), r.Y, Math.Min(7, fx), r.Height));
+                    dc.DrawRectangle(EdgeLight, null, new Rect(Math.Max(r.X, ex - 7), r.Y, Math.Min(7, fx), r.Height));
                     // the edge's white line at its top and foot only: the words crossing it keep their middle
-                    dc.DrawRectangle(Mod.Br(Colors.White, .95), null, new Rect(ex - 1.3, r.Y, 1.3, r.Height * .27));
-                    dc.DrawRectangle(Mod.Br(Colors.White, .95), null, new Rect(ex - 1.3, r.Bottom - r.Height * .27, 1.3, r.Height * .27));
+                    dc.DrawRectangle(White95, null, new Rect(ex - 1.3, r.Y, 1.3, r.Height * .27));
+                    dc.DrawRectangle(White95, null, new Rect(ex - 1.3, r.Bottom - r.Height * .27, 1.3, r.Height * .27));
                 }
             }
             // a shade under the figures, fading in from the left, so every digit reads while the bar's glass shows through to its end
@@ -403,14 +445,24 @@ sealed partial class HudPrism
             }
             // a healer's share of the group's healing as a mint line along the bar's foot (Settings' heal bars)
             if (ParserRows.HealBarsPref && m.HealShare > 0)
-                dc.DrawRectangle(Mod.Br(MintC2, .9), null, new Rect(r.X, r.Bottom - 2.5, Math.Max(3, (r.Right - 1 - r.X) * Math.Clamp(m.HealShare, 0, 1)), 2.5));
+                dc.DrawRectangle(HealLine, null, new Rect(r.X, r.Bottom - 2.5, Math.Max(3, (r.Right - 1 - r.X) * Math.Clamp(m.HealShare, 0, 1)), 2.5));
             // the class's notch at the row's left
-            dc.DrawRectangle(Mod.Grad(true, (Mod.Mix(tone, Colors.White, .2), 0), (tone, 1)), null, new Rect(r.X, r.Y + 3, 3, r.Height - 6));
+            dc.DrawRectangle(_notch, null, new Rect(r.X, r.Y + 3, 3, r.Height - 6));
             dc.Pop();
             // the rim: a lit top edge; yours brighter all round
-            if (m.You) dc.DrawGeometry(null, Mod.P(Mod.Br(Colors.White, .66), 1.2), shape);
-            else dc.DrawGeometry(null, Mod.P(Mod.Grad(true, (Mod.A(Colors.White, .24), 0), (Mod.A(Colors.White, .05), 1)), 1), shape);
+            dc.DrawGeometry(null, m.You ? YouRim : Rim, shape);
         }
+
+        Rect _shapeFor;
+        Geometry? _shape;
+        Color _paintsFor;
+        Brush? _tint, _notch;
+        static readonly Brush Channel = Mod.Grad(true, (Mod.A(Colors.White, .07), 0), (Mod.A(Colors.White, .025), 1)),
+            Glass = Mod.Grad(true, (Mod.A(Colors.White, .2), 0), (Mod.A(Colors.White, .1), 1)), GlassTop = Mod.Grad(true, (Mod.A(Colors.White, .12), 0), (Mod.A(Colors.White, 0), .5)),
+            White55 = Mod.Br(Colors.White, .55), Black25 = Mod.Br(Colors.Black, .25), White95 = Mod.Br(Colors.White, .95),
+            EdgeLight = Mod.Grad(false, (Mod.A(Colors.White, 0), 0), (Mod.A(Colors.White, .26), 1)), HealLine = Mod.Br(Color.FromRgb(0x5D, 0xF2, 0xA6), .9);
+        static readonly Pen YouRim = Mod.P(Mod.Br(Colors.White, .66), 1.2), Rim = Mod.P(Mod.Grad(true, (Mod.A(Colors.White, .24), 0), (Mod.A(Colors.White, .05), 1)), 1);
+
 
         /// <summary>
         /// The light leaving a bar: a beam from a point at <paramref name="x0"/> (the row's middle) fanning out to the row's full
