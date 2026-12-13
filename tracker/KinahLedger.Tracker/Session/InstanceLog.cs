@@ -1733,6 +1733,8 @@ public sealed class InstanceLog
     public string? Open { get { lock (_lock) return _cur?.Zone; } }
     /// <summary>The open run's kind ("Expedition", "Transcendence", "Event"), or null.</summary>
     public string? CurrentKind { get { lock (_lock) return _cur?.Kind; } }
+    /// <summary>The open event run's rewards came in the game's own item data (GameRewardAt): its reward cards add nothing then.</summary>
+    public bool EventPaidByGame { get { lock (_lock) return _cur is { Kind: "Event", GameRewardAt: not null }; } }
 
     /// <summary>The open run as it stands (kind, name, event, family, left or not), or null. A copy of its labels only.</summary>
     public (string Kind, string Zone, string Event, string Family, string Label, bool Leaving, DateTime Start)? Current
