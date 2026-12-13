@@ -108,8 +108,15 @@ sealed partial class HudBroadcast
         MeterMember? _m;
         double _bar, _bodyW = -1, _bodyR = -1, _w = -1;
         Color _fillC;
-        string _drawn = "";
+        (bool, double, bool, double, double, double)? _drawn;
         int _lastRank;
+        // what this row last set (2026-12-13: a draw sets only what changed; the marks, the figure column's width and the
+        // crowding rule's measures were made again on every draw, up to 25 times a second)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitExpanded, _fitHealOn;
+        string? _healAt, _barKey, _barKeyOf, _fitName, _fitCp, _fitHeal, _dpsShape;
+        double _dpsShapeSize, _dpsShapeW, _fitCol = double.NaN;
+        Action<double>? _applyBar;
         bool _expanded, _shareOn = true;
 
         public bool Leader => _m is { Rank: 1 };
@@ -196,13 +203,18 @@ sealed partial class HudBroadcast
                 _words.ColumnDefinitions[9].Width = new GridLength(c.Expanded ? _dmgW : 0);
                 _words.ColumnDefinitions[10].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
-            // the leader's digit sits under the crown, in ink on the cyan
-            bool lead = m.Rank == 1;
-            _rank.Margin = new Thickness(lead ? 2 : 0, lead ? 9 : 0, 0, 0);
-            _rank.FontSize = lead ? 14 : m.Rank >= 10 ? 13 : 15;
-            _rank.Foreground = lead ? InkB : White;
-            _crown.Visibility = lead ? Visibility.Visible : Visibility.Collapsed;
+            var cols = _words.ColumnDefinitions;
+            if (m.Rank != _rankAt || m.Died != _diedAt)
+            {
+                _rankAt = m.Rank; _diedAt = m.Died;
+                _rank.Text = m.RankText();
+                // the leader's digit sits under the crown, in ink on the cyan
+                bool lead = m.Rank == 1;
+                _rank.Margin = new Thickness(lead ? 2 : 0, lead ? 9 : 0, 0, 0);
+                _rank.FontSize = lead ? 14 : m.Rank >= 10 ? 13 : 15;
+                _rank.Foreground = lead ? InkB : White;
+                _crown.Visibility = lead ? Visibility.Visible : Visibility.Collapsed;
+            }
             if (m.Class != _cls)
             {
                 _cls = m.Class;
@@ -212,30 +224,53 @@ sealed partial class HudBroadcast
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(4, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals) { var t = Mark("✚", MintC2); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0) { var d = Bc($"✕{m.Deaths}", 12, Coral); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change (2026-12-13: a draw sets only what changed, as the Hype rows do)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(4, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Mark("★ " + L.T("DPS")); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals) { var t = Mark("✚", MintC2); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0) { var d = Bc($"✕{m.Deaths}", 12, Coral); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 16 : 19;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[7].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 2));
+            double size = m.CpOnly ? 16 : 19;
+            if (_dps.FontSize != size) _dps.FontSize = size;
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured
+            // again only for a figure of another shape: the digits are tabular)
+            if (size != _dpsShapeSize || !EsportsFx.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeSize = size; _dpsShapeW = TextW(_dps, m.Figure); }
+            double col = Math.Max(_dpsW, _dpsShapeW + 2);
+            if (cols[7].Width.Value != col) cols[7].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !EsportsFx.SameShape(_fitHeal, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
             if (Vivid(m.ClassColor) is var vc && vc != _fillC) { _fillC = vc; _fill.InvalidateVisual(); }
             Shape();
             // the drawn layers again only when what they show moved (most ticks change a figure, not a plate)
-            var sig = $"{m.You}|{Math.Round(m.HealShare, 3)}|{ParserRows.HealBarsPref}|{_bodyR:0.#}|{_w:0.#}|{Ground:0.###}";
+            var sig = (m.You, Math.Round(m.HealShare, 3), ParserRows.HealBarsPref, Math.Round(_bodyR, 1), Math.Round(_w, 1), Math.Round(Ground, 3));
             if (sig != _drawn) { _drawn = sig; _base.InvalidateVisual(); _over.InvalidateVisual(); }
-            SlideBar(_fill, c, "bar", BarOf(m, c), v => { _bar = v; PlaceFill(); });
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (_bar != v) { _bar = v; PlaceFill(); } };
+            double share = BarOf(m, c);
+            if (c.Moves) Motion.Slide(_fill, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
             // a row that climbed: a quick white light wipes across it on the slant
             if (climbed)
                 Motion.Play(_sweep, 520, t => _sweep.At(Out(t), Colors.White, 1 - Seg(t, .7, 1)), () => _sweep.At(-1, Colors.White));
@@ -305,7 +340,7 @@ sealed partial class HudBroadcast
             var (chip, _, plate, tile) = Parts(s);
             double g = Ground;
             // the depth: a hard offset shadow under the three plates
-            dc.PushTransform(new TranslateTransform(2.5, 2.5));
+            dc.PushTransform(ShadowAt);
             dc.DrawGeometry(ShadowB, null, chip); dc.DrawGeometry(ShadowB, null, plate);
             dc.Pop();
             dc.DrawGeometry(Mod.Grad(true, (Mod.A(Ink2C, .96 * g), 0), (Mod.A(InkC, .96 * g), 1)), null, chip);
@@ -320,7 +355,7 @@ sealed partial class HudBroadcast
             dc.DrawGeometry(Mod.Grad(false, (Mod.A(Color.FromRgb(0x1A, 0x25, 0x44), .66 * g), 0), (Mod.A(Ink2C, .76 * g), .3), (Mod.A(InkC, .84 * g), 1)), null, tile);
             dc.DrawGeometry(GlossB, null, tile);
             dc.PushClip(tile);
-            dc.DrawRectangle(Frozen(Mod.A(Colors.White, .2)), null, new Rect(0, 0, s.Width, 1));
+            dc.DrawRectangle(White20, null, new Rect(0, 0, s.Width, 1));
             dc.Pop();
         }
 
@@ -350,7 +385,7 @@ sealed partial class HudBroadcast
             for (int k = 0; k < 3; k++)
             {
                 double x = ex - 13 - k * 6;
-                dc.DrawGeometry(Frozen(Mod.A(Colors.White, .26 - k * .08)), null, Cut(new Rect(x - Ln, 0, 1.6 + Ln, s.Height), Ln));
+                dc.DrawGeometry(SpeedB[k], null, Cut(new Rect(x - Ln, 0, 1.6 + Ln, s.Height), Ln));
             }
             // the leading edge: a 6 px glow into a 2 px white line
             dc.DrawGeometry(Mod.Grad(false, (Mod.A(Mod.Mix(c, Colors.White, .5), 0), 0), (Mod.A(Mod.Mix(c, Colors.White, .6), .85), 1)), null, Cut(new Rect(ex - 8 - Ln, 0, 6 + Ln, s.Height), Ln));
@@ -367,12 +402,19 @@ sealed partial class HudBroadcast
             dc.PushClip(plate);
             // a healer's share of the group's healing: a mint line along the plate's foot (Settings' heal bars)
             if (ParserRows.HealBarsPref && m.HealShare > 0)
-                dc.DrawRectangle(Frozen(Mod.A(MintC2, .95)), null, new Rect(body.X, s.Height - 2.5, Math.Max(4, body.Width * Math.Clamp(m.HealShare, 0, 1)), 2.5));
-            dc.DrawRectangle(Frozen(Mod.A(Colors.White, .14)), null, new Rect(body.X, 0, body.Width + Ln, 1));
+                dc.DrawRectangle(HealLine, null, new Rect(body.X, s.Height - 2.5, Math.Max(4, body.Width * Math.Clamp(m.HealShare, 0, 1)), 2.5));
+            dc.DrawRectangle(White14, null, new Rect(body.X, 0, body.Width + Ln, 1));
             dc.Pop();
             dc.DrawGeometry(m.You ? White : Cyan, null, Cut(new Rect(body.X, 0, 3.5 + Ln, s.Height), Ln));
-            if (m.You) dc.DrawGeometry(null, Mod.P(Frozen(Mod.A(Colors.White, .55)), 1), plate);
+            if (m.You) dc.DrawGeometry(null, YouEdge, plate);
         }
+
+        // (2026-12-13: the art's brushes and pens made once)
+        static readonly Transform ShadowAt = Frz(new TranslateTransform(2.5, 2.5));
+        static T Frz<T>(T f) where T : Freezable { f.Freeze(); return f; }
+        static readonly SolidColorBrush White20 = Frozen(Mod.A(Colors.White, .2)), White14 = Frozen(Mod.A(Colors.White, .14)), HealLine = Frozen(Mod.A(MintC2, .95));
+        static readonly SolidColorBrush[] SpeedB = { Frozen(Mod.A(Colors.White, .26)), Frozen(Mod.A(Colors.White, .26 - .08)), Frozen(Mod.A(Colors.White, .26 - 2 * .08)) };
+        static readonly Pen YouEdge = Mod.P(Frozen(Mod.A(Colors.White, .55)), 1);
 
         /// <summary>The leader's chip: cyan, and a small three-pointed crown in ink over the digit.</summary>
         void DrawCrown(DrawingContext dc, Size s)
