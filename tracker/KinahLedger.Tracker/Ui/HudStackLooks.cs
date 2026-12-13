@@ -379,7 +379,27 @@ abstract partial class HudStackLook : IHudLook, IHudStackLook
 
     /// <summary>The fight's sign: a fight's id, its second, its damage and its HP, so each hit draws once.</summary>
     // the time to a tenth of a second: a live DPS moves as the meter's clock runs, not once a second (Steven, 2026-11-15)
-    protected static string FightSig(Encounter? e, DateTime now) => e == null ? "" : $"{e.Id}:{(int)(e.Duration(now).TotalSeconds * 10)}:{e.Outcome}:{e.Roster.Sum(f => f.Damage)}:{e.BossHp}:{e.Roster.Count}:{e.Boss}:{e.Roster.Sum(f => f.Deaths)}:{ParserRows.ExpandedPref}:{ParserRows.HealBarsPref}:{Encounter.ActiveBasis}:{Encounter.BossOnly}:{e.BigHits?.LastOrDefault()?.Seq}:{e.GroupHealing}:{e.Roster.Sum(f => f.HealingEffective)}:{e.Roster.Sum(f => f.HealingEstimated)}:{EnergyMark.Sig}:{PbGhost.Sig(e, now)}";
+    // (2026-12-10: a key of values compared, no longer a string built and compared: the meter asks up to 35 times a second)
+    protected static FightKey FightSig(Encounter? e, DateTime now)
+    {
+        if (e == null) return default;
+        long damage = 0, healing = 0, healEff = 0, healEst = 0; int deaths = 0;
+        foreach (var f in e.Roster)
+        {
+            damage += f.Damage; deaths += f.Deaths; healEff += f.HealingEffective; healEst += f.HealingEstimated;
+            if (!f.Other) healing += f.Healing;   // Encounter.GroupHealing
+        }
+        int prefs = (ParserRows.ExpandedPref ? 1 : 0) | (ParserRows.HealBarsPref ? 2 : 0) | (Encounter.ActiveBasis ? 4 : 0) | (Encounter.BossOnly ? 8 : 0);
+        return new FightKey(e.Id, (int)(e.Duration(now).TotalSeconds * 10), e.Outcome, damage, e.BossHp, e.Roster.Count, e.Boss, deaths, prefs,
+            e.BigHits is { Count: > 0 } bh ? bh[^1].Seq : null, healing, healEff, healEst, EnergyMark.Value, PbGhost.Key);
+    }
+
+    /// <summary>
+    /// What <see cref="FightSig"/> says of a fight: its id, its tenth of a second, its damage, HP, members, deaths, heals, the
+    /// meter's switches, the newest big hit, the Odyle Energy figure and the PB ghost's switches; default for none.
+    /// </summary>
+    protected readonly record struct FightKey(string Id, int Tenths, string Outcome, long Damage, long BossHp, int Count, string Boss, int Deaths, int Prefs,
+        long? BigHit, long Healing, long HealEffective, long HealEstimated, int? Energy, int Ghost);
 
     protected static (string Text, Brush Tone)? TimerChip(IReadOnlyList<TimerBoard.Item> items, DateTime now)
     {
@@ -416,7 +436,8 @@ sealed partial class HudCapsule : HudStackLook
     /// </summary>
     readonly StackPanel _strip = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -3, 0, -3), Visibility = Visibility.Collapsed };
     static readonly PickStrip.Look StripLook = new(24, 5, true, B(0xFFFFFF, .16));
-    string _figSig = "", _fightSig = "";
+    string _figSig = "";
+    FightKey _fightSig;
 
     public HudCapsule()
     {
@@ -525,7 +546,7 @@ sealed partial class HudCapsule : HudStackLook
     public override void ApplyWidth()
     {
         _meter.Width = MeterWidth;
-        _fightSig = ""; ShowFight(_lastFight, _lastNow);
+        _fightSig = default; ShowFight(_lastFight, _lastNow);
     }
 
     public override void ShowFight(Encounter? e, DateTime now)
@@ -616,7 +637,8 @@ sealed partial class HudMeter : HudStackLook
     readonly TextBlock _note = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 10, 7), Visibility = Visibility.Collapsed, TextTrimming = TextTrimming.CharacterEllipsis };
     Figures? _figs;
     bool _fight;
-    string _figSig = "", _fightSig = "";
+    string _figSig = "";
+    FightKey _fightSig;
 
     /// <summary>False: the header and the members only, no Kinah foot (Auto puts it above the Capsule's pill).</summary>
     readonly bool _withFoot = true;
@@ -746,7 +768,7 @@ sealed partial class HudMeter : HudStackLook
     public override void ApplyWidth()
     {
         _body.Width = W;
-        _fightSig = ""; ShowFight(_lastFight, _lastNow);
+        _fightSig = default; ShowFight(_lastFight, _lastNow);
     }
 
     public override void ShowFight(Encounter? e, DateTime now)
@@ -851,7 +873,8 @@ sealed partial class HudFloat : HudStackLook
     static readonly PickStrip.Look StripLook = new(24, 5, true, B(0xFFFFFF, .30));
     /// <summary>The strip's own line under the figures, where the meter's width leaves no room beside them (never dropped, 2026-11-19).</summary>
     readonly StackPanel _stripUnder = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
-    string _figSig = "", _fightSig = "";
+    string _figSig = "";
+    FightKey _fightSig;
 
     public HudFloat()
     {
@@ -936,7 +959,7 @@ sealed partial class HudFloat : HudStackLook
     StackPanel? _rowsNow;
     public override FrameworkElement? FightFrame => _fight.Visibility == Visibility.Visible ? _rowsNow : null;
 
-    public override void ApplyWidth() { _fightSig = ""; ShowFight(_lastFight, _lastNow); }
+    public override void ApplyWidth() { _fightSig = default; ShowFight(_lastFight, _lastNow); }
 
     public override void ShowFight(Encounter? e, DateTime now)
     {

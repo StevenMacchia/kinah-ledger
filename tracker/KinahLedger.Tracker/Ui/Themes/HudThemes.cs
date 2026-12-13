@@ -238,15 +238,32 @@ abstract class HudThemeLook : HudStackLook, IHudMotionFrame
         DrawTimers(due, now);
     }
 
-    string _fightSig = "", _fightId = "", _fightEnd = "", _shapeSig = "";
+    string _fightId = "", _fightEnd = "";
+    FightKey _fightSig;
+    ShapeKey _shapeSig;
 
     /// <summary>
     /// The fight's shape: what its panel is built from, everything in <see cref="HudStackLook.FightSig"/> but the figures
     /// each hit and the clock move (damage, heals, the boss's HP, the time, the PB ghost's pace). While it holds, a look that
-    /// can (<see cref="RefreshFight"/>) sets its figures in place instead of building its panel again.
+    /// can (<see cref="RefreshFight"/>) sets its figures in place instead of building its panel again. (<see cref="ShowFight"/>
+    /// compares <see cref="ShapeOf"/>, the same values unbuilt into a string.)
     /// </summary>
-    protected string ShapeSig(Encounter e) =>
-        $"{e.Id}:{e.Outcome}:{e.Live}:{e.Waiting}:{e.HasDamage}:{e.Roster.Count}:{e.Boss}:{e.Title}:{e.Roster.Sum(f => f.Deaths)}:{ParserRows.ExpandedPref}:{ParserRows.HealBarsPref}:{Encounter.ActiveBasis}:{Encounter.BossOnly}:{e.GroupHealing > 0}:{EnergyMark.Sig}:{HpOf(e) != null}:{e.HeldAverage}:{FightWidth}:{KinahHidden}:{PartyBeforeHit(e)}";
+    protected string ShapeSig(Encounter e) => ShapeOf(e).ToString();
+
+    /// <summary><see cref="ShapeSig"/>'s values, compared as they are (2026-12-10: no string built each hit); default for no fight.</summary>
+    protected ShapeKey ShapeOf(Encounter e)
+    {
+        int deaths = 0; long healing = 0;
+        foreach (var f in e.Roster) { deaths += f.Deaths; if (!f.Other) healing += f.Healing; }   // (healing: Encounter.GroupHealing)
+        bool healed = healing > 0;
+        int flags = (e.Live ? 1 : 0) | (e.Waiting ? 2 : 0) | (e.HasDamage ? 4 : 0) | (ParserRows.ExpandedPref ? 8 : 0) | (ParserRows.HealBarsPref ? 16 : 0)
+            | (Encounter.ActiveBasis ? 32 : 0) | (Encounter.BossOnly ? 64 : 0) | (healed ? 128 : 0) | (HpOf(e) != null ? 256 : 0) | (e.HeldAverage ? 512 : 0)
+            | (KinahHidden ? 1024 : 0) | (PartyBeforeHit(e) ? 2048 : 0);
+        return new ShapeKey(e.Id, e.Outcome, e.Roster.Count, e.Boss, e.Title, deaths, flags, EnergyMark.Value, FightWidth);
+    }
+
+    /// <summary>What <see cref="ShapeOf"/> says of a fight.</summary>
+    protected readonly record struct ShapeKey(string Id, string Outcome, int Count, string Boss, string Title, int Deaths, int Flags, int? Energy, double Width);
 
     /// <summary>
     /// A hit or the clock's tick on a fight whose shape (<see cref="ShapeSig"/>) is the one drawn: the look sets its clock,
@@ -273,7 +290,7 @@ abstract class HudThemeLook : HudStackLook, IHudMotionFrame
         var sig = FightSig(e, now);
         if (sig == _fightSig) return;
         _fightSig = sig;
-        var shape = e == null ? "" : ShapeSig(e);
+        var shape = e == null ? default : ShapeOf(e);
         if (e == null || shape != _shapeSig || !RefreshFight(e, now)) { DrawFight(e, now); _shapeSig = shape; if (e != null) FightsBuilt++; }
         else FightsSet++;
         if (e == null) { _fightId = ""; _fightEnd = ""; return; }
@@ -295,7 +312,7 @@ abstract class HudThemeLook : HudStackLook, IHudMotionFrame
         if (_timers is { } t) DrawTimers(t.Items, t.Now);
     }
 
-    public override void ApplyWidth() { _fightSig = ""; _shapeSig = ""; ShowFight(_lastFight, _lastNow); }
+    public override void ApplyWidth() { _fightSig = default; _shapeSig = default; ShowFight(_lastFight, _lastNow); }
 
     // ---- helpers a look draws with
 
