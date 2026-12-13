@@ -943,6 +943,10 @@ public sealed partial class SessionEngine
                     else { MonsterKills++; zf.MonsterKills++; MarkKill(fc.Time); }
                     break;
                 }
+                // a "You defeated" line for a kill the game's own data counted (FightCounted): its witness, not a second count
+                case MobKilled { GameCounted: true } mg:
+                    MarkKill(mg.Time);
+                    break;
                 case MobKilled mk:
                     KillsDefeated++; Z().Defeated++; MarkKill(mk.Time);
                     KillEvidence(mk.Time, 'd');

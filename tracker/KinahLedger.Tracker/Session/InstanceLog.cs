@@ -144,6 +144,9 @@ public sealed class InstanceRun
     public List<long> GameKept { get; set; } = new();
     /// <summary>The run's rewards are the game's own item data, not its reward picture's slots: nothing to read, nothing to check.</summary>
     public bool FromGame { get; set; }
+    /// <summary>The last comparison of its reward table with the game's item data that was logged (so a later update logs only a change).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string GameNote { get; set; } = "";
 
     /// <summary>A run counted from its picture with anything on it to look at: slots not read, gear not named, a count in doubt.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -854,8 +857,16 @@ public sealed class InstanceLog
     /// </summary>
     public Func<DateTime, (bool Kinah, long[] Keep)>? GameCounts { get; set; }
 
-    /// <summary>The open run is an event the game's item data counts into: the run's own, as <see cref="Loot"/> decides, never after its time for rewards.</summary>
-    bool GameRunLocked(DateTime at) => _cur is { Kind: "Event" } c && at >= c.Start && !(_leftAt is { } left && (at - left).TotalSeconds > RewardGraceSeconds);
+    /// <summary>
+    /// The open run is one the game's item data counts into: an event, an expedition or a Transcendence (every run whose
+    /// rewards were its picture's alone, <see cref="PictureOnly"/>), the run's own as <see cref="Loot"/> decides, never after
+    /// its time for rewards. Expeditions and Transcendence since 1.0.75 (Steven, 2026-12-13, after Tav's Shattered Arkanis run
+    /// was lost because its reward table read 0 slots: "shouldn't this be pulled from the [game] anyway").
+    /// </summary>
+    bool GameRunLocked(DateTime at) => _cur is { } c && PictureOnly(c) && at >= c.Start && !(_leftAt is { } left && (at - left).TotalSeconds > RewardGraceSeconds);
+
+    /// <summary>The open run takes its rewards from the game's own item data when it gives them (an event, expedition or Transcendence).</summary>
+    public bool GameRewardsRun { get { lock (_lock) return _cur is { } c && PictureOnly(c); } }
 
     /// <summary>
     /// One inventory update inside an event run, by the game's own item data (TrackerSession.Packets.cs): each item that
@@ -891,7 +902,7 @@ public sealed class InstanceLog
         }
     }
 
-    /// <summary>Kinah (bound or not) or Abyss Points the game's data counted inside an event run: Abyss Points under their item id.</summary>
+    /// <summary>Kinah (bound or not) or Abyss Points the game's data counted inside a run: Abyss Points under their item id.</summary>
     public void GameCurrency(DateTime at, long delta, long abyssId = 0)
     {
         lock (_lock)
@@ -902,6 +913,8 @@ public sealed class InstanceLog
             {
                 x.GameCoins.Add(new GameCoin(at, delta, false, _leftAt == null));
                 ExpeditionCoinLocked(x);
+                // its rewards taken from the game's data already: the payout that came after them is theirs too
+                if (x.FromGame) UseGameLocked(x, "its payout after its rewards");
                 return;
             }
             if (!GameRunLocked(at) || delta <= 0) return;
@@ -932,15 +945,71 @@ public sealed class InstanceLog
     public const long ExpeditionCoinMin = 10_000;
     public const double ExpeditionCoinSeconds = 30;
 
-    /// <summary>The event run's rewards from the game's item data, when it gave them: in place of its reward picture's slots.</summary>
+    /// <summary>
+    /// The run's rewards from the game's item data, when it gave them: in place of its reward picture's slots, which stay the
+    /// backup (a run whose rewards the game's data never gave is counted from its picture as before). Events since 2026-11-15;
+    /// expeditions and Transcendence since 1.0.75. Where both were read, any difference between them is logged.
+    /// </summary>
     void UseGameLocked(InstanceRun r, string when)
     {
-        if (r.Kind != "Event" || r.GameRewardAt == null) return;
+        if (!PictureOnly(r) || r.GameRewardAt == null) return;
+        if (r.Kind != "Event") { TableGameLocked(r, when); return; }
         int slots = r.PictureSlots, unread = r.SlotsUnread, gear = r.UnknownGear;
         if (!r.TakeGameRewards()) return;
         CrashLog.Note($"{r.Label}: its rewards from the game's own item data ({when}): {PiecesNote(r)}, {r.Kinah:N0} Kinah{(r.GameKinahCounted ? "" : " (the picture's: the game's Kinah not counted then)")}"
             + (slots > 0 || unread > 0 ? $", in place of the picture's {slots} slot(s) ({unread} not read, {gear} gear not named)" : "")
             + (r.GameUnknown.Count > 0 ? $"; {r.GameUnknown.Count} not known: {string.Join("; ", r.GameUnknown.Take(4))}" : "; complete"));
+    }
+
+    /// <summary>
+    /// An expedition's or Transcendence's rewards and the game's own item data (since 1.0.75). The game's data gives the
+    /// payout exactly: on Steven's twelve Ferocious Horn Den runs of 2026-12-11 it gave 1,440,000 Kinah each, where the table's
+    /// coin slot read 1 (seven runs) and 114,000,000 (one), so its Kinah is the run's whenever it counted one with the rewards.
+    /// Its items are not the whole table: the same runs' tables showed 10 to 15 gear pieces each that never reached the bag
+    /// (the game breaks some gear down at once, and gives items the item list lacks), so a table that was read keeps its
+    /// slots, compared item by item in the log. A run whose table wasn't read at all (Tav, 2026-12-13: Shattered Arkanis,
+    /// 0 slots in 9 reads, the run never counted) takes the game's items, marked partly read for what only the table shows.
+    /// </summary>
+    void TableGameLocked(InstanceRun r, string when)
+    {
+        if (r.Tables > 0 && !r.FromGame)
+        {
+            // its table was read: its slots stand; the game's payout is its Kinah
+            bool takeKinah = r.GameKinahCounted && r.GameKinah > 0 && (r.KinahNotRead || r.Kinah != r.GameKinah);
+            string was = r.KinahNotRead ? "not read" : r.Kinah.ToString("N0");
+            if (takeKinah)
+            {
+                r.ChatKinahSetAside = Math.Max(0, r.ChatKinahSetAside - (r.GameKinah - (r.KinahNotRead ? 0 : r.Kinah)));
+                r.Kinah = r.GameKinah; r.KinahNotRead = false;
+            }
+            var line = $"{r.Label}: its reward table against the game's own item data: {CompareGame(r)}"
+                       + (takeKinah ? $"; its Kinah is the game's {r.GameKinah:N0} (the table's coin: {was})" : "");
+            if (line != r.GameNote) { r.GameNote = line; CrashLog.Note(line + $" ({when})"); }
+            return;
+        }
+        if (!r.TakeGameRewards()) return;
+        r.PartlyRead = true;
+        CrashLog.Note($"{r.Label}: no reward table read; its rewards from the game's own item data ({when}): {PiecesNote(r)}, {r.Kinah:N0} Kinah{(r.GameKinahCounted ? "" : " (Kinah not counted then)")}; partly read (gear the game breaks down at once shows only on the table)"
+            + (r.GameUnknown.Count > 0 ? $"; {r.GameUnknown.Count} not known: {string.Join("; ", r.GameUnknown.Take(4))}" : ""));
+    }
+
+    /// <summary>
+    /// A run's table and the game's item data side by side: "agree" or each difference ("Refining Stone: table x3, game x4";
+    /// "Kinah: table 1, game 1,440,000"), for the log.
+    /// </summary>
+    string CompareGame(InstanceRun r)
+    {
+        string Name(long id) => _dict?.NameOf(id) ?? _nameOf?.Invoke(id) ?? $"item {id}";
+        var diffs = new List<string>();
+        foreach (var (pic, gam, tag) in new[] { (r.Items, r.GameItems, ""), (r.BoundItems, r.GameBoundItems, " (bound)") })
+            foreach (var id in pic.Keys.Union(gam.Keys).OrderBy(Name))
+            {
+                int a = pic.GetValueOrDefault(id), b = gam.GetValueOrDefault(id);
+                if (a != b) diffs.Add($"{Name(id)}{tag}: table {(a == 0 ? "none" : "x" + a.ToString("N0"))}, game {(b == 0 ? "none" : "x" + b.ToString("N0"))}");
+            }
+        if (r.GameKinahCounted && (r.KinahNotRead || r.Kinah != r.GameKinah)) diffs.Add($"Kinah: table {(r.KinahNotRead ? "not read" : r.Kinah.ToString("N0"))}, game {r.GameKinah:N0}");
+        if (r.GameUnknown.Count > 0) diffs.Add($"{r.GameUnknown.Count} the game's data didn't name");
+        return diffs.Count == 0 ? "agree" : $"{diffs.Count} difference(s): {string.Join("; ", diffs.Take(12))}{(diffs.Count > 12 ? " …" : "")}";
     }
 
     void Paid(DateTime t)
@@ -1289,6 +1358,13 @@ public sealed class InstanceLog
             if (_cur == null || _cur.Kind == WorldBoss) return;
             MarkPaidAreaLocked(t);   // the run ends when the player moves on from here (0.8.20)
             _cur.Tables++; _cur.TableAt ??= t;
+            // an expedition whose rewards the game's data gave before its table was read: the table's slots take their place
+            // (its Kinah is settled against the game's again below, TableGameLocked)
+            if (_cur.FromGame && _cur.Kind != "Event")
+            {
+                _cur.FromGame = false; _cur.PartlyRead = false; _cur.SlotsUnread = 0; _cur.UnknownSlots.Clear(); _cur.UnknownItems = 0;
+                _cur.UnknownGear = 0; _cur.GearNotes.Clear(); _cur.SlotDoubts.Clear(); _cur.PictureCounts.Clear(); _cur.KinahNotRead = false;
+            }
             int chatItems = _cur.Items.Values.Sum() + _cur.Bound;
             _cur.Items.Clear(); _cur.BoundItems.Clear(); _cur.Bound = 0;
             foreach (var ev in slots)
@@ -1733,6 +1809,8 @@ public sealed class InstanceLog
     public string? Open { get { lock (_lock) return _cur?.Zone; } }
     /// <summary>The open run's kind ("Expedition", "Transcendence", "Event"), or null.</summary>
     public string? CurrentKind { get { lock (_lock) return _cur?.Kind; } }
+    /// <summary>The open event run's rewards came in the game's own item data (GameRewardAt): its reward cards add nothing then.</summary>
+    public bool EventPaidByGame { get { lock (_lock) return _cur is { Kind: "Event", GameRewardAt: not null }; } }
 
     /// <summary>The open run as it stands (kind, name, event, family, left or not), or null. A copy of its labels only.</summary>
     public (string Kind, string Zone, string Event, string Family, string Label, bool Leaving, DateTime Start)? Current

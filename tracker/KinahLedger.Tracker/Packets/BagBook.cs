@@ -35,7 +35,34 @@ public sealed class BagBook
     public (int Said, int Read) LastRows { get; private set; }
 
     /// <summary>A new connection: the inventory is unknown until its snapshot comes.</summary>
-    public void Unknown() { lock (_gate) { KnownAt = null; _stacks.Clear(); _money.Clear(); _worn.Clear(); _filling = null; } }
+    public void Unknown()
+    {
+        lock (_gate)
+        {
+            // what the last connection ended with, for the next snapshot to be held against (Reconnect)
+            if (KnownAt != null) { _beforeKinah = _money.TryGetValue(CurrencyKind.Kinah, out var k) ? k : null; _beforeItems = TotalsLocked(); }
+            KnownAt = null; _stacks.Clear(); _money.Clear(); _worn.Clear(); _filling = null;
+        }
+    }
+    long? _beforeKinah; Dictionary<long, long>? _beforeItems;
+
+    /// <summary>
+    /// A snapshot against what the inventory held before it (the last connection's end, or this connection's own state):
+    /// Serial, the snapshot's number; KinahBefore and Kinah, the Kinah then and now (null when not known); SameItems, the
+    /// share of item kinds both hold (null when there was nothing to hold it against). A character switch shows as other
+    /// Kinah with another bag; a move to another server (a teleport, the Abyss) as the same of both.
+    /// </summary>
+    public sealed record Reconnect(int Serial, DateTime At, long? KinahBefore, long? Kinah, double? SameItems);
+    /// <summary>The last snapshot held against what came before it, null before the first.</summary>
+    public Reconnect? LastReconnect { get { lock (_gate) return _reconnect; } }
+    Reconnect? _reconnect;
+
+    /// <summary>The share of item kinds two inventories both hold (of the larger one's kinds); 1 for two empty ones.</summary>
+    public static double SameItems(IReadOnlyDictionary<long, long> a, IReadOnlyDictionary<long, long> b)
+    {
+        int most = Math.Max(a.Count, b.Count);
+        return most == 0 ? 1 : (double)a.Keys.Count(b.ContainsKey) / most;
+    }
 
     /// <summary>One record of a snapshot: its start, a stack, its end (which makes it the inventory).</summary>
     public void Take(BagRecord r)
@@ -47,6 +74,9 @@ public sealed class BagBook
                 case BagRecord.Begin: _filling = new List<BagRecord>(); _said = r.Count; break;
                 case BagRecord.Stack: _filling?.Add(r); break;
                 case BagRecord.End when _filling != null:
+                    // held against: this connection's own state when it was known, else the last connection's end
+                    long? kinahBefore = KnownAt != null ? (_money.TryGetValue(CurrencyKind.Kinah, out var kb) ? kb : null) : _beforeKinah;
+                    var itemsBefore = KnownAt != null ? TotalsLocked() : _beforeItems;
                     _stacks.Clear(); _money.Clear(); _worn.Clear();
                     foreach (var s in _filling)
                     {
@@ -59,6 +89,8 @@ public sealed class BagBook
                     _filling = null;
                     KnownAt = r.At; Snapshots++;
                     if (FirstAt == null) { FirstAt = r.At; _first = TotalsLocked(); }
+                    _reconnect = new Reconnect(Snapshots, r.At, kinahBefore, _money.TryGetValue(CurrencyKind.Kinah, out var kn) ? kn : null,
+                        itemsBefore != null ? SameItems(TotalsLocked(), itemsBefore) : null);
                     break;
             }
         }
