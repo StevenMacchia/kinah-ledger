@@ -440,8 +440,8 @@ sealed partial class HudStorm
                 bool sparks = !UnderWords(.5 + fx, s.Width);
                 var key = (lead, dir, tone, h, sparks);
                 if (_crown == null || key != _crownKey)
-
                 {
+
                     _crownKey = key;
                     var g = new DrawingGroup();
                     using (var gc = g.Open()) Crown(gc, h, dir, lead, tone, (int)(Math.Abs(m.Id) % 100003) + 17, sparks);
