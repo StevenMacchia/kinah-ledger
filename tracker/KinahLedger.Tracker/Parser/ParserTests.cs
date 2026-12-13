@@ -510,6 +510,13 @@ public static class ParserTests
 
         (BossParser P, List<Encounter> Kept) New() { var kept = new List<Encounter>(); return (new BossParser(book) { Ended = kept.Add }, kept); }
         // KL_PARSER_ONLY=timeline: the Timeline tab's part alone (a minute or two on the recordings, not the whole test)
+        // KL_PARSER_ONLY=clone: the record's hand-written copy against the JSON round trip it replaced, alone
+        if (Environment.GetEnvironmentVariable("KL_PARSER_ONLY") == "clone")
+        {
+            CloneChecks();
+            Console.WriteLine(_fails == 0 ? "parser-test (clone): all passed" : $"parser-test (clone): {_fails} failed");
+            return _fails == 0 ? 0 : 1;
+        }
         if (Environment.GetEnvironmentVariable("KL_PARSER_ONLY") == "timeline")
         {
             LiveCopyChecks();
@@ -2807,6 +2814,7 @@ public static class ParserTests
 
         // the Timeline tab (Parser/PullTimeline.cs): a made-up pull, then Steven's recorded boss fights
         LiveCopyChecks();
+        CloneChecks();
         PullTimelineTests.Run(Check, t, () => New(), Me, Ally, Recording, path => Replay(path, hits: true));
 
         // an enemy the game marks a boss that isn't one, and a run's end by its room (Parser/TrashBossTests.cs, 1.0.70)
@@ -2861,5 +2869,155 @@ public static class ParserTests
         double liveMs = Ms(true), keptMs = Ms(false);
         int liveKb = System.Text.Json.JsonSerializer.Serialize(live).Length / 1024, plainKb = System.Text.Json.JsonSerializer.Serialize(Pull(timeline: false)).Length / 1024;
         Check(liveKb <= plainKb + 1, $"...as small as a pull without them ({liveKb} KB against {plainKb} KB; a copy takes {liveMs:0.0} ms live, {keptMs:0.0} ms kept)");
+    }
+
+    /// <summary>
+    /// BossParser.Copy's hand-written clone (Encounter.Clone, 2026-12-13) against the JSON round trip it replaced
+    /// (BossParser.JsonCopy): records with every settable property of every class filled by reflection (so a property added
+    /// later and left out of the clone fails here), kind tables packed and not, an older record's Other rows; then a real
+    /// recording's records, live and kept. The two copies must be the same in every property and field, JSON or not, and the
+    /// clone must share nothing but strings (and the immutable big hits) with the record. Then the time each takes.
+    /// </summary>
+    static void CloneChecks()
+    {
+        int same = 0, total = 0, shared = 0;
+        var firstDiff = "";
+        void Compare(Encounter e, string what)
+        {
+            foreach (bool live in new[] { false, true })
+            {
+                total++;
+                var a = BossParser.Copy(e, live); var b = BossParser.JsonCopy(e, live);
+                string da = CloneDump(a), db = CloneDump(b);
+                bool json = System.Text.Json.JsonSerializer.Serialize(a) == System.Text.Json.JsonSerializer.Serialize(b);
+                if (da == db && json) same++;
+                else if (firstDiff.Length == 0)
+                {
+                    int i = 0; while (i < da.Length && i < db.Length && da[i] == db[i]) i++;
+                    firstDiff = $"{what} (live {live}) at …{da.Substring(Math.Max(0, i - 60), Math.Min(140, da.Length - Math.Max(0, i - 60)))} vs …{db.Substring(Math.Max(0, i - 60), Math.Min(140, db.Length - Math.Max(0, i - 60)))}";
+                }
+                var mine = new HashSet<object>(ReferenceEqualityComparer.Instance); CloneRefs(e, mine);
+                var theirs = new HashSet<object>(ReferenceEqualityComparer.Instance); CloneRefs(a, theirs);
+                if (theirs.Any(mine.Contains)) shared++;
+            }
+        }
+        for (int seed = 1; seed <= 40; seed++)
+        {
+            var r = new Random(seed);
+            var e = (Encounter)CloneFill(typeof(Encounter), r, 0)!;
+            // the members' stream measure (fields JSON leaves out; Copy carries it) and, on some seeds, packed kind tables
+            foreach (var f in e.Roster) { f.StreamHitCount = r.Next(1, 999); f.StreamHitSum = r.Next(1, 99_999); if (seed % 3 == 0) foreach (var a in f.Abilities) a.Pack(); }
+            if (seed % 4 != 0) foreach (var f in e.Roster) f.Other = false;   // an older record's Other rows folded on a quarter of them
+            Compare(e, $"filled record {seed}");
+        }
+        int filled = same;
+        Check(filled == total && shared == 0, $"the record's hand-written copy is the JSON round trip's, field for field, on {total / 2} records with every property filled (live and kept copies), sharing nothing with the record{(firstDiff.Length > 0 ? ": " + firstDiff : "")}{(shared > 0 ? $"; {shared} share an object" : "")}");
+
+        // a real recording's records: the pull live (copies made as the fight goes) and the kept ones
+        if (Recording("20261116-14") is { } rec)
+        {
+            int n0 = total, s0 = same; firstDiff = "";
+            int ticks = 0;
+            var kept = Replay(rec, hits: true, tick: (p, _) => { if (++ticks % 40 == 0 && p.Live is { } l) Compare(l, $"live pull at tick {ticks}"); });
+            foreach (var k in kept) Compare(k, $"kept {k.Boss}");
+            Check(total - n0 > 4 && same - s0 == total - n0, $"...and on a recording's records, live and kept: {same - s0} of {total - n0} copies the same{(firstDiff.Length > 0 ? ": " + firstDiff : "")}");
+        }
+
+        // the time: a 10-minute pull of 6 members, 25 abilities each, per-second lists
+        var big = new Encounter { Id = "c", Mode = "boss", Boss = "Talisra of the Void", HasDamage = true, Start = new DateTime(2026, 11, 20, 21, 0, 0, DateTimeKind.Utc) };
+        for (int m = 0; m < 8; m++)
+        {
+            var f = new Fighter { Id = m + 1, Name = "M" + m, Class = "Chanter", You = m == 0 };
+            for (int s = 0; s < 600; s++) { f.PerSecond = Fighter.AddAt(f.PerSecond, s, 1000); f.BossPerSecond = Fighter.AddAt(f.BossPerSecond, s, 1000); f.TakenPerSecond = Fighter.AddAt(f.TakenPerSecond, s, 10); }
+            for (int a = 0; a < 25; a++) { var ab = f.AddAbility(11_000_000 + a * 10_000, 100_000, 100, true); ab.Kinds = new() { ["result:3"] = 20, ["result:1"] = 80 }; ab.StreamHits = 100; ab.Max = 4000; }
+            big.Roster.Add(f);
+        }
+        big.BossHpPerSecond = Enumerable.Range(0, 600).Select(i => 1 - i / 600.0).ToList();
+        double Ms(Func<Encounter, Encounter> copy) { for (int i = 0; i < 5; i++) copy(big); var sw = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 50; i++) copy(big); return sw.Elapsed.TotalMilliseconds / 50; }
+        double json = Ms(x => BossParser.JsonCopy(x, live: true)), clone = Ms(x => BossParser.Copy(x, live: true));
+        Check(clone * 3 < json, $"...and far quicker: a live copy of a 10-minute pull of 8 members takes {clone:0.00} ms (the JSON round trip {json:0.00} ms)");
+    }
+
+    /// <summary>A value for a property of <paramref name="t"/>: every settable public property of a Parser class filled, lists of 1 to 3, now and then null.</summary>
+    static object? CloneFill(Type t, Random r, int depth)
+    {
+        var u = Nullable.GetUnderlyingType(t);
+        if (u != null) return r.Next(4) == 0 ? null : CloneFill(u, r, depth);
+        if (t == typeof(string)) return r.Next(12) == 0 ? null : "s" + r.Next(100_000).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (t == typeof(bool)) return r.Next(2) == 1;
+        if (t == typeof(int)) return r.Next(1, 1_000_000);
+        if (t == typeof(long)) return (long)r.Next(1, int.MaxValue) * r.Next(1, 1000);
+        if (t == typeof(double)) return r.Next(3) == 0 ? (double)r.Next(1, 10_000) : r.NextDouble() * Math.Pow(10, r.Next(-3, 9));
+        if (t == typeof(DateTime)) return new DateTime(2026, 1, 1, 0, 0, 0, r.Next(3) == 0 ? DateTimeKind.Unspecified : DateTimeKind.Utc).AddTicks((long)(r.NextDouble() * TimeSpan.TicksPerDay * 300));
+        if (t.IsEnum) { var vals = Enum.GetValues(t); return vals.GetValue(r.Next(vals.Length)); }
+        if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(List<>))
+        {
+            var list = (System.Collections.IList)Activator.CreateInstance(t)!;
+            int n = depth > 6 ? 0 : r.Next(1, 4);
+            for (int i = 0; i < n; i++) list.Add(CloneFill(t.GetGenericArguments()[0], r, depth + 1));
+            return list;
+        }
+        if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(Dictionary<,>))
+        {
+            var d = (System.Collections.IDictionary)Activator.CreateInstance(t)!;
+            var (kt, vt) = (t.GetGenericArguments()[0], t.GetGenericArguments()[1]);
+            for (int i = 0, n = r.Next(1, 5); i < n; i++) { var k = kt == typeof(string) ? "k" + r.Next(40) : CloneFill(kt, r, depth + 1)!; d[k] = CloneFill(vt, r, depth + 1); }
+            return d;
+        }
+        if (t.IsClass && t.Namespace == typeof(Encounter).Namespace && t.GetConstructor(Type.EmptyTypes) != null)
+        {
+            var o = Activator.CreateInstance(t)!;
+            foreach (var p in t.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                if (p.GetSetMethod() == null || p.GetIndexParameters().Length > 0) continue;
+                var pt = p.PropertyType;
+                // a list the record always has (an initializer) is never null; others now and then
+                bool always = p.GetValue(o) != null;
+                object? v = CloneFill(pt, r, depth + 1);
+                if (v == null && always) continue;
+                if (pt.IsGenericType && (pt.GetGenericTypeDefinition() == typeof(List<>) || pt.GetGenericTypeDefinition() == typeof(Dictionary<,>)) && !always && r.Next(5) == 0) v = null;
+                p.SetValue(o, v);
+            }
+            return o;
+        }
+        return null;   // an interface or a record with no setters (Pvp, BigHits): left as made
+    }
+
+    /// <summary>Everything a copy holds, as text: each public property with a setter and each field, of every Parser object in it, in order.</summary>
+    static string CloneDump(object? o)
+    {
+        var sb = new System.Text.StringBuilder();
+        void Walk(object? x)
+        {
+            switch (x)
+            {
+                case null: sb.Append("null"); return;
+                case string s: sb.Append('"').Append(s).Append('"'); return;
+                case double d: sb.Append(d.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); return;
+                case DateTime dt: sb.Append(dt.Ticks).Append(dt.Kind); return;
+                case System.Collections.IDictionary dict: sb.Append('{'); foreach (System.Collections.DictionaryEntry en in dict) { Walk(en.Key); sb.Append(':'); Walk(en.Value); sb.Append(','); } sb.Append('}'); return;
+                case System.Collections.IEnumerable seq: sb.Append('['); foreach (var y in seq) { Walk(y); sb.Append(','); } sb.Append(']'); return;
+            }
+            var t = x.GetType();
+            if (t.IsPrimitive || t.IsEnum || t.Namespace != typeof(Encounter).Namespace || t == typeof(BigHit)) { sb.Append(x); return; }
+            sb.Append(t.Name).Append('(');
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            foreach (var p in t.GetProperties(all).Where(p => p.GetSetMethod(true) != null && p.GetIndexParameters().Length == 0).OrderBy(p => p.Name)) { sb.Append(p.Name).Append('='); Walk(p.GetValue(x)); sb.Append(';'); }
+            foreach (var f in t.GetFields(all).Where(f => !f.Name.Contains("k__BackingField")).OrderBy(f => f.Name)) { sb.Append(f.Name).Append('='); Walk(f.GetValue(x)); sb.Append(';'); }
+            sb.Append(')');
+        }
+        Walk(o);
+        return sb.ToString();
+    }
+
+    /// <summary>Every object a record holds (lists, tables, members, rows), strings and big hits aside: a copy must hold none of the record's.</summary>
+    static void CloneRefs(object? x, HashSet<object> seen)
+    {
+        if (x == null || x is string || x is BigHit || x.GetType().IsValueType || !seen.Add(x)) return;
+        if (x is System.Collections.IDictionary d) { foreach (System.Collections.DictionaryEntry en in d) { CloneRefs(en.Key, seen); CloneRefs(en.Value, seen); } return; }
+        if (x is System.Collections.IEnumerable seq) { foreach (var y in seq) CloneRefs(y, seen); return; }
+        if (x.GetType().Namespace != typeof(Encounter).Namespace) return;
+        foreach (var p in x.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Where(p => p.GetSetMethod() != null && p.GetIndexParameters().Length == 0))
+            CloneRefs(p.GetValue(x), seen);
     }
 }

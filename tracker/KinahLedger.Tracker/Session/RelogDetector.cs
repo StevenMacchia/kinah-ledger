@@ -50,6 +50,31 @@ public sealed class RelogDetector
     public long? Before => _before;
 
     /// <summary>
+    /// The balance as the game's own data says it, while the counter on screen isn't read (the game reader counts Kinah):
+    /// kept as the balance before any absence, so the counter read again after a while is held against the right figure.
+    /// </summary>
+    public void GameBalance(long balance) { if (_absentSince == null) _before = balance; }
+
+    /// <summary>A switch decided elsewhere (the game's data): the absence, if any, is over, and the new balance the one to hold against.</summary>
+    public void Switched(long? balance) { _absentSince = null; _screenSeen = false; _before = balance; }
+
+    /// <summary>Of two inventories, the share of item kinds both hold at or over which they are one character's (a move to another server keeps the bag).</summary>
+    public const double SameBagShare = 0.9;
+
+    /// <summary>
+    /// A character switch the game's own data shows (Steven, 2026-12-13: the game's data wherever it can be used): the
+    /// inventory the game sends at a new connection holds other Kinah than the last connection ended with, and not the same
+    /// bag. A move to another server (a teleport, the Abyss) is a new connection too, with the same Kinah and bag. Null
+    /// when it is the same character, or there is nothing to hold it against.
+    /// </summary>
+    public static string? GameSnapshot(long? kinahBefore, long? kinahNow, double? sameItems)
+    {
+        if (kinahBefore is not long b || kinahNow is not long n || b == n) return null;
+        if (sameItems is double same && same >= SameBagShare) return null;
+        return $"the game's data came back on a new connection with {n:N0} Kinah (it was {b:N0}){(sameItems is double s2 ? $" and {s2:P0} of the bag's kinds of item the same" : "")}: another character";
+    }
+
+    /// <summary>
     /// One look at the Kinah counter. <paramref name="counterSeen"/>: the counter shows on the strip; <paramref name="balance"/>
     /// and <paramref name="balanceAt"/>: the last trusted balance and when it was trusted (BalanceTracker);
     /// <paramref name="zoneSeenAt"/>: the last time the minimap's zone name was read. Returns why it is another

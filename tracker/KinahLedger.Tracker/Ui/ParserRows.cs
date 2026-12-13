@@ -192,12 +192,22 @@ public sealed partial class ParserRows : Grid
         public readonly List<PopEl> Live = new();
         /// <summary>The bar's slide (Motion.Slide): its key and what it sets, made once (the rows go with the fight).</summary>
         public string? SlideKey;
+        /// <summary>What the sparkline was last drawn for (<see cref="SparkKey"/>).</summary>
+        public (int Count, long First, long Last, long Sum, bool You, string Cls)? SparkAt;
         public Action<double>? ApplyBar;
         /// <summary>Your row's PB ghost line (Ui/GhostMarks.cs), made the first time a ghost is shown on it.</summary>
         public GhostMarks.LineArt? PaceLine;
     }
 
     readonly List<long> _gone = new();
+
+    /// <summary>A sparkline's seconds as drawn: how many, the first, the last, their sum (a pull's start moved shifts them all), you, the class.</summary>
+    static (int, long, long, long, bool, string) SparkKey(List<long> ps, Fighter f)
+    {
+        long sum = 0;
+        foreach (var x in ps) sum += x;
+        return (ps.Count, ps[0], ps[^1], sum, f.You, f.Class);
+    }
 
     /// <summary>The fight now: each member's row updated in place, moved to their rank.</summary>
     public void Show(Encounter e, DateTime now)
@@ -237,8 +247,6 @@ public sealed partial class ParserRows : Grid
         if (pin) visible = all.Take(max - 1).Append(you!).ToList();
         // the PvP panel's "Killed by" row is its last, kept when the kills fill the rows
         if (all.LastOrDefault() is { Class: ClassArt.PvpDeath } died && !visible.Contains(died)) visible = all.Take(max - 1).Append(died).ToList();
-        double top = Math.Max(1, all.Select(e.Measure).DefaultIfEmpty(1).Max());   // the figure (boss damage or all targets), else Combat Power
-        double topShare = Math.Max(0.0001, all.Select(e.Share).DefaultIfEmpty(1).Max());   // the bars' measure: the top member's share
         long topDps = e.TopDps(now)?.Id ?? long.MinValue, topHeals = e.TopHealer(now)?.Id ?? long.MinValue;
         _gone.Clear();
         foreach (var id in _rows.Keys)
@@ -283,7 +291,13 @@ public sealed partial class ParserRows : Grid
                     var (mc, mb) = FightView.CritBack(f);
                     row.Crit.Text = mc is { } c ? $"{c * 100:0}%" : "–";
                     row.Back.Text = mb is { } bk ? $"{bk * 100:0}%" : "–";
-                    if (spark && (e.BossView ? f.BossPerSecond : f.PerSecond) is { Count: > 1 } ps) { row.Spark.Children.Clear(); row.Spark.Children.Add(PK.Spark(PK.Smooth(ps.Select(x => (double)x).ToList()), 60, 18, f.You ? PK.Gold : ClassArt.ColorOf(f.Class), 0, f.You ? 1.6 : 1.2, glow: f.You)); }
+                    // the sparkline drawn again only when a second's damage changed (the seconds before the last are done;
+                    // 2026-12-13: it was made anew, its list smoothed, on every draw)
+                    if (spark && (e.BossView ? f.BossPerSecond : f.PerSecond) is { Count: > 1 } ps && row.SparkAt != SparkKey(ps, f))
+                    {
+                        row.SparkAt = SparkKey(ps, f);
+                        row.Spark.Children.Clear(); row.Spark.Children.Add(PK.Spark(PK.Smooth(ps.Select(x => (double)x).ToList()), 60, 18, f.You ? PK.Gold : ClassArt.ColorOf(f.Class), 0, f.You ? 1.6 : 1.2, glow: f.You));
+                    }
                 }
             }
             else { SetDps(row, f.CombatPower > 0 ? f.CombatPower.ToString("N0", CultureInfo.InvariantCulture) : "", f.CombatPower); row.Share.Text = f.CombatPower > 0 ? L.T("CP") : ""; }

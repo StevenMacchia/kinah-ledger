@@ -118,7 +118,6 @@ sealed partial class HudArcade
         readonly double _dpsW, _shareW, _dmgW, _critW;
         /// <summary>The DPS in the score face (LED digits), its host in the DPS column; rebuilt only when the figure or the rank changes.</summary>
         readonly Border _dps = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        string _dpsSig = "";
         const double DpsPx = 2.1;
         readonly TranslateTransform _crownDrop = new();
         string _cls = "\0";
@@ -151,18 +150,36 @@ sealed partial class HudArcade
                 { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0), RenderTransform = _crownDrop, Visibility = Visibility.Collapsed };
             _spark = new TacSketch(DrawSparks, RankW, 13) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0),
                 RenderTransformOrigin = new Point(.5, .5), RenderTransform = _sparkOut, Visibility = Visibility.Hidden };
-            _root.Children.Add(_art);
             Put(_rankHost, 0); Put(_crown, 0); Put(_spark, 0); Put(_iconHost, 1); Put(_line, 2); Put(_heal, 3); Put(_dps, 4); Put(_share, 5); Put(_dmg, 6); Put(_crit, 7);
             _name.TextTrimming = TextTrimming.CharacterEllipsis;
             _cp.Margin = new Thickness(5, 3, 0, 0);
             _line.Children.Add(_name); _line.Children.Add(_cp);
             // no effect on the row's words: they sit on the screen's black, where a shade adds nothing but cost
             _root.Children.Add(_words);
+            // the art under the words, laid out after them: it draws from their columns (the figures' shade starts at the heal's,
+            // the bloom sits behind the DPS), which are only where they end once the words are laid out. Laid out first (as
+            // before 2026-12-13) a set drew it from the columns of the set before, and the cells under a heal figure that changed
+            // width were shaded from where it had been: how the row looked depended on how many times it had been set
+            Panel.SetZIndex(_art, -1);
+            _root.Children.Add(_art);
             _root.Children.Add(_chaseHost);
             _root.SizeChanged += (_, _) => Fit();
         }
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _words.Children.Add(el); }
+
+        // what this row last set (2026-12-13: a set sets only what changed; the marks, the figure's measure, the crowding rule's
+        // measures and the art were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        readonly FigureWidth _dpsFig = new();
+        readonly TextBlock _dpsProbe = Tt("", 17, White, FontWeights.Bold);
+        int _marksAt = -1, _dpsRank = -1;
+        string? _dpsFigAt;
+        double _dpsPx = double.NaN;
+        (bool You, Color Tone, Color Class, bool CpOnly, double HealShare, bool HealBars, double C4, double Ink)? _artAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+        static readonly SolidColorBrush TopInk = Frozen(Mod.Mix(LedC, Colors.White, .25));
 
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
@@ -194,34 +211,52 @@ sealed partial class HudArcade
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 1, 0, 0); el.VerticalAlignment = VerticalAlignment.Top; _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Mark("★ " + L.T("DPS"), Frozen(Mod.Mix(LedC, Colors.White, .25)), LedC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals) { var t = Mark("✚ " + L.T("Heal"), MarkMint, MarkMintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); d.Margin = new Thickness(5, 2, 0, 0); }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change
+            int marks = RowDraw.Marks(m);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 1, 0, 0); el.VerticalAlignment = VerticalAlignment.Top; _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Mark("★ " + L.T("DPS"), TopInk, LedC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals) { var t = Mark("✚ " + L.T("Heal"), MarkMint, MarkMintC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); d.Margin = new Thickness(5, 2, 0, 0); }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            }
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
             _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             double px = m.CpOnly ? 1.6 : DpsPx;
-            var sig = m.Figure + "|" + m.Rank + "|" + px;
-            if (sig != _dpsSig)
+            if (m.Figure != _dpsFigAt || m.Rank != _dpsRank || px != _dpsPx)
             {
-                _dpsSig = sig;
+                _dpsFigAt = m.Figure; _dpsRank = m.Rank; _dpsPx = px;
                 var fig = Fig(m.Figure, px, Mod.Mix(tone, Colors.White, .35), 0, textSize: m.CpOnly ? 14 : 17);
                 fig.Tag = "row-dps";
                 _dps.Child = fig;
             }
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _dpsInk = TextW(Tt("", m.CpOnly ? 14 : 17, White, FontWeights.Bold), m.Figure);
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, _dpsInk + 6));
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured again
+            // only for a figure of another shape: TextW lays digits out tabular)
+            _dpsProbe.FontSize = m.CpOnly ? 14 : 17;
+            _dpsInk = _dpsFig.Of(_dpsProbe, m.Figure, TextW);
+            double col = Math.Max(_dpsW, _dpsInk + 6);
+            if (_words.ColumnDefinitions[4].Width.Value != col) _words.ColumnDefinitions[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, col, RowDraw.Tabular(_heal), RowWords.Heal, healLike: _heal))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); };
+            double share = BarOf(m, c);
+            if (c.Moves) Motion.Slide(_art, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
+            // the art drawn again for what it shows besides the bar (the slide draws the bar; Fit draws it for the columns)
+            var art = (m.You, tone, m.ClassColor, m.CpOnly, m.HealShare, ParserRows.HealBarsPref, col, _dpsInk);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
             // a climb: a chase along this row's cells; taking 1ST, the crown drops onto it
             if (!fresh && c.Moves && _lastRank > 0 && m.Rank < _lastRank)
             {

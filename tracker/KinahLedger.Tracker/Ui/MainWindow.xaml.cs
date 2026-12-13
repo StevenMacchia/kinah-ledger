@@ -840,7 +840,7 @@ public partial class MainWindow : Window
     string BalanceShort()
     {
         var b = _watcher.Balance.Tracker;
-        return b.Balance is long v ? L.F("Kinah {0:N0}", v) : b.KinahLeft != null ? L.T("Kinah counter found") : L.T("Kinah counter: pick up Kina to find it");
+        return _watcher.KinahBalance is long v ? L.F("Kinah {0:N0}", v) : b.KinahLeft != null ? L.T("Kinah counter found") : L.T("Kinah counter: pick up Kina to find it");
     }
 
     /// <summary>The Market in a few words for the status line.</summary>

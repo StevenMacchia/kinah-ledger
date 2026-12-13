@@ -222,10 +222,18 @@ public sealed class PacketReader : IDisposable, IBossFeed
     /// <summary>For the agreement check: whether crafting was under way at a time (a chat item line then is the craft's item).</summary>
     public Func<DateTime, bool>? CraftingAt { get; set; }
 
+    /// <summary>Connections to the game's server read since the tracker started (login, a move to another server, the Abyss): 0 before the first.</summary>
+    public int Connection { get; private set; }
+
+    /// <summary>The player's Kinah as the game last said it (a change, or a connection's first amount) and when, null before any.</summary>
+    public (long Amount, DateTime At)? Kinah { get { lock (_gate) return _kinah; } }
+    (long Amount, DateTime At)? _kinah;
+
     /// <summary>A change the decoder found: kept for the agreement check, queued for counting, logged.</summary>
     void Take(CurrencyChange c)
     {
         Bag.Take(c);
+        if (c.What == CurrencyKind.Kinah) lock (_gate) _kinah = (c.Amount, c.At);
         lock (_gate)
         {
             if (c.First) _baseAt[c.What] = c.At;
@@ -645,6 +653,7 @@ public sealed class PacketReader : IDisposable, IBossFeed
         dec.Reset(); lock (_gate) { _baseAt.Clear(); _readingSince = DateTime.UtcNow; }
         _self = null; _selfAt = DateTime.MinValue;
         _connDataAt = DateTime.MinValue; _connSelfTold = false;
+        Connection++;
         MeterHealth.Connection();
         if (dec.ReadsBosses) TakeBoss(new FeedGap(DateTime.UtcNow));   // a new connection: the Parser's pull, if any, doesn't continue
         Bag.Unknown();

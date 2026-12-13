@@ -149,6 +149,14 @@ sealed partial class HudModernMono
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _root.Children.Add(el); }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the marks and the crowding rule's measures were
+        // made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        int _marksAt = -1;
+        bool _cpIn, _youAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m; _you = m.You;
@@ -163,26 +171,32 @@ sealed partial class HudModernMono
             if (ik != _iconKey) { _iconKey = ik; _icon.Children.Clear(); _icon.Children.Add(ClassMark(m.Class, m.Name, 16)); }
             _name.Text = m.Name;
             _name.Foreground = Paper;
-            while (_line.Children.Count > 1) _line.Children.RemoveAt(1);
-            _marks.Clear(); _folds.Clear();
             _cp.Text = m.Cp;
-            if (m.Cp.Length > 0) _line.Children.Add(_cp);
-            // the marks after the name, each folding to its glyph when the row is short of room
-            void Fold(string full, string glyph, SolidColorBrush tone, string tag, string tip, bool filled = false)
+            // the marks after the name, each folding to its glyph when the row is short of room (made again only when they change)
+            int marks = RowDraw.Marks(m);
+            bool cpIn = m.Cp.Length > 0;
+            if (marks != _marksAt || cpIn != _cpIn)
             {
-                var f = Mark(full, tone, filled); f.Tag = tag; f.ToolTip = tip; f.Margin = new Thickness(6, 0, 0, 0);
-                var s = Mark(glyph, tone, filled); s.Tag = tag; s.ToolTip = tip; s.Margin = new Thickness(6, 0, 0, 0); s.Visibility = Visibility.Collapsed;
-                _line.Children.Add(f); _line.Children.Add(s);
-                _folds.Add((f, s));
-            }
-            if (m.TopDps) Fold("★ " + L.T("DPS"), "★", Paper, "top-dps", L.T("Top DPS"));
-            if (m.TopHeals) Fold("✚ " + L.T("HEAL"), "✚", Green, "top-heals", L.T("Top heals"));
-            if (m.You) Fold(L.T("YOU"), "●", Accent, "you", L.T("You"), filled: true);
-            if (m.Deaths > 0)
-            {
-                var d = Mod.Text(m.Deaths > 1 ? $"✕{m.Deaths}" : "✕", 11, Red, FontWeights.Bold); d.Margin = new Thickness(6, 1, 0, 0);
-                d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths);
-                _line.Children.Add(d); _marks.Add(d);
+                _marksAt = marks; _cpIn = cpIn;
+                while (_line.Children.Count > 1) _line.Children.RemoveAt(1);
+                _marks.Clear(); _folds.Clear();
+                if (cpIn) _line.Children.Add(_cp);
+                void Fold(string full, string glyph, SolidColorBrush tone, string tag, string tip, bool filled = false)
+                {
+                    var f = Mark(full, tone, filled); f.Tag = tag; f.ToolTip = tip; f.Margin = new Thickness(6, 0, 0, 0);
+                    var s = Mark(glyph, tone, filled); s.Tag = tag; s.ToolTip = tip; s.Margin = new Thickness(6, 0, 0, 0); s.Visibility = Visibility.Collapsed;
+                    _line.Children.Add(f); _line.Children.Add(s);
+                    _folds.Add((f, s));
+                }
+                if (m.TopDps) Fold("★ " + L.T("DPS"), "★", Paper, "top-dps", L.T("Top DPS"));
+                if (m.TopHeals) Fold("✚ " + L.T("HEAL"), "✚", Green, "top-heals", L.T("Top heals"));
+                if (m.You) Fold(L.T("YOU"), "●", Accent, "you", L.T("You"), filled: true);
+                if (m.Deaths > 0)
+                {
+                    var d = Mod.Text(m.Deaths > 1 ? $"✕{m.Deaths}" : "✕", 11, Red, FontWeights.Bold); d.Margin = new Thickness(6, 1, 0, 0);
+                    d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths);
+                    _line.Children.Add(d); _marks.Add(d);
+                }
             }
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
             _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -192,11 +206,18 @@ sealed partial class HudModernMono
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, 0, RowDraw.Tabular(_dps) && RowDraw.Tabular(_heal), RowWords.Figure | RowWords.Heal, _dps, _heal))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                Fit();
+            }
             // the bar: the member's DPS against the top's (the mock-up's lengths), none before any damage
             double len = m.CpOnly ? 0 : c.E.BarOf(m.F);   // against the top member's: the top bar full, the rest in proportion (2026-11-20)
-            SlideBar(_bar, c, "bar", len, v => { _len = v; _bar.InvalidateVisual(); });
-            _bar.InvalidateVisual();
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == _len) return; _len = v; _bar.InvalidateVisual(); };
+            if (c.Moves) Motion.Slide(_bar, _barKey!, len, _applyBar); else _applyBar(len);   // (ModernLook.SlideBar, its key kept)
+            if (_youAt != m.You || fresh) { _youAt = m.You; _bar.InvalidateVisual(); }
         }
 
         /// <summary>
@@ -269,12 +290,14 @@ sealed partial class HudModernMono
             _heal.FontSize = inShare ? 10.5 : 11;
         }
 
+        static readonly Brush PaperBar = Frozen(Mod.A(PaperC, .82));
+
         void DrawBar(DrawingContext dc, Size s)
         {
             if (s.Width < 10) return;
             dc.DrawRectangle(TrackB, null, new Rect(0, 0, s.Width, s.Height));
             double fx = Math.Round(s.Width * Math.Clamp(_len, 0, 1));
-            if (fx >= 1) dc.DrawRectangle(_you ? Accent : Frozen(Mod.A(PaperC, .82)), null, new Rect(0, 0, fx, s.Height));
+            if (fx >= 1) dc.DrawRectangle(_you ? Accent : PaperBar, null, new Rect(0, 0, fx, s.Height));
         }
     }
 }

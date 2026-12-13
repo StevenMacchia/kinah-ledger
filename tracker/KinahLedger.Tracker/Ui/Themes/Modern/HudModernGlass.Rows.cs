@@ -68,6 +68,13 @@ sealed partial class HudModernGlass
             Level = level;
             foreach (var r in _need.Keys.Where(r => r != row).ToList()) r.Layout();
         }
+
+        /// <summary>A row the level was worked out with has gone (its need still counted): the next row set reports again.</summary>
+        public bool Stale(GlassRow row)
+        {
+            foreach (var r in _need.Keys) if (r != row && r.Root.Parent == null) return true;
+            return false;
+        }
     }
 
     /// <summary>
@@ -125,6 +132,15 @@ sealed partial class HudModernGlass
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _root.Children.Add(el); }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the marks, the crowding rule's measures and the
+        // art were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        int _marksAt = -1;
+        bool _cpIn;
+        (Color Tone, bool You, double HealShare, bool HealBars)? _artAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m;
@@ -142,15 +158,22 @@ sealed partial class HudModernGlass
                 _icon.Child = ic;
             }
             _name.Text = m.Name;
-            while (_nameLine.Children.Count > 1) _nameLine.Children.RemoveAt(1);
-            _keep.Clear(); _give.Clear();
             _cp.Text = m.Cp;
-            if (m.Cp.Length > 0) _nameLine.Children.Add(_cp);
-            FrameworkElement Add(FrameworkElement el) { el.Margin = new Thickness(4, 0, 0, 0); _nameLine.Children.Add(el); return el; }
-            if (m.TopDps) _give.Add((Add(Mark("★ " + L.T("DPS"), false)), Add(Mark("★", false, L.T("Top DPS")))));
-            if (m.TopHeals) _give.Add((Add(Mark("✚ " + L.T("Heal"), true)), Add(Mark("✚", true, L.T("Top heals")))));
-            if (m.You) { var y = Chip(L.T("You"), White, Frozen(YouInkC), 9.5); y.Tag = "you"; _keep.Add(Add(y)); }
-            if (m.Deaths > 0) { var d = Tt("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), 10.5, Red, FontWeights.Bold); d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); _keep.Add(Add(d)); }
+            // the CP and the marks after the name, made again only when they change
+            int marks = RowDraw.Marks(m);
+            bool cpIn = m.Cp.Length > 0;
+            if (marks != _marksAt || cpIn != _cpIn)
+            {
+                _marksAt = marks; _cpIn = cpIn;
+                while (_nameLine.Children.Count > 1) _nameLine.Children.RemoveAt(1);
+                _keep.Clear(); _give.Clear();
+                if (cpIn) _nameLine.Children.Add(_cp);
+                FrameworkElement Add(FrameworkElement el) { el.Margin = new Thickness(4, 0, 0, 0); _nameLine.Children.Add(el); return el; }
+                if (m.TopDps) _give.Add((Add(Mark("★ " + L.T("DPS"), false)), Add(Mark("★", false, L.T("Top DPS")))));
+                if (m.TopHeals) _give.Add((Add(Mark("✚ " + L.T("Heal"), true)), Add(Mark("✚", true, L.T("Top heals")))));
+                if (m.You) { var y = Chip(L.T("You"), White, Frozen(YouInkC), 9.5); y.Tag = "you"; _keep.Add(Add(y)); }
+                if (m.Deaths > 0) { var d = Tt("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), 10.5, Red, FontWeights.Bold); d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); _keep.Add(Add(d)); }
+            }
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
             _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _dps.Text = m.Figure;
@@ -158,11 +181,22 @@ sealed partial class HudModernGlass
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself) or a row
+            // it was shared with has gone
+            if (_fitIn.Changed(m, c.Expanded, 0, RowDraw.Tabular(_dps) && RowDraw.Tabular(_heal), RowWords.Figure | RowWords.Heal, _dps, _heal) | _fit.Stale(this))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                Fit();
+            }
             // filled to the share against the top member's (the mock-up's pills: the leader's is full)
             // (against the top member: the top bar full, the rest in proportion, 2026-11-20: Encounter.BarOf)
-            SlideBar(_art, c, "bar", m.CpOnly ? 0 : c.E.BarOf(m.F), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); };
+            double share = m.CpOnly ? 0 : c.E.BarOf(m.F);
+            if (c.Moves) Motion.Slide(_art, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
+            // the art drawn again for what it shows besides the bar (the slide draws the bar)
+            var art = (m.ClassColor, m.You, m.HealShare, ParserRows.HealBarsPref);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
         }
 
         /// <summary>A mark as a small glass chip: ★ DPS in white glass, ✚ Heal in green glass.</summary>
@@ -234,38 +268,56 @@ sealed partial class HudModernGlass
             _name.MaxWidth = Math.Max(Math.Min(nw, NameMin()), room - marks);
         }
 
+        // (2026-12-13: the brushes and pens made once, those of the class's colour once per colour, the pill once per size: the
+        // art is drawn again each time a bar moves)
+        static readonly Brush Ground = Mod.Grad(true, (Mod.A(Colors.White, .085), 0), (Mod.A(Colors.White, .045), 1)),
+            Depth = Mod.Grad(true, (Mod.A(Colors.White, .14), 0), (Mod.A(Colors.White, 0), .55)), TopLight = Mod.Br(Colors.White, .28), HealLine = Mod.Br(GreenC, .9);
+        static readonly Pen RimYou = Mod.P(Mod.Br(Colors.White, .55), 1.2), Rim = Mod.P(Mod.Br(Colors.White, .1), 1);
+        Color? _toneOf;
+        Brush? _fillB, _edgeGlow, _edgeB;
+        Size _pillFor;
+        Geometry? _pill;
+
         void Draw(DrawingContext dc, Size s)
         {
             if (_m is not { } m || s.Width < 40) return;
             double h = s.Height;
             var r = new Rect(.5, .5, s.Width - 1, h - 1);
-            var pill = Mod.Pill(r, 9);
+            if (_pill == null || _pillFor != s) { _pillFor = s; _pill = Mod.Pill(r, 9); }
+            var pill = _pill;
             var tone = m.ClassColor;
+            if (_toneOf != tone)
+            {
+                _toneOf = tone;
+                _fillB = Mod.Grad(false, (Mod.A(tone, .24), 0), (Mod.A(tone, .62), 1));
+                _edgeGlow = Mod.Grad(false, (Mod.A(tone, 0), 0), (Mod.A(Mod.Mix(tone, Colors.White, .2), .45), 1));
+                _edgeB = Frozen(Mod.Mix(tone, Colors.White, .25));
+            }
             // the glass ground: faint white, a touch lighter at the top
-            dc.DrawGeometry(Mod.Grad(true, (Mod.A(Colors.White, .085), 0), (Mod.A(Colors.White, .045), 1)), null, pill);
+            dc.DrawGeometry(Ground, null, pill);
             double fx = r.Width * Math.Clamp(_bar, 0, 1);
             if (fx > 1)
             {
                 dc.PushClip(pill);
                 var fill = new Rect(r.X, r.Y, fx, r.Height);
-                dc.DrawRectangle(Mod.Grad(false, (Mod.A(tone, .24), 0), (Mod.A(tone, .62), 1)), null, fill);
+                dc.DrawRectangle(_fillB, null, fill);
                 // depth: lighter along its top half, a line of light on its top edge
-                dc.DrawRectangle(Mod.Grad(true, (Mod.A(Colors.White, .14), 0), (Mod.A(Colors.White, 0), .55)), null, fill);
-                dc.DrawRectangle(Mod.Br(Colors.White, .28), null, new Rect(r.X, r.Y, fx, 1));
+                dc.DrawRectangle(Depth, null, fill);
+                dc.DrawRectangle(TopLight, null, new Rect(r.X, r.Y, fx, 1));
                 // the bright leading edge with a soft glow behind it
                 double ex = r.X + fx;
-                dc.DrawRectangle(Mod.Grad(false, (Mod.A(tone, 0), 0), (Mod.A(Mod.Mix(tone, Colors.White, .2), .45), 1)), null, new Rect(Math.Max(r.X, ex - 10), r.Y, Math.Min(10, fx), r.Height));
-                dc.DrawRectangle(Frozen(Mod.Mix(tone, Colors.White, .25)), null, new Rect(Math.Max(r.X, ex - 2), r.Y, Math.Min(2, fx), r.Height));
+                dc.DrawRectangle(_edgeGlow, null, new Rect(Math.Max(r.X, ex - 10), r.Y, Math.Min(10, fx), r.Height));
+                dc.DrawRectangle(_edgeB, null, new Rect(Math.Max(r.X, ex - 2), r.Y, Math.Min(2, fx), r.Height));
                 dc.Pop();
             }
             // a healer's share of the group's healing as a green line along the pill's foot (Settings' heal bars)
             if (ParserRows.HealBarsPref && m.HealShare > 0)
             {
                 dc.PushClip(pill);
-                dc.DrawRectangle(Mod.Br(GreenC, .9), null, new Rect(r.X, r.Bottom - 2.5, Math.Max(3, r.Width * Math.Clamp(m.HealShare, 0, 1)), 2.5));
+                dc.DrawRectangle(HealLine, null, new Rect(r.X, r.Bottom - 2.5, Math.Max(3, r.Width * Math.Clamp(m.HealShare, 0, 1)), 2.5));
                 dc.Pop();
             }
-            dc.DrawGeometry(null, Mod.P(Mod.Br(Colors.White, m.You ? .55 : .1), m.You ? 1.2 : 1), pill);
+            dc.DrawGeometry(null, m.You ? RimYou : Rim, pill);
         }
     }
 }
