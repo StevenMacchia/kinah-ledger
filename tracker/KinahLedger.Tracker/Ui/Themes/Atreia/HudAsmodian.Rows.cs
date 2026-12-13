@@ -62,12 +62,13 @@ sealed partial class HudAsmodian
             dc.PushOpacityMask(mask);
         }
         var blade = soft ? new RectangleGeometry(new Rect(r.Left, r.Top, fx, r.Height)) : Blade(r, fx);
-        dc.DrawGeometry(Mod.Grad(false, (Mod.A(Mod.Mix(tone, IronC, .4 * temper), .98), 0), (Mod.A(Mod.Mix(tone, IronC, .08 * temper), .98), 1)), null, blade);
-        dc.DrawGeometry(Mod.Grad(true, (Mod.A(Colors.White, .16), 0), (Mod.A(Colors.White, 0), .4), (Mod.A(Colors.Black, .45), 1)), null, blade);
+        var (body, end, top) = ForgedPaints(tone, temper, burn);
+        dc.DrawGeometry(body, null, blade);
+        dc.DrawGeometry(ForgedShade, null, blade);
         dc.PushClip(blade);
         double ew = Math.Min(22, fx);
-        dc.DrawRectangle(Mod.Grad(false, (Mod.A(CrimC, 0), 0), (Mod.A(CrimC, .42 * burn), .5), (Mod.A(HotC, .8 * burn), 1)), null, new Rect(r.Left + fx - ew, r.Top, ew, r.Height));
-        dc.DrawRectangle(Mod.Br(Mod.Mix(tone, Colors.White, .45), .5), null, new Rect(r.Left, r.Top, fx, 1));
+        dc.DrawRectangle(end, null, new Rect(r.Left + fx - ew, r.Top, ew, r.Height));
+        dc.DrawRectangle(top, null, new Rect(r.Left, r.Top, fx, 1));
         dc.Pop();
         double slant = Math.Min(10, fx);
         if (!under)
@@ -88,9 +89,28 @@ sealed partial class HudAsmodian
     static void Well(DrawingContext dc, Rect r, double x, double a = .3)
     {
         if (x >= r.Right) return;
-        dc.DrawRectangle(Mod.Grad(false, (Mod.A(IronC, 0), 0), (Mod.A(IronC, a), 1)), null, new Rect(x - 18, r.Top, 18, r.Height));
-        dc.DrawRectangle(Mod.Br(IronC, a), null, new Rect(x, r.Top, r.Right - x, r.Height));
+        bool usual = a == .3;   // (the rows' well: its paints made once)
+        dc.DrawRectangle(usual ? WellStep : Mod.Grad(false, (Mod.A(IronC, 0), 0), (Mod.A(IronC, a), 1)), null, new Rect(x - 18, r.Top, 18, r.Height));
+        dc.DrawRectangle(usual ? WellFill : Mod.Br(IronC, a), null, new Rect(x, r.Top, r.Right - x, r.Height));
     }
+    static readonly Brush WellStep = Mod.Grad(false, (Mod.A(IronC, 0), 0), (Mod.A(IronC, .3), 1)), WellFill = Mod.Br(IronC, .3);
+
+    /// <summary>A forged bar's paints for a tone, a temper and a burn (made once each, 2026-12-13: a row's bar draws up to 25 times a second).</summary>
+    static (Brush Body, Brush End, Brush Top) ForgedPaints(Color tone, double temper, double burn)
+    {
+        var k = (tone, temper, burn);
+        if (!ForgedCache.TryGetValue(k, out var p))
+        {
+            if (ForgedCache.Count > 256) ForgedCache.Clear();
+            p = (Mod.Grad(false, (Mod.A(Mod.Mix(tone, IronC, .4 * temper), .98), 0), (Mod.A(Mod.Mix(tone, IronC, .08 * temper), .98), 1)),
+                Mod.Grad(false, (Mod.A(CrimC, 0), 0), (Mod.A(CrimC, .42 * burn), .5), (Mod.A(HotC, .8 * burn), 1)),
+                Mod.Br(Mod.Mix(tone, Colors.White, .45), .5));
+            ForgedCache[k] = p;
+        }
+        return p;
+    }
+    static readonly Dictionary<(Color, double, double), (Brush, Brush, Brush)> ForgedCache = new();
+    static readonly Brush ForgedShade = Mod.Grad(true, (Mod.A(Colors.White, .16), 0), (Mod.A(Colors.White, 0), .4), (Mod.A(Colors.Black, .45), 1));
 
     /// <summary>The fight's foot after its rule: "Total 622.4M" at the left, the group's word and figure at the right, the AVG mark on a held average.</summary>
     FrameworkElement Foot(Encounter e, DateTime now)
@@ -166,7 +186,8 @@ sealed partial class HudAsmodian
         readonly Border _iconHost = new() { Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         readonly List<FrameworkElement> _marks = new();
         readonly double _dpsW, _shareW, _dmgW, _critW;
-        string _cls = "\0", _markSig = "\0";
+        string _cls = "\0";
+        int _markSig = -1;
         MeterMember? _m;
         double _bar;
         int _lastRank;
@@ -224,7 +245,7 @@ sealed partial class HudAsmodian
                 _words.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
                 _words.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
             // the crown on the top row once there is damage (by Combat Power before it, the rank stays a number)
             bool crown = m.Rank == 1 && !m.CpOnly && !m.Pvp;
             var cv = crown ? Visibility.Visible : Visibility.Collapsed;
@@ -245,8 +266,8 @@ sealed partial class HudAsmodian
             _name.Text = m.Name;
             _cp.Text = m.Cp;
             // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
-            // again only when they change, not on every draw
-            var sig = $"{m.TopDps}|{m.TopHeals}|{m.Deaths}|{m.You}";
+            // again only when they change, not on every draw (2026-12-13: their key a number, not a string made each draw)
+            int sig = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
             if (sig != _markSig)
             {
                 _markSig = sig;
@@ -258,19 +279,49 @@ sealed partial class HudAsmodian
                 if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; Add(d); }
                 if (m.You) { var y = Chip(L.T("YOU"), White, CrimC, filled: true, size: 8.5); y.Tag = "you"; Add(y); }
             }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 14 : 17;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 4));
+            double size = m.CpOnly ? 14 : 17;
+            if (_dps.FontSize != size) _dps.FontSize = size;
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured again
+            // only for a figure of another shape: the digits are tabular)
+            if (size != _dpsShapeSize || !AtreiaRows.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeSize = size; _dpsShapeW = TextW(_dps, m.Figure); }
+            var cols = _words.ColumnDefinitions;
+            double col = Math.Max(_dpsW, _dpsShapeW + 4);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", m.CpOnly ? 0 : BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != sig || _fitHealOn != healOn || (healOn && !AtreiaRows.SameShape(_fitHeal, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = sig; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            _applyBar ??= v => { if (v != _bar) { _bar = v; _art.InvalidateVisual(); } };
+            _slide.Go(_art, c, m.CpOnly ? 0 : BarOf(m, c), _applyBar);
+            // the art drawn again for what it shows besides the bar (the slide draws the bar): the bar's burning end reads where
+            // the words sit, so the words' inputs are in it too (their layout's own changes draw it again: the SizeChanged above)
+            var art = (m.You, m.ClassColor, m.HealShare, ParserRows.HealBarsPref, crown, m.Name, m.Cp, sig, m.Heal, col, c.Expanded);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
         }
+
+        // what this row last set (2026-12-13: a draw sets only what changed)
+        int _rankAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitHealOn, _fitExpanded;
+        string? _healAt, _dpsShape, _fitName, _fitCp, _fitHeal;
+        double _dpsShapeSize, _dpsShapeW, _fitCol = double.NaN;
+        (bool, Color, double, bool, bool, string, string, int, string, double, bool)? _artAt;
+        Action<double>? _applyBar;
+        readonly AtreiaBar _slide = new();
+        Size _slabFor;
+        Geometry? _slab;
 
         /// <summary>The crowding rule (Mod.Fit): the CP goes first, then the share; the name keeps at least ten characters.</summary>
         void Fit()
@@ -434,7 +485,8 @@ sealed partial class HudAsmodian
         {
             if (_m is not { } m || s.Width < 30) return;
             var r = new Rect(.5, .5, s.Width - 1, s.Height - 1);
-            var slab = Plate(r, 6, 0);
+            if (_slabFor != s) { _slabFor = s; _slab = Plate(r, 6, 0); }   // (the slab's shape kept for the row's size)
+            var slab = _slab!;
             dc.DrawGeometry(SlabFill, null, slab);
             double fx = r.Width * Math.Clamp(_bar, 0, 1);
             dc.PushClip(slab);
