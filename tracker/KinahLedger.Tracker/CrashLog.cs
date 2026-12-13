@@ -10,11 +10,19 @@ public static class CrashLog
     {
         get
         {
-            var d = DirOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KinahLedger");
+            var d = DirPath;
             Directory.CreateDirectory(d);
             return d;
         }
     }
+
+    /// <summary>
+    /// <see cref="Dir"/>'s path without making the folder: for a cache that only asks whether the folder is still the one it
+    /// loaded from. Dir asks the file system each time (two calls of it in the meter's Odyle Energy figure took about 0.2 ms of
+    /// every meter draw, 2026-12-10).
+    /// </summary>
+    public static string DirPath => DirOverride ?? DefaultDir;
+    static readonly string DefaultDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KinahLedger");
 
     public static string CrashPath => Path.Combine(Dir, "crash.log");
     public static string ReadsPath => Path.Combine(Dir, "reads.log");

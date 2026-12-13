@@ -117,6 +117,44 @@ public sealed class FightView
         if (f.Buffs is { Count: > 0 } buffs) m.Buffs = buffs.Select(b => (Abilities.Name(b.Id > 0 ? Abilities.SkillOfEffect(b.Id) : b.Skill, f.Class), b.Seconds, b.Share)).ToList();   // by the effect's id, so records kept before SkillOfEffect name right too
     }
 
+    /// <summary>
+    /// A member's crit rate and back attacks alone, as <see cref="Depth"/> works them out (null where it says none), without the
+    /// rest of a view: the meter's rows ask for them each draw (2026-12-10: they made a whole FightView, every ability named,
+    /// up to 25 times a second, for these two figures).
+    /// </summary>
+    public static (double? Crit, double? Back) CritBack(Fighter f)
+    {
+        string? ck = Encounter.CritKey, bk = Encounter.BackKey;
+        if (ck == null && bk == null) return (null, null);
+        long seen = 0; bool kinds = false;
+        foreach (var a in f.Abilities) { seen += a.StreamHits ?? 0; if (a.Kinds != null) kinds = true; }
+        if (seen <= 0 || !kinds) return (null, null);
+        long crits = 0, backs = 0;
+        foreach (var a in f.Abilities)
+        {
+            if (ck != null) crits += Encounter.KindTotals(a, ck).Hits;
+            if (bk != null) backs += Encounter.KindTotals(a, bk).Hits;
+        }
+        return (ck != null ? crits / (double)seen : null, bk != null ? backs / (double)seen : null);
+    }
+
+    /// <summary>
+    /// What a view's <see cref="HasCrit"/>, <see cref="HasBack"/> and <see cref="HasTimeline"/> say of a fight, without making
+    /// the view (the meter's rows ask each draw).
+    /// </summary>
+    public static (bool Crit, bool Back, bool Timeline) DepthOf(Encounter e)
+    {
+        bool crit = false, back = false, timeline = false, boss = e.BossView;
+        foreach (var f in e.Roster)
+        {
+            if (f.Other) continue;
+            var (c, b) = CritBack(f);
+            crit |= c != null; back |= b != null;
+            timeline |= (boss ? f.BossPerSecond : f.PerSecond) is { Count: > 1 };
+        }
+        return (crit, back, timeline);
+    }
+
     /// <summary>Who dealt a hit taken, in words: the attacker's name when known (the boss), else its skill's when the skill list names it, else "".</summary>
     static string Source(string name, int skill) => name.Length > 0 ? name : Abilities.Resolve(skill) != null ? Abilities.Name(skill) : "";
 

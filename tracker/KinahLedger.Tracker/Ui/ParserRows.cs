@@ -135,8 +135,8 @@ public sealed partial class ParserRows : Grid
 
     string ColsKey(bool expanded, Encounter e, DateTime now)
     {
-        var view = expanded ? FightView.Of(e, now, null) : null;
-        var c = FitCols(expanded, view?.HasCrit == true, view?.HasBack == true, view?.HasTimeline == true);
+        var depth = expanded ? FightView.DepthOf(e) : default;
+        var c = FitCols(expanded, depth.Crit, depth.Back, depth.Timeline);
         return $"{c.Damage}{c.Crit}{c.Back}{c.Spark}";
     }
 
@@ -190,9 +190,14 @@ public sealed partial class ParserRows : Grid
         public double ChipBlur0, ChipOpacity0, FrameBlur0, FrameOpacity0;
         /// <summary>The row's pop-ups on screen, oldest first (at most <see cref="ParserRows.PopsPerRow"/>).</summary>
         public readonly List<PopEl> Live = new();
+        /// <summary>The bar's slide (Motion.Slide): its key and what it sets, made once (the rows go with the fight).</summary>
+        public string? SlideKey;
+        public Action<double>? ApplyBar;
         /// <summary>Your row's PB ghost line (Ui/GhostMarks.cs), made the first time a ghost is shown on it.</summary>
         public GhostMarks.LineArt? PaceLine;
     }
+
+    readonly List<long> _gone = new();
 
     /// <summary>The fight now: each member's row updated in place, moved to their rank.</summary>
     public void Show(Encounter e, DateTime now)
@@ -205,9 +210,10 @@ public sealed partial class ParserRows : Grid
             if (HoverCard(e, om, now) is { } fresh) oc.Content = fresh;
         }
         bool expanded = ExpandedPref;
-        // the view of what the record carries: crit and the timeline columns only when it does, and only those that fit
-        var view = expanded ? FightView.Of(e, now, null) : null;
-        var (dmgCol, crit, back, spark) = FitCols(expanded, view?.HasCrit == true, view?.HasBack == true, view?.HasTimeline == true);
+        // what the record carries: crit and the timeline columns only when it does, and only those that fit (2026-12-10: read
+        // from the members, no longer a whole FightView made each draw, up to 25 a second)
+        var depth = expanded ? FightView.DepthOf(e) : default;
+        var (dmgCol, crit, back, spark) = FitCols(expanded, depth.Crit, depth.Back, depth.Timeline);
         string colsKey = $"{dmgCol}{crit}{back}{spark}";
         if (e.Id != _fightId || expanded != _expanded || colsKey != _colsKey)
         {
@@ -234,7 +240,14 @@ public sealed partial class ParserRows : Grid
         double top = Math.Max(1, all.Select(e.Measure).DefaultIfEmpty(1).Max());   // the figure (boss damage or all targets), else Combat Power
         double topShare = Math.Max(0.0001, all.Select(e.Share).DefaultIfEmpty(1).Max());   // the bars' measure: the top member's share
         long topDps = e.TopDps(now)?.Id ?? long.MinValue, topHeals = e.TopHealer(now)?.Id ?? long.MinValue;
-        foreach (var gone in _rows.Keys.Where(id => !visible.Any(f => f.Id == id)).ToList()) { _host.Children.Remove(_rows[gone].Root); _rows.Remove(gone); }
+        _gone.Clear();
+        foreach (var id in _rows.Keys)
+        {
+            bool kept = false;
+            foreach (var f in visible) if (f.Id == id) { kept = true; break; }
+            if (!kept) _gone.Add(id);
+        }
+        foreach (var gone in _gone) { _host.Children.Remove(_rows[gone].Root); _rows.Remove(gone); }
         bool platesSlid = false;
         for (int i = 0; i < visible.Count; i++)
         {
@@ -265,11 +278,12 @@ public sealed partial class ParserRows : Grid
                 else SetDps(row, "–", double.NaN);
                 row.Share.Text = Encounter.Pct(e.Share(f));
                 row.Damage.Text = Amounts.Short(e.Figure(f));
-                if (view?.Members.FirstOrDefault(m => m.F.Id == f.Id) is { } mv)
+                if (expanded)
                 {
-                    row.Crit.Text = mv.Crit is { } c ? $"{c * 100:0}%" : "–";
-                    row.Back.Text = mv.Back is { } bk ? $"{bk * 100:0}%" : "–";
-                    if (spark && mv.PerSecond is { Count: > 1 } ps) { row.Spark.Children.Clear(); row.Spark.Children.Add(PK.Spark(PK.Smooth(ps.Select(x => (double)x).ToList()), 60, 18, f.You ? PK.Gold : ClassArt.ColorOf(f.Class), 0, f.You ? 1.6 : 1.2, glow: f.You)); }
+                    var (mc, mb) = FightView.CritBack(f);
+                    row.Crit.Text = mc is { } c ? $"{c * 100:0}%" : "–";
+                    row.Back.Text = mb is { } bk ? $"{bk * 100:0}%" : "–";
+                    if (spark && (e.BossView ? f.BossPerSecond : f.PerSecond) is { Count: > 1 } ps) { row.Spark.Children.Clear(); row.Spark.Children.Add(PK.Spark(PK.Smooth(ps.Select(x => (double)x).ToList()), 60, 18, f.You ? PK.Gold : ClassArt.ColorOf(f.Class), 0, f.You ? 1.6 : 1.2, glow: f.You)); }
                 }
             }
             else { SetDps(row, f.CombatPower > 0 ? f.CombatPower.ToString("N0", CultureInfo.InvariantCulture) : "", f.CombatPower); row.Share.Text = f.CombatPower > 0 ? L.T("CP") : ""; }
@@ -282,7 +296,7 @@ public sealed partial class ParserRows : Grid
             // (the panel's own looks: the top member's bar its row's whole length)
             // (2026-11-18 to 1.0.29 every bar its own share; 2026-11-20 against the top member again, the top bar full: Encounter.BarOf)
             double share = dmg ? e.BarOf(f) : 0;
-            Motion.Slide(row.BarFill, $"parser|ovbar|{e.Id}|{f.Id}|{(int)_kind}", share, v => SetBar(row, v));
+            Motion.Slide(row.BarFill, row.SlideKey ??= $"parser|ovbar|{e.Id}|{f.Id}|{(int)_kind}", share, row.ApplyBar ??= v => SetBar(row, v));
             // a move of the bar of a couple of points leaves its ghost: what it lost holds and shrinks away, what it gained flashes
             if (double.IsNaN(row.GhostBase) || fresh) row.GhostBase = share;
             else if (Math.Abs(share - row.GhostBase) >= GhostStep) { GhostTrail(row, row.GhostBase, share); row.GhostBase = share; }
@@ -314,7 +328,7 @@ public sealed partial class ParserRows : Grid
                 row.Deaths = f.Deaths;
                 row.Tick.Visibility = Visibility.Visible;
                 ((TextBlock)row.Tick.Child).Text = f.Deaths > 1 ? $"✕{f.Deaths}" : "✕";
-                if (view?.Members.FirstOrDefault(m => m.F.Id == f.Id) is { DeathLog.Count: > 0 } dm) row.Tick.ToolTip = Recap(dm);
+                if (expanded && f.DeathLog is { Count: > 0 } && FightView.Of(e, now, null).Members.FirstOrDefault(m => m.F.Id == f.Id) is { DeathLog.Count: > 0 } dm) row.Tick.ToolTip = Recap(dm);
                 if (landed) Land(row);
             }
             // the end of a boss fight: TOP DPS (gold) and TOP HEALS (green) on their rows, in the name's room
