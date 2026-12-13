@@ -57,6 +57,36 @@ public sealed class ItemDictionary
     /// </summary>
     public static bool IsMonsterSoul(long gameId) => gameId / 10_000 == 53_466;
 
+    /// <summary>Ids of what only comes from using another item (data/extra-items.json "from"), each to that item's name.</summary>
+    readonly Dictionary<long, string> _fromUse = new();
+    /// <summary>The same by name (Norm), for a line read before the id is known.</summary>
+    readonly Dictionary<string, string> _fromName = new();
+
+    /// <summary>
+    /// What using another item gives, never a pickup of its own: an Arcana card ("Parchment of Magic acquired.") from its
+    /// "Arcana: Parchment of Magic (Bound)", the moment it is used (Tav, 2026-12-13: the card lines 10 s after the run's
+    /// rewards were counted as more rewards; the game's own item data, 2026-12-12: each use takes one "Arcana:" item and gives
+    /// its card at once). The global client names no other source for a card (MetaBot.GG). The name of the item
+    /// it comes from, or null.
+    /// </summary>
+    public string? FromUse(long id) { lock (_lock) return _fromUse.GetValueOrDefault(id); }
+
+    /// <summary>
+    /// The item a name read with "(Bound)" really is when the name is a card's: a card never prints bound, so "Parchment of
+    /// Magic (Bound)" is its "Arcana: Parchment of Magic (Bound)" with the "Arcana:" wrapped onto the line above (Tav's
+    /// 22:27:12 read: "Arcana:" | "Parchnnent of Magic (Bound)"). The item's name, or null.
+    /// </summary>
+    public string? UsedFrom(string name) { lock (_lock) return _fromName.GetValueOrDefault(Norm(name)); }
+
+    /// <summary>An extra's real ids: its own and its other grades'.</summary>
+    static IEnumerable<long> RealIds(JsonElement e)
+    {
+        if (e.TryGetProperty("id", out var i) && i.ValueKind == JsonValueKind.Number && i.TryGetInt64(out var v) && v > 0) yield return v;
+        if (e.TryGetProperty("grades", out var gr) && gr.ValueKind == JsonValueKind.Object)
+            foreach (var p in gr.EnumerateObject())
+                if (p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetInt64(out var g) && g > 0) yield return g;
+    }
+
     /// <summary>
     /// A synthetic id's name, as a kept run wrote it (InstanceRun.Names): known again after a restart even before the
     /// name is read off the screen again. A real id, or one the list already names, is left as it is.
@@ -554,7 +584,16 @@ public sealed class ItemDictionary
             foreach (var e in arr.EnumerateArray())
             {
                 var name = Str(e, "name");
-                if (name.Length == 0 || !Free(Norm(name))) continue;
+                if (name.Length == 0) continue;
+                // what only comes from using another item (an Arcana card from its "Arcana: ... (Bound)", 2026-12-13): known by
+                // its ids and name whichever list names it, so it is never a pickup of its own
+                var from = Str(e, "from");
+                if (from.Length > 0)
+                {
+                    foreach (var fid in RealIds(e)) _fromUse[fid] = from;
+                    _fromName[Norm(name)] = from;
+                }
+                if (!Free(Norm(name))) continue;
                 // the game's own id when the entry has one (the item's updates in the traffic carry it: Poko's Skin Bundle
                 // (Bound) is 533700110, 2026-11-14), else one made from the name
                 long id = e.TryGetProperty("id", out var ide) && ide.ValueKind == JsonValueKind.Number && ide.TryGetInt64(out var real) && real > 0 && !_byId.ContainsKey(real)
@@ -564,6 +603,12 @@ public sealed class ItemDictionary
                 _byId[id] = new ItemInfo(id, name, Str(e, "grade"), tradable, Str(e, "icon"), cat);
                 _byName[Norm(name)] = id;
                 if (e.TryGetProperty("gameId", out var gid) && gid.ValueKind == JsonValueKind.Number && gid.TryGetInt64(out var g) && g > 0 && g != id && !_byId.ContainsKey(g)) _gameAlias[g] = id;
+                // the same item in its other grades, each with the game's own id (an Arcana's four share one name): known by id,
+                // so the game's item data names and grades each; the name stays the entry's own (its lowest grade)
+                if (e.TryGetProperty("grades", out var gr) && gr.ValueKind == JsonValueKind.Object)
+                    foreach (var p in gr.EnumerateObject())
+                        if (p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetInt64(out var gx) && gx > 0 && !_byId.ContainsKey(gx))
+                            _byId[gx] = new ItemInfo(gx, name, p.Name, tradable, Str(e, "icon"), cat);
                 var plain = System.Text.RegularExpressions.Regex.Replace(name, @"\s*\(bound\)\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
                 if (plain != name && Free(Norm(plain))) _byName[Norm(plain)] = id;
             }

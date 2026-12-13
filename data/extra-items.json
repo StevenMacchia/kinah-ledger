@@ -941,6 +941,546 @@
    "bound": true,
    "url": null,
    "note": "not on MetaBot on 2026-11-25 (event coin, removed from the inventory at the weekly reset); grade, category and icon taken from Alturadon Coin (Bound)"
+  },
+  {
+   "id": 535116001,
+   "name": "Arcana: Chalice of Vigor (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Grail_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-chalice-of-vigor-bound-common",
+   "grades": {
+    "Rare": 535115001,
+    "Legend": 535114001,
+    "Unique": 535113001
+   }
+  },
+  {
+   "id": 810160001,
+   "name": "Chalice of Vigor",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Grail_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/chalice-of-vigor-common",
+   "grades": {
+    "Rare": 810150001,
+    "Legend": 810140001,
+    "Unique": 810130001
+   },
+   "from": "Arcana: Chalice of Vigor (Bound)"
+  },
+  {
+   "id": 535116002,
+   "name": "Arcana: Chalice of Magic (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Grail_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-chalice-of-magic-bound-common",
+   "grades": {
+    "Rare": 535115002,
+    "Legend": 535114002,
+    "Unique": 535113002
+   }
+  },
+  {
+   "id": 810160002,
+   "name": "Chalice of Magic",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Grail_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/chalice-of-magic-common",
+   "grades": {
+    "Rare": 810150002,
+    "Legend": 810140002,
+    "Unique": 810130002
+   },
+   "from": "Arcana: Chalice of Magic (Bound)"
+  },
+  {
+   "id": 535126001,
+   "name": "Arcana: Parchment of Vigor (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Parchment_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-parchment-of-vigor-bound-common",
+   "grades": {
+    "Rare": 535125001,
+    "Legend": 535124001,
+    "Unique": 535123001
+   }
+  },
+  {
+   "id": 810260001,
+   "name": "Parchment of Vigor",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Parchment_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/parchment-of-vigor-common",
+   "grades": {
+    "Rare": 810250001,
+    "Legend": 810240001,
+    "Unique": 810230001
+   },
+   "from": "Arcana: Parchment of Vigor (Bound)"
+  },
+  {
+   "id": 535126002,
+   "name": "Arcana: Parchment of Magic (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Parchment_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-parchment-of-magic-bound-common",
+   "grades": {
+    "Rare": 535125002,
+    "Legend": 535124002,
+    "Unique": 535123002
+   }
+  },
+  {
+   "id": 810260002,
+   "name": "Parchment of Magic",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Parchment_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/parchment-of-magic-common",
+   "grades": {
+    "Rare": 810250002,
+    "Legend": 810240002,
+    "Unique": 810230002
+   },
+   "from": "Arcana: Parchment of Magic (Bound)"
+  },
+  {
+   "id": 535136001,
+   "name": "Arcana: Compass of Vigor (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Compass_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-compass-of-vigor-bound-common",
+   "grades": {
+    "Rare": 535135001,
+    "Legend": 535134001,
+    "Unique": 535133001
+   }
+  },
+  {
+   "id": 810360001,
+   "name": "Compass of Vigor",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Compass_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/compass-of-vigor-common",
+   "grades": {
+    "Rare": 810350001,
+    "Legend": 810340001,
+    "Unique": 810330001
+   },
+   "from": "Arcana: Compass of Vigor (Bound)"
+  },
+  {
+   "id": 535136002,
+   "name": "Arcana: Compass of Magic (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Compass_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-compass-of-magic-bound-common",
+   "grades": {
+    "Rare": 535135002,
+    "Legend": 535134002,
+    "Unique": 535133002
+   }
+  },
+  {
+   "id": 810360002,
+   "name": "Compass of Magic",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Compass_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/compass-of-magic-common",
+   "grades": {
+    "Rare": 810350002,
+    "Legend": 810340002,
+    "Unique": 810330002
+   },
+   "from": "Arcana: Compass of Magic (Bound)"
+  },
+  {
+   "id": 535146001,
+   "name": "Arcana: Bell of Vigor (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Bell_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-bell-of-vigor-bound-common",
+   "grades": {
+    "Rare": 535145001,
+    "Legend": 535144001,
+    "Unique": 535143001
+   }
+  },
+  {
+   "id": 810460001,
+   "name": "Bell of Vigor",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Bell_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/bell-of-vigor-common",
+   "grades": {
+    "Rare": 810450001,
+    "Legend": 810440001,
+    "Unique": 810430001
+   },
+   "from": "Arcana: Bell of Vigor (Bound)"
+  },
+  {
+   "id": 535146002,
+   "name": "Arcana: Bell of Magic (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Bell_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-bell-of-magic-bound-common",
+   "grades": {
+    "Rare": 535145002,
+    "Legend": 535144002,
+    "Unique": 535143002
+   }
+  },
+  {
+   "id": 810460002,
+   "name": "Bell of Magic",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Bell_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/bell-of-magic-common",
+   "grades": {
+    "Rare": 810450002,
+    "Legend": 810440002,
+    "Unique": 810430002
+   },
+   "from": "Arcana: Bell of Magic (Bound)"
+  },
+  {
+   "id": 535156001,
+   "name": "Arcana: Mirror of Vigor (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Mirror_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-mirror-of-vigor-bound-common",
+   "grades": {
+    "Rare": 535155001,
+    "Legend": 535154001,
+    "Unique": 535153001
+   }
+  },
+  {
+   "id": 810560001,
+   "name": "Mirror of Vigor",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Mirror_u_PveSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/mirror-of-vigor-common",
+   "grades": {
+    "Rare": 810550001,
+    "Legend": 810540001,
+    "Unique": 810530001
+   },
+   "from": "Arcana: Mirror of Vigor (Bound)"
+  },
+  {
+   "id": 535156002,
+   "name": "Arcana: Mirror of Magic (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Mirror_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/arcana-mirror-of-magic-bound-common",
+   "grades": {
+    "Rare": 535155002,
+    "Legend": 535154002,
+    "Unique": 535153002
+   }
+  },
+  {
+   "id": 810560002,
+   "name": "Mirror of Magic",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Mirror_u_DefenceSet2.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/mirror-of-magic-common",
+   "grades": {
+    "Rare": 810550002,
+    "Legend": 810540002,
+    "Unique": 810530002
+   },
+   "from": "Arcana: Mirror of Magic (Bound)"
+  },
+  {
+   "id": 535106001,
+   "name": "Lesser Training Arcana (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Exp_A_001.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/lesser-training-arcana-bound",
+   "gameId": 565106001
+  },
+  {
+   "id": 830060001,
+   "name": "Lesser Training Arcana",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Exp_A_001.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Materials",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/lesser-training-arcana",
+   "from": "Lesser Training Arcana (Bound)"
+  },
+  {
+   "id": 535106002,
+   "name": "Intermediate Training Arcana (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Exp_A_002.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/intermediate-training-arcana-bound",
+   "gameId": 565106002
+  },
+  {
+   "id": 830060002,
+   "name": "Intermediate Training Arcana",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Exp_A_002.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Materials",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/intermediate-training-arcana",
+   "from": "Intermediate Training Arcana (Bound)"
+  },
+  {
+   "id": 535106003,
+   "name": "Superior Training Arcana (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Exp_A_003.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/superior-training-arcana-bound",
+   "gameId": 565106003
+  },
+  {
+   "id": 830060003,
+   "name": "Superior Training Arcana",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Exp_A_003.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Materials",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/superior-training-arcana",
+   "from": "Superior Training Arcana (Bound)"
+  },
+  {
+   "id": 535106004,
+   "name": "Ultimate Training Arcana (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Exp_A_004.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/ultimate-training-arcana-bound"
+  },
+  {
+   "id": 830060004,
+   "name": "Ultimate Training Arcana",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Exp_A_004.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Materials",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/ultimate-training-arcana",
+   "from": "Ultimate Training Arcana (Bound)"
+  },
+  {
+   "id": 535106005,
+   "name": "Exalted Training Arcana (Bound)",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Exp_A_005.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Arcana",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/exalted-training-arcana-bound"
+  },
+  {
+   "id": 830060005,
+   "name": "Exalted Training Arcana",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Arcana Card",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Arcana_Card_Exp_A_005.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Materials",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/exalted-training-arcana",
+   "from": "Exalted Training Arcana (Bound)"
+  },
+  {
+   "id": 531110003,
+   "name": "Clash Rune Enhance Scroll (Bound)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Scroll",
+   "icon": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_Item_Usable_EnchantScroll_Rune_001.png",
+   "iconSource": "NC CDN",
+   "metabotCategory": "Scroll",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/clash-rune-enhance-scroll-bound"
+  },
+  {
+   "id": null,
+   "name": "Clash Rune",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Rune",
+   "icon": "https://metabot.gg/web/aion2/items/icon_equip_acc_rune_r_002.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Rune",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/clash-rune"
+  },
+  {
+   "id": null,
+   "name": "Clash Rune Chest (Bound)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Reward Chest",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_box_field_event_c_misc_002.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Reward Chest",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/clash-rune-chest-bound"
+  },
+  {
+   "id": null,
+   "name": "Clash Rune Bundle (Bound)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Reward Chest",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_package_a_l_002b.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Reward Chest",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/clash-rune-bundle-bound"
+  },
+  {
+   "id": null,
+   "gameId": 930100013,
+   "name": "Silver Medal of Merit",
+   "grade": "Unique",
+   "tradable": false,
+   "category": "Currency",
+   "icon": "https://metabot.gg/web/aion2/items/icon_medal3.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Currency",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/silver-medal-of-merit",
+   "note": "2026-12-13: the game's id 930100013 rose by one with each \"Silver Medal of Merit acquired.\" in Steven's Abyss rewards (13:22, 13:35, 13:40)"
   }
  ]
 }

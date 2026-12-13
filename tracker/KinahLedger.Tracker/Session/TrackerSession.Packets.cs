@@ -488,6 +488,8 @@ public sealed partial class TrackerSession
             if (!unknown && n <= 0) continue;
             long id = _items.FromGame(gid);
             string name = _items.NameOf(id);
+            // an Arcana card comes from using its Arcana item, never with the rewards (that item is the reward)
+            if (_items.FromUse(id) != null) continue;
             rises.Add((id, unknown ? 0 : n, name.EndsWith("(Bound)", StringComparison.OrdinalIgnoreCase), _items.Get(id) != null, unknown, name));
         }
         // the run's: their chat lines, however late (the reward screen over the chat, a long list scrolling by), are those
@@ -532,6 +534,7 @@ public sealed partial class TrackerSession
             // moment it lands, so no loot (2026-11-17: 690 of these were "not on the item list" in two days)
             if (ItemDictionary.IsMonsterSoul(id)) { CrashLog.NoteBurst($"packets: a monster's soul ({name}) {(unknown ? "first seen" : $"+{n:N0}")}: a kill's, taken into the Soul Codex at once; not loot"); continue; }
             if (_items.Get(id) == null) { if (unknown || n > 0) CrashLog.Note($"packets: {name} {(unknown ? "first seen" : $"+{n:N0}")} is not on the item list: the chat's"); continue; }
+            if (_items.FromUse(id) is { } giver) { CrashLog.NoteBurst($"packets: {name} {(unknown ? "first seen" : $"+{n:N0}")}: what using {giver} gives, not a pickup"); continue; }
             if (unknown)
             {
                 // a stack seen for the first time (the reading began mid-connection, after an update): no change known. A

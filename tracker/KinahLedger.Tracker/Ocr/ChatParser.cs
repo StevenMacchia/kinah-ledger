@@ -791,6 +791,13 @@ public sealed partial class ChatParser
             // an item that only comes bound, read without its "(Bound)": the tail wrapped onto the next line or was cut off, so
             // the line is bound all the same, a reward where a bound line is one (0.8.60)
             else if (_items.BoundOnly(name)) { bound = true; NoteBurst($"\"{name}\" only comes bound: its \"(Bound)\" was lost from the line"); }
+            // a card's name read bound is its Arcana item, the "Arcana:" wrapped onto the line above: a card never prints bound
+            if (bound && _items.UsedFrom(name) is { } giver)
+            {
+                var item = System.Text.RegularExpressions.Regex.Replace(giver, @"\s*\(bound\)\s*$", "", RegexOptions.IgnoreCase).Trim();
+                NoteBurst($"\"{name} (Bound)\" is {giver}: its first word wrapped onto the line above (a card never prints bound)");
+                name = item;
+            }
             int n = it.Groups["n"].Success ? int.Parse(it.Groups["n"].Value) : lead_n > 0 ? lead_n : 1;
             // the count lost or garbled (2026-10-24 13:07: "Acquired Odyle" for x7; "Refining StonevxT"): the line's own tail
             // read through the digit slips first; a verb-first line with no count left is unsure (a name-first line is one)
