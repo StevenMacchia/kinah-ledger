@@ -13,6 +13,36 @@ namespace KinahLedger.Ui;
 /// are built once when it starts (frozen shapes and brushes) and only moved, turned, scaled and faded; nothing is drawn again
 /// while it plays, nothing at all between moments, and no shade or blur effect on any of it.
 /// </summary>
+/// <summary>
+/// What the Atreia rows share to set only what changed on a draw (2026-12-13: the rows rebuilt their marks, measured their
+/// figures with new blocks and ran the crowding rule on every draw, up to 25 times a second).
+/// </summary>
+static class AtreiaRows
+{
+    /// <summary>Two figures that lay out as wide: as long, their digits where each other's are (tabular), every other character the same.</summary>
+    public static bool SameShape(string? a, string b)
+    {
+        if (a == null || a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+            if (a[i] != b[i] && !(char.IsAsciiDigit(a[i]) && char.IsAsciiDigit(b[i]))) return false;
+        return true;
+    }
+}
+
+/// <summary>A row's bar slid as ModernLook.SlideBar slides it (key: the row's key + "|" + part), the key's string made once per row key.</summary>
+sealed class AtreiaBar
+{
+    readonly string _part;
+    string? _of, _key;
+    public AtreiaBar(string part = "bar") => _part = part;
+    public void Go(UIElement el, MeterContext c, double share, Action<double> apply)
+    {
+        if (!c.Moves) { apply(share); return; }
+        if (!ReferenceEquals(_of, c.Key)) { _of = c.Key; _key = c.Key + "|" + _part; }
+        Motion.Slide(el, _key!, share, apply);
+    }
+}
+
 static class AtreiaFx
 {
     // ================================================================ easing

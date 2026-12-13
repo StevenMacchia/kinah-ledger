@@ -465,10 +465,10 @@ sealed partial class HudMagma
             dc.Pop(); dc.Pop();
         }
         // the channel's roundness: shade at the top and the foot
-        dc.DrawRectangle(Mod.Grad(true, (Mod.A(Colors.Black, .3), 0), (Mod.A(Colors.Black, 0), .3), (Mod.A(Colors.Black, 0), .62), (Mod.A(Colors.Black, .42), 1)), null, bar);
+        dc.DrawRectangle(FlowRound, null, bar);
         // the front: a white-hot lip
         double fw = Math.Min(2.5, fx);
-        dc.DrawRectangle(Mod.Grad(true, (Mod.A(WhiteHotC, .95), 0), (Mod.A(LavaYelC, 1), .5), (Mod.A(LavaHotC, .95), 1)), null, new Rect(r.X + fx - fw, r.Y, fw, r.Height));
+        dc.DrawRectangle(FlowLip, null, new Rect(r.X + fx - fw, r.Y, fw, r.Height));
         dc.Pop();
         // the front's glow, out past the lip onto the stone
         double gr = 3 + 4 * hot;
@@ -476,8 +476,14 @@ sealed partial class HudMagma
         fg.Freeze();
         dc.DrawEllipse(fg, null, new Point(r.X + fx, r.Y + r.Height / 2), gr, r.Height * .75);
         // the crust's rim round the flow
-        dc.DrawGeometry(null, Mod.P(Mod.Br(Color.FromRgb(0x1C, 0x0C, 0x06), .85), .9), shape);
+        dc.DrawGeometry(null, FlowRim, shape);
     }
+
+    // the flow's paints that never change, made once (2026-12-13: a meter row's flow is drawn again each time it moves)
+    static readonly Brush FlowRound = Mod.Grad(true, (Mod.A(Colors.Black, .3), 0), (Mod.A(Colors.Black, 0), .3), (Mod.A(Colors.Black, 0), .62), (Mod.A(Colors.Black, .42), 1)),
+        FlowLip = Mod.Grad(true, (Mod.A(WhiteHotC, .95), 0), (Mod.A(LavaYelC, 1), .5), (Mod.A(LavaHotC, .95), 1));
+    static readonly Pen FlowRim = Mod.P(Mod.Br(Color.FromRgb(0x1C, 0x0C, 0x06), .85), .9);
+
 
     // ---------------------------------------------------------------- the molten crown
 

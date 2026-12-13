@@ -105,49 +105,82 @@ static class CorruptRows
             _root.Children.Add(_glint);
         }
 
+        // what this row last set (2026-12-13: a draw sets only what changed; the brushes, the tags and the CP's run were made
+        // again on every draw, up to 25 times a second, each new brush a new picture for WPF)
+        int _youAt = -1, _tagsAt = -1;
+        Color? _ccAt;
+        string? _clsAt, _cpAt, _barKeyOf, _barKey, _footKey, _extraDmg, _extraCrit;
+        bool? _extraOn;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             bool you = m.You;
             var cc = m.ClassColor;
+            // (set each draw as before: a kill's glint tears the slab from here, and equal values change nothing)
             _tear.X = Torn[(m.Rank - 1 + Torn.Length) % Torn.Length];
-            var slab = you ? Br(0x2A2140, .95) : Br(0x16132A, .9);
-            _ground.Background = slab; _foot.Background = slab;
-            _ground.BorderBrush = _foot.BorderBrush = you ? Br(0xFFFFFF, .75) : null;
             _footShift.X = Split[(m.Rank - 1 + Split.Length) % Split.Length];
-            _code.Text = ClassCode(m.Class).ToLower(CultureInfo.InvariantCulture);
-            _code.Foreground = Frozen(Color.FromRgb((byte)(cc.R * .45 + 255 * .55), (byte)(cc.G * .45 + 255 * .55), (byte)(cc.B * .45 + 255 * .55)));   // light: it sits on the bar in its own colour
-            _edge.Background = Frozen(cc);
+            if ((you ? 1 : 0) != _youAt)
+            {
+                _youAt = you ? 1 : 0;
+                var slab = you ? SlabYou : SlabOther;
+                _ground.Background = slab; _foot.Background = slab;
+                _ground.BorderBrush = _foot.BorderBrush = you ? RimYou : null;
+                _rankBox.Background = you ? Mag : null;
+                _rank.Foreground = you ? White : Lilac;
+                _you.Visibility = you ? Visibility.Visible : Visibility.Collapsed;
+                _name.Foreground = you ? NameYou : White;
+            }
+            if (m.Class != _clsAt) { _clsAt = m.Class; _code.Text = ClassCode(m.Class).ToLower(CultureInfo.InvariantCulture); }
+            if (_ccAt != cc)
+            {
+                _ccAt = cc;
+                _code.Foreground = Frozen(Color.FromRgb((byte)(cc.R * .45 + 255 * .55), (byte)(cc.G * .45 + 255 * .55), (byte)(cc.B * .45 + 255 * .55)));   // light: it sits on the bar in its own colour
+                _edge.Background = Frozen(cc);
+                // the class's colour sunk halfway into the slab's ink: deep enough that white words and the lavender CP read on it
+                var fill = Frozen(Color.FromArgb(0xF0, (byte)(cc.R * .5 + 0x16 * .5), (byte)(cc.G * .5 + 0x13 * .5), (byte)(cc.B * .5 + 0x2A * .5)));
+                _fillTop.Fill.Background = fill; _fillFoot.Fill.Background = fill;
+            }
             _rank.Text = m.RankText("00");
-            _rankBox.Background = you ? Mag : null;
-            _rank.Foreground = you ? White : Lilac;
-            _you.Visibility = you ? Visibility.Visible : Visibility.Collapsed;
             _name.Text = m.Name;
-            _name.Foreground = you ? Br(0xFFD24A) : White;
-            _cp.Inlines.Clear();
-            if (m.Cp.Length > 0) _cp.Inlines.Add(Rn(m.Cp, OnBar));
-            _cp.Visibility = m.Cp.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _tags.Children.Clear();
-            if (m.Deaths > 0) _tags.Children.Add(Tag("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), Br(RedC), White, Face, 9, new Thickness(4, 0, 0, 0)));
-            if (m.TopDps) _tags.Children.Add(Tag(L.T("TOP"), White, Black, Face, 9));
+            if (m.Cp != _cpAt)
+            {
+                _cpAt = m.Cp;
+                _cp.Inlines.Clear();
+                if (m.Cp.Length > 0) _cp.Inlines.Add(Rn(m.Cp, OnBar));
+                _cp.Visibility = m.Cp.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             // the top healer: the heal figure stamped green, as the TOP / HEAL blocks are (a HEAL block beside it left the name no room)
             bool topHeal = m.TopHeals && m.Heal.Length > 0;
-            if (m.TopHeals && !topHeal) _tags.Children.Add(Tag(L.T("HEAL"), Green, Black, Face, 9));
+            int tags = (m.TopDps ? 1 : 0) | (m.TopHeals && !topHeal ? 2 : 0) | (Math.Max(0, m.Deaths) << 2);
+            if (tags != _tagsAt)
+            {
+                _tagsAt = tags;
+                _tags.Children.Clear();
+                if (m.Deaths > 0) _tags.Children.Add(Tag("✕" + m.Deaths.ToString(CultureInfo.InvariantCulture), Red, White, Face, 9, new Thickness(4, 0, 0, 0)));
+                if (m.TopDps) _tags.Children.Add(Tag(L.T("TOP"), White, Black, Face, 9));
+                if (m.TopHeals && !topHeal) _tags.Children.Add(Tag(L.T("HEAL"), Green, Black, Face, 9));
+            }
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
             _heal.Foreground = topHeal ? Black : Green;
             _healBox.Background = topHeal ? Green : null;
             _healBox.Padding = topHeal ? new Thickness(2, 0, 2, 0) : new Thickness(1, 1, 0, 0);
             _healBox.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _extra.Text = c.Expanded && m.Damage.Length > 0 ? m.Damage + (m.Crit.Length > 0 ? " " + m.Crit : "") : "";
-            _extra.Visibility = _extra.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            // the class's colour sunk halfway into the slab's ink: deep enough that white words and the lavender CP read on it
-            var fill = Frozen(Color.FromArgb(0xF0, (byte)(cc.R * .5 + 0x16 * .5), (byte)(cc.G * .5 + 0x13 * .5), (byte)(cc.B * .5 + 0x2A * .5)));
-            _fillTop.Fill.Background = fill; _fillFoot.Fill.Background = fill;
+            bool extraOn = c.Expanded && m.Damage.Length > 0;
+            if (extraOn != _extraOn || (extraOn && (m.Damage != _extraDmg || m.Crit != _extraCrit)))
+            {
+                _extraOn = extraOn; _extraDmg = m.Damage; _extraCrit = m.Crit;
+                _extra.Text = extraOn ? m.Damage + (m.Crit.Length > 0 ? " " + m.Crit : "") : "";
+                _extra.Visibility = _extra.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             double bar = BarOf(m, c);
-            _fillTop.Slide(c.Key + "|bar", bar); _fillFoot.Slide(c.Key + "|bar-foot", bar);
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; _footKey = c.Key + "|bar-foot"; }
+            _fillTop.Slide(_barKey!, bar); _fillFoot.Slide(_footKey!, bar);
             _fig.Text = m.Figure;
             _fig.Foreground = m.CpOnly ? Lilac : White;
             _share.Text = m.ShareText;
         }
+
+        static readonly Brush SlabYou = Br(0x2A2140, .95), SlabOther = Br(0x16132A, .9), RimYou = Br(0xFFFFFF, .75), NameYou = Br(0xFFD24A), Red = Br(RedC);
 
         /// <summary>A kill's glint on this row: the slab tears out and back in jumps under a white flash (the words stay).</summary>
         public void Glint(double ms)
