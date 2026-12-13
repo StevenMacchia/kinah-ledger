@@ -432,6 +432,25 @@ public static class PacketTests
             Check(s.Engine.PlayerKills == 1 && s.Engine.MonsterKills == 2 && s.Engine.Deaths == 1 && s.Engine.DeathsToPlayers == 1 && s.Engine.Kills == 3 && z?.PlayerKills == 1 && z.MonsterKills == 2 && z.Deaths == 1,
                 $"...counted in the Abyss: {s.Engine.PlayerKills} player, {s.Engine.MonsterKills} monsters, {s.Engine.Deaths} death ({s.Engine.DeathsToPlayers} to a player); kills {s.Engine.Kills} (the chat saw 1); zone Abyss {z?.PlayerKills}/{z?.MonsterKills}/{z?.Deaths}");
 
+            // "You defeated" lines (2026-12-13): a kill the game told is counted from it, and its line is only its witness; a
+            // line with no kill of the player's told before it (another's kill named, the game's data gone quiet) counts as before
+            {
+                var rk = new PacketReader(); rk.ReadingForTest();
+                var sk = new TrackerSession(null, settings, items, "Test") { Packets = rk };
+                sk.ApplyZone("Ellun River Midstream", t0);
+                rk.FightsForTest(K(0, FightFlags.Mine | FightFlags.VictimMonster)); rk.FightsForTest(K(3, FightFlags.Mine | FightFlags.VictimMonster));
+                sk.DrainPacketsForTest();
+                foreach (var at in new[] { 1.4, 4.1, 40.0 }) sk.CommitForTest(new MobKilled(t0.AddSeconds(at), 1) { Via = "chat" });
+                sk.DrainPacketsForTest();
+                Check(sk.Engine.KillsDefeated == 1 && sk.Engine.MonsterKills == 2 && sk.Engine.Kills == 2,
+                    $"...\"You defeated\" lines: the two for kills the game told are their witnesses, the third (no kill told before it) a defeated line as before: defeated {sk.Engine.KillsDefeated} (1), monsters {sk.Engine.MonsterKills} (2), kills {sk.Engine.Kills} (2)");
+                var rn = new PacketReader();
+                var sn = new TrackerSession(null, settings, items, "Test") { Packets = rn };
+                sn.ApplyZone("Ellun River Midstream", t0);
+                sn.CommitForTest(new MobKilled(t0.AddSeconds(1), 1) { Via = "chat" });
+                Check(sn.Engine.KillsDefeated == 1 && sn.Engine.Kills == 1, $"...with no game reader running, the line counts as before: defeated {sn.Engine.KillsDefeated}");
+            }
+
             // assists (1.0.15; Steven, 2026-11-18: "assists should count as kills in abyss"): an enemy player's death by
             // someone else's hand counts as a PvP kill when the player hit them in the 30 s before; once each; never an
             // ally's death, the player's own, a hit too long before, or a monster. Made-up events in the decoder's version 12 shape
@@ -816,6 +835,7 @@ public static class PacketTests
             Check(tot.Nodes == 6 && tot.Failed == 1 && e.Upgrades == 1 && e.NodeVisits == 3 && Ns("Orichalcum Ore") == "3/1 up 1 nodes 2" && Ns("Odyle") == "2/0 up 0 nodes 1"
                 && string.Join(" ", reader.GatherVerdicts) == "covered covered covered covered not shown" && reader.GathersBroken == null,
                 $"gathering from the game's messages: {tot.Nodes} tries ({tot.Failed} failed, {e.Upgrades} upgrade), {e.NodeVisits} nodes; Orichalcum Ore {Ns("Orichalcum Ore")}, Odyle {Ns("Odyle")} (the last a race the traffic never showed, counted from the screen); the screen's races: {string.Join(" ", reader.GatherVerdicts)}");
+            Check(s.GatherDayAdds == 6, $"...the daily gathering limit counts each attempt the game told (a fail too) and the one race it never showed: {s.GatherDayAdds} (6)");
             // today.json keeps the new figures: a restart carries them on
             var carry = System.Text.Json.JsonSerializer.Deserialize<SessionEngine.Carry>(System.Text.Json.JsonSerializer.Serialize(e.ToCarry("2026-11-13"), SessionEngine.CarryJson), SessionEngine.CarryJson)!;
             var e2 = new SessionEngine(items); e2.Seed(carry);
@@ -896,6 +916,25 @@ public static class PacketTests
             // a new connection: unknown until its own snapshot; the first snapshot stays the session's start
             r.Bag.Unknown();
             Check(bag.Totals() == null && bag.FirstAt == t0 && bag.FirstTotals.GetValueOrDefault(Id("Orichalcum Ore")) == 31, "...a new connection makes it unknown again, and the session's start stays the first snapshot");
+
+            // a character switch from the game's data (2026-12-13): the snapshot at a new connection against the last
+            // connection's end. A move to another server keeps the Kinah and the bag; another character has its own of both
+            BagRecord[] Snap(DateTime at, long kinah, params (string Name, long Stack, long N)[] stacks) =>
+                new[] { new BagRecord(at, BagRecord.Begin, stacks.Length + 1, 0, 0, 0, 0, 0, null), new BagRecord(at, BagRecord.Stack, 0, 1, 10, kinah, 1, 0, CurrencyKind.Kinah) }
+                .Concat(stacks.Select(x => new BagRecord(at, BagRecord.Stack, 0, Id(x.Name), x.Stack, x.N, 1, 0, null)))
+                .Append(new BagRecord(at, BagRecord.End, stacks.Length + 1, 0, 0, 0, 0, 0, null)).ToArray();
+            r.BagForTest(Snap(t0.AddMinutes(1), 4_728_099, ("Orichalcum Ore", 11, 32), ("Odyle", 15, 1)));
+            var moved = bag.LastReconnect!;
+            string? movedWhy = RelogDetector.GameSnapshot(moved.KinahBefore, moved.Kinah, moved.SameItems);
+            r.Bag.Unknown();
+            r.BagForTest(Snap(t0.AddMinutes(2), 4_700_000, ("Orichalcum Ore", 21, 30), ("Odyle", 25, 1)));   // a fee taken between: the same bag
+            var fee = bag.LastReconnect!;
+            r.Bag.Unknown();
+            r.BagForTest(Snap(t0.AddMinutes(3), 912_550, ("Life Potion (Bound)", 31, 80), ("Enhance Stone", 32, 400), ("Odyle", 33, 3)));
+            var alt = bag.LastReconnect!;
+            string? altWhy = RelogDetector.GameSnapshot(alt.KinahBefore, alt.Kinah, alt.SameItems);
+            Check(movedWhy == null && moved.SameItems == 1 && RelogDetector.GameSnapshot(fee.KinahBefore, fee.Kinah, fee.SameItems) == null && altWhy != null && alt.KinahBefore == 4_700_000 && alt.Kinah == 912_550,
+                $"...a new connection with the same Kinah and bag is a move, with other Kinah but the same bag the same character, with other Kinah and another bag another character: \"{altWhy}\"");
         }
 
         // the inventory in the recordings of 2026-11-13 through this build's decoder: the 18:49:42 snapshot kept up with every
@@ -1703,8 +1742,12 @@ public static class PacketTests
         s.ApplyZone("Defend Shugo Merchants", e0.AddSeconds(9.9));   // the minimap, 17:01:30.3 on that day
         reader.AreaForTest(main); s.DrainPacketsForTest();
         var r2 = s.Instances.Current;
-        reader.AreaForTest(over); reader.AreaForTest(shut); reader.AreaForTest(shutPrep); s.DrainPacketsForTest();
+        bool headerOff = s.HeaderFromGame;
+        reader.AreaForTest(over); s.DrainPacketsForTest();
+        bool headerOffOver = s.HeaderFromGame;
+        reader.AreaForTest(shut); reader.AreaForTest(shutPrep); s.DrainPacketsForTest();
         var r3 = s.Instances.Current;
+        Check(headerOff && headerOffOver && !s.HeaderFromGame, $"...while the game's messages tell the event (opened, over, until it closes) its header isn't read: {headerOff}, {headerOffOver}, then read again: {!s.HeaderFromGame}");
         s.ApplyZone("Defend Shugo Merchants", shut.At.AddSeconds(12));   // the minimap, still on the event 12 s later
         var r4 = s.Instances.Current;
         s.ApplyZone("Ellun River Midstream", shut.At.AddSeconds(20));
@@ -1718,6 +1761,7 @@ public static class PacketTests
         fam.ApplyZone("Ellun River Midstream", e0.AddHours(1).AddSeconds(-60));
         reader.AreaForTest(A(3600, AreaEvent.Kind.Phase, AreaEvent.Stage.Preparing, 3584, name: "")); fam.DrainPacketsForTest();
         var f1 = fam.Instances.Current;
+        Check(!fam.HeaderFromGame, "...an event the game names by its family only: its header is still read (it names the game)");
         fam.Instances.Witness("header", "Hidden Lugi", e0.AddHours(1).AddSeconds(5), "Ellun River Midstream");
         var f2 = fam.Instances.Current;
         Check(f1 is { Zone: "Shugo Festival", Event: "" } && f2 is { Event: "Hidden Lugi" }, $"...a game the decoder can't name yet: {f1?.Label}, then the header names it: {f2?.Label}");

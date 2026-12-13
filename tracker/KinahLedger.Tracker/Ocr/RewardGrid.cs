@@ -287,8 +287,20 @@ public static class RewardGrid
         return res;
     }
 
-    // geometry measured on a 5120×2160 frame (2026-10-22 15:22): a slot is 135 px with a 148 px pitch, i.e. in screen heights
+    // geometry measured on a 5120×2160 frame (2026-10-22 15:22): a slot is 135 px with a 148 px pitch, i.e. in screen heights.
+    // That is the game's default UI size; the game's UI size setting draws the table larger or smaller, so Find measures it
+    // when the default doesn't fit (Tav, 2026-12-13: 2560x1440, every box of the default geometry missed, 0 slots in 9 reads)
     public const double SlotH = 135.0 / 2160, PitchH = 148.0 / 2160;
+
+    /// <summary>The slot size Find measures over, as a share of the default's pitch: from this much smaller to this much larger.</summary>
+    public const double ScaleMin = 0.6, ScaleMax = 1.5;
+
+    // the pitch last measured, with the frame height it was measured at (height * 1000 + pitch; 0 when none): the next reads
+    // of the table, and the next tables, try it before measuring again
+    static int _measured;
+
+    /// <summary>Forget the measured slot size (tests).</summary>
+    internal static void ForgetMeasured() => _measured = 0;
 
     /// <summary>
     /// Reads the grid in a game frame. <paramref name="top"/> is the y (in the frame) just under "Reward collected.";
@@ -315,20 +327,82 @@ public static class RewardGrid
     /// replaces took every row above the lowest box that stood out as full). A table of fewer than eight is drawn centred
     /// in one row (the Daeva Pass level reward, an instant clear's Kinah): it isn't read here, so N under 8 reads nothing.
     /// </summary>
+    /// <remarks>
+    /// The slots' size: the default UI size's first (<see cref="SlotH"/>, <see cref="PitchH"/>, the size every table of
+    /// Steven's was read at); when that finds no table, the size last measured; then every pitch from <see cref="ScaleMin"/>
+    /// to <see cref="ScaleMax"/> of the default's, a pixel apart, each scored the same way, and the one whose boxes look most
+    /// like slots (the highest running sum, then the sharpest outlines) is taken and remembered. The game's UI size setting
+    /// scales the whole table, so its slots are read at that size (Tav, 2026-12-13, 2560x1440: the default boxes all missed).
+    /// </remarks>
     public static Layout Find(Bitmap frame, int top)
     {
-        int h = frame.Height, s = (int)Math.Round(SlotH * h), p = (int)Math.Round(PitchH * h);
+        int h = frame.Height, s0 = (int)Math.Round(SlotH * h), p0 = (int)Math.Round(PitchH * h);
+        var near = new Px(frame, Area(frame, top, p0));
+        var first = FindAt(near, top, s0, p0, 1.0);
+        if (first.Ok) return first.Layout;
+        int pMin = Math.Max(8, (int)Math.Round(ScaleMin * p0)), pMax = (int)Math.Round(ScaleMax * p0);
+        var wide = new Px(frame, Area(frame, top, pMax));
+        int known = _measured;
+        if (known / 1000 == h && known % 1000 is int kp && kp != p0 && kp >= pMin && kp <= pMax)
+        {
+            var again = FindAt(wide, top, SlotFor(kp), kp, kp / (PitchH * h));
+            if (again.Measured) return again.Layout with { Said = again.Layout.Said + $" (slots {again.S} px, {again.Scale:0.00}x the default size, as measured before)" };
+        }
+        Fit? best = null;
+        for (int p = pMin; p <= pMax; p++)
+        {
+            if (p == p0) continue;
+            var f = FindAt(wide, top, SlotFor(p), p, p / (PitchH * h));
+            if (f.Measured && (best == null || f.Sum > best.Sum || (f.Sum == best.Sum && f.Sharp > best.Sharp))) best = f;
+        }
+        if (best == null) return first.Layout with { Said = first.Layout.Said + $"; no other slot size fits either ({pMin} to {pMax} px apart)" };
+        _measured = h * 1000 + best.P;
+        return best.Layout with { Said = best.Layout.Said + $" (slots {best.S} px, {best.Scale:0.00}x the default size, measured: the game's UI size)" };
+    }
+
+    /// <summary>A slot's side for a pitch, in the default's proportion (135 of 148).</summary>
+    static int SlotFor(int p) => (int)Math.Round(p * (SlotH / PitchH));
+
+    /// <summary>The frame's area a table of pitch <paramref name="p"/> can reach from <paramref name="top"/> (its pixels are copied once).</summary>
+    static Rectangle Area(Bitmap f, int top, int p)
+    {
+        int x = f.Width / 2 - 5 * p, y = top - 120 - (int)(0.016 * f.Height);
+        return Rectangle.Intersect(new Rectangle(x, y, 10 * p, 7 * p + 200 + (int)(0.016 * f.Height)), new Rectangle(0, 0, f.Width, f.Height));
+    }
+
+    /// <summary>One slot size tried: its layout, whether it is a table (<see cref="Layout.Boxes"/> not empty), the best running sum of its boxes' scores, and how sharp its counted boxes' outlines are.</summary>
+    sealed record Fit(Layout Layout, bool Ok, double Sum, double Sharp, int S, int P, double Scale, int FirstRow, double Clean)
+    {
+        /// <summary>
+        /// A size other than the default's is taken only on clear evidence: its first row all but whole and nine in ten of its
+        /// boxes looking like slots. On 48 of Steven's tables drawn at other sizes, a size 0.6x too small laid on a table's
+        /// art passed the default's own test with a third of its boxes the world (Mirror Altar, 33 slots for 28).
+        /// </summary>
+        public bool Measured => Ok && FirstRow >= 7 && Clean >= 0.9;
+    }
+
+    /// <summary>
+    /// The table laid out with slots of side <paramref name="s"/>, <paramref name="p"/> apart. <paramref name="u"/> is that
+    /// size against the default's (1 for the default itself, whose geometry is exactly as it was measured): the fixed
+    /// reaches and margins in px scale with it.
+    /// </summary>
+    static Fit FindAt(Px frame, int top, int s, int p, double u)
+    {
+        int h = frame.Height;
         int x0 = frame.Width / 2 - 4 * p + (p - s) / 2;
+        // the header's estimate puts the first row 1.6% of the height under "Reward collected.": that gap is the default
+        // size's, so at another size it is that much off
+        if (u != 1.0) top += (int)Math.Round((u - 1) * 0.016 * h);
         // the first row's top edge, found where it is (RefineTop)
-        top = RefineTop(frame, top, x0, s, p);
+        top = RefineTop(frame, top, x0, s, p, u);
         // the outline test is made where the slots' sides are sharpest, within 6 px of the centred estimate: two pixels off
         // put it on the slot's own backing (2026-10-23, the Urugugu picture is 5117 wide, so the centre gave 1972 for 1974
         // and the row ended at its seventh slot). The slots are still read at the estimate, where their icons and grades
         // were measured (read at 1974, three Urugugu slots lost their names)
-        int xb = RefineLeft(frame, top, x0, s, p);
+        int xb = RefineLeft(frame, top, x0, s, p, u);
         var looks = new List<Look>();
         for (int row = 0; row < 6 && top + row * p + s + 4 <= h; row++)
-            for (int col = 0; col < 8; col++) looks.Add(LookAt(frame, new Rectangle(xb + col * p, top + row * p, s, s)));
+            for (int col = 0; col < 8; col++) looks.Add(LookAt(frame, new Rectangle(xb + col * p, top + row * p, s, s), u));
         // the backing of the plain grey slots, the most of any table: the middle of the smooth top corners of the boxes that
         // stand out
         var plain = looks.Where(l => l.Border >= 40).SelectMany(l => l.Corners.Take(2)).Where(c => c.Smooth).Select(c => c.Mean).OrderBy(m => m).ToList();
@@ -337,7 +411,7 @@ public static class RewardGrid
         var scores = new List<double>();
         for (int i = 0; i < looks.Count; i++)
         {
-            double e = Evidence(frame, looks[i], backing);
+            double e = Evidence(frame, looks[i], backing, u);
             scores.Add(e); sum += e;
             if (sum > best) { best = sum; n = i + 1; }
         }
@@ -351,7 +425,9 @@ public static class RewardGrid
         var said = $"reward table (first row at y {top}, x {xb}): {n} slots{why}; box scores {string.Join(" | ", rows)}";
         if (n < 8 || firstRow < 5) n = 0;
         var boxes = Enumerable.Range(0, n).Select(i => new Rectangle(x0 + i % 8 * p, top + i / 8 * p, s, s)).ToList();
-        return new Layout(top, xb, boxes, said);
+        double sharp = n == 0 ? 0 : looks.Take(n).Average(l => l.Border);
+        double clean = n == 0 ? 0 : scores.Take(n).Count(e => e > 0) / (double)n;
+        return new Fit(new Layout(top, xb, boxes, said), n > 0, best, sharp, s, p, u, firstRow, clean);
     }
 
     /// <summary>A corner patch of a box: how much its brightness spreads, and its mean; a slot's backing is smooth and dark there.</summary>
@@ -364,7 +440,32 @@ public static class RewardGrid
     /// <summary>What a box shows: its outline (<see cref="Border"/>) and its four corners (top left, top right, bottom left, bottom right).</summary>
     internal sealed record Look(Rectangle Box, double Border, Patch[] Corners);
 
-    internal static Look LookAt(Bitmap f, Rectangle b) => new(b, Border(f, b), Corners(f, b));
+    internal static Look LookAt(Px f, Rectangle b, double u = 1.0) => new(b, Border(f, b), Corners(f, b, u));
+
+    /// <summary>
+    /// A frame's pixels over one area, copied once (Find tries many slot sizes, a GDI+ call a pixel was the cost of it). A
+    /// pixel outside the area is read from the frame itself, so a read is always the frame's own pixel.
+    /// </summary>
+    internal sealed class Px
+    {
+        readonly Bitmap _f; readonly int[] _argb; readonly Rectangle _area;
+        public int Width { get; }
+        public int Height { get; }
+        public Px(Bitmap f, Rectangle area)
+        {
+            _f = f; Width = f.Width; Height = f.Height;
+            _area = Rectangle.Intersect(area, new Rectangle(0, 0, f.Width, f.Height));
+            _argb = new int[Math.Max(0, _area.Width) * Math.Max(0, _area.Height)];
+            if (_area.Width <= 0 || _area.Height <= 0) { _area = Rectangle.Empty; return; }
+            var d = f.LockBits(_area, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try { for (int y = 0; y < _area.Height; y++) Marshal.Copy(d.Scan0 + y * d.Stride, _argb, y * _area.Width, _area.Width); }
+            finally { f.UnlockBits(d); }
+        }
+        public Color GetPixel(int x, int y) =>
+            x >= _area.Left && x < _area.Right && y >= _area.Top && y < _area.Bottom ? Color.FromArgb(_argb[(y - _area.Top) * _area.Width + (x - _area.Left)]) : _f.GetPixel(x, y);
+        /// <summary>A frame read pixel by pixel from itself (the callers outside Find).</summary>
+        public static Px Of(Bitmap f) => new(f, Rectangle.Empty);
+    }
 
     /// <summary>
     /// How much a box looks like a slot, as a score the running sum in <see cref="Find"/> adds up: plus for a slot, minus
@@ -375,7 +476,7 @@ public static class RewardGrid
     /// table's own grey backing (<paramref name="backing"/>, within 5) and a smooth bottom corner, which smooth dark ground
     /// beside the table doesn't have together.
     /// </summary>
-    internal static double Evidence(Bitmap f, Look l, double? backing)
+    internal static double Evidence(Px f, Look l, double? backing, double u = 1.0)
     {
         bool corner = l.Corners[0].Smooth || l.Corners[1].Smooth;
         // both top corners covered: the world, or a slot whose art or a glare reaches both (a fading teal slot over lava,
@@ -387,19 +488,20 @@ public static class RewardGrid
         if (!matches) return l.Border >= 10 ? -0.5 : -2;
         if (l.Border >= 10) return 0.5;
         // no outline at all but a grey slot's corners: its art must stand out from the gaps round it
-        return Contrast(f, l.Box) >= 100 ? 0 : -2;
+        return Contrast(f, l.Box, u) >= 100 ? 0 : -2;
     }
 
-    /// <summary>The four corner patches of a box (top left, top right, bottom left, bottom right): 10 px squares 4 px in from its sides.</summary>
-    internal static Patch[] Corners(Bitmap f, Rectangle b)
+    /// <summary>The four corner patches of a box (top left, top right, bottom left, bottom right): 10 px squares 4 px in from its sides (at the default UI size; scaled by <paramref name="u"/>).</summary>
+    internal static Patch[] Corners(Px f, Rectangle b, double u = 1.0)
     {
-        var at = new[] { (b.Left + 4, b.Top + 4), (b.Right - 14, b.Top + 4), (b.Left + 4, b.Bottom - 14), (b.Right - 14, b.Bottom - 14) };
+        int mg = u == 1.0 ? 4 : Math.Max(2, (int)Math.Round(4 * u)), z = u == 1.0 ? 10 : Math.Max(4, (int)Math.Round(10 * u));
+        var at = new[] { (b.Left + mg, b.Top + mg), (b.Right - mg - z, b.Top + mg), (b.Left + mg, b.Bottom - mg - z), (b.Right - mg - z, b.Bottom - mg - z) };
         var res = new Patch[4];
         for (int i = 0; i < 4; i++)
         {
             double sum = 0, sum2 = 0; int n = 0;
-            for (int y = at[i].Item2; y < at[i].Item2 + 10; y++)
-                for (int x = at[i].Item1; x < at[i].Item1 + 10; x++)
+            for (int y = at[i].Item2; y < at[i].Item2 + z; y++)
+                for (int x = at[i].Item1; x < at[i].Item1 + z; x++)
                 {
                     if (x < 0 || y < 0 || x >= f.Width || y >= f.Height) continue;
                     var c = f.GetPixel(x, y); double v = (c.R + c.G + c.B) / 3.0; sum += v; sum2 += v * v; n++;
@@ -423,13 +525,17 @@ public static class RewardGrid
         // no white figures there: the game shows no count for one of an item
         string num = "";
         bool figures = false, glyphFigure = false;
-        if (HasFigures(frame, corner))
+        // the white figures' pixels go with the slot's area: the default UI size's 12 (at 2160 high) scaled to this slot's size
+        double ui = box.Width / Math.Max(1.0, SlotH * frame.Height);
+        bool small = box.Width < 110;   // Steven's slots are 135 px (2160 high, the default UI size); 90 at 1440, 68 at 1080
+        if (HasFigures(frame, corner, Math.Max(4, (int)Math.Round(12 * Math.Min(1.0, ui * ui)))))
         {
             figures = true;
             // the reader skips a lone figure ("4", "6") but reads it after a word: "Qty 4" (2026-10-23 Urugugu: 4, 2, 6, 3
             // and 5 read as 1, 1, 7, 11 and 1 without it)
+            // a slot drawn smaller than Steven's (the game's UI size, a lower resolution) has smaller figures: read larger first
             using (var cq = WhiteText(frame, corner, prefix: true))
-                foreach (var scale in new[] { 2, 3, 1 })
+                foreach (var scale in small ? new[] { 3, 4, 2 } : new[] { 2, 3, 1 })
                 {
                     var q = string.Join(" ", (await ScreenReader.ReadBoxesAsync(cq, corner.Location, scale)).Select(l => l.Text.Trim())).Trim();
                     var after = System.Text.RegularExpressions.Regex.Match(q, @"q\W?t\W?y\W*(?<n>[0-9OoIl|SB.,]+\s?[KkMm]?)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -437,7 +543,7 @@ public static class RewardGrid
                 }
             if (!System.Text.RegularExpressions.Regex.IsMatch(num, @"\d"))
                 using (var cb = WhiteText(frame, corner))
-                    foreach (var scale in new[] { 2, 3, 4, 1 })
+                    foreach (var scale in small ? new[] { 3, 4, 2, 1 } : new[] { 2, 3, 4, 1 })
                     {
                         num = string.Join(" ", (await ScreenReader.ReadBoxesAsync(cb, corner.Location, scale)).Select(l => l.Text.Trim())).Trim();
                         if (System.Text.RegularExpressions.Regex.IsMatch(num, @"\d")) break;
@@ -446,6 +552,10 @@ public static class RewardGrid
         // more digits than the corner has figures is a misread (2026-10-23 Vakron: a lone 5 read as 75), so the shape decides
         // (a plain count of two or three digits only: in "600.0K" the dot and the figures can touch)
         if (figures && System.Text.RegularExpressions.Regex.IsMatch(num.Trim(), @"^\d{2,3}$") && num.Trim().Length > FigureRuns(frame, corner)) num = "";
+        // the game draws a count of a thousand or more with K or M, never four figures before them ("6.0K", "600.0K", then
+        // "1.4M"): four plain digits or more, or four before a K or M, on a slot drawn smaller than Steven's is a misread (Tav's
+        // size drawn from the bank's Vakron table: the 600.0K coin read as "60010.0K", 60,010,000 Kina)
+        if (small && System.Text.RegularExpressions.Regex.IsMatch(num.Replace(" ", ""), @"^\d{4,}$|\d{4,}([.,]\d+)?[KkMm]")) num = "";
         // the reader skips a lone digit: then its shape, in the tight lower-right corner where a count ends
         if (!System.Text.RegularExpressions.Regex.IsMatch(num, @"\d"))
         {
@@ -490,11 +600,11 @@ public static class RewardGrid
     }
 
     /// <summary>White figures in the corner: enough near-white pixels to be a count.</summary>
-    static bool HasFigures(Bitmap f, Rectangle area)
+    static bool HasFigures(Bitmap f, Rectangle area, int min = 12)
     {
         int n = 0;
         for (int y = 0; y < area.Height; y += 2) for (int x = 0; x < area.Width; x += 2) { var c = f.GetPixel(area.Left + x, area.Top + y); if (Math.Min(c.R, Math.Min(c.G, c.B)) > 185) n++; }
-        return n >= 12;
+        return n >= min;
     }
 
     /// <summary>
@@ -570,8 +680,12 @@ public static class RewardGrid
     /// How far the box's inside is from the world in the gaps beside and above it (mean colour, the larger of the two). Past
     /// the last slot the box is the world itself and differs little (the Urugugu replay read 3 boxes of floor as slots).
     /// </summary>
-    internal static double Contrast(Bitmap f, Rectangle b)
+    internal static double Contrast(Bitmap f, Rectangle b) => Contrast(Px.Of(f), b);
+
+    /// <summary>The same over a frame's copied pixels, its margins (8 px in, the gaps 3 to 10 px out) scaled by <paramref name="u"/>.</summary>
+    internal static double Contrast(Px f, Rectangle b, double u = 1.0)
     {
+        int i8 = u == 1.0 ? 8 : (int)Math.Round(8 * u), o3 = u == 1.0 ? 3 : Math.Max(1, (int)Math.Round(3 * u)), o10 = u == 1.0 ? 10 : Math.Max(o3 + 2, (int)Math.Round(10 * u));
         (double R, double G, double B) Mean(int x1, int y1, int x2, int y2)
         {
             double r = 0, g = 0, bl = 0; int n = 0;
@@ -579,14 +693,14 @@ public static class RewardGrid
                 for (int x = Math.Max(0, x1); x < Math.Min(f.Width, x2); x += 3) { var c = f.GetPixel(x, y); r += c.R; g += c.G; bl += c.B; n++; }
             return n == 0 ? (-1, -1, -1) : (r / n, g / n, bl / n);
         }
-        var inside = Mean(b.Left + 8, b.Top + 8, b.Right - 8, b.Bottom - 8);
+        var inside = Mean(b.Left + i8, b.Top + i8, b.Right - i8, b.Bottom - i8);
         double D((double R, double G, double B) o) => o.R < 0 ? 0 : Math.Abs(inside.R - o.R) + Math.Abs(inside.G - o.G) + Math.Abs(inside.B - o.B);
         // all four sides: the world shows in every gap round a slot, and a slot stands out from at least one (the gold ore of
         // 2026-10-23 differed little from its left gap, 26, and plenty from the others); floor is floor on every side
         return new[]
         {
-            D(Mean(b.Left - 10, b.Top, b.Left - 3, b.Bottom)), D(Mean(b.Right + 3, b.Top, b.Right + 10, b.Bottom)),
-            D(Mean(b.Left, b.Top - 10, b.Right, b.Top - 3)), D(Mean(b.Left, b.Bottom + 3, b.Right, b.Bottom + 10)),
+            D(Mean(b.Left - o10, b.Top, b.Left - o3, b.Bottom)), D(Mean(b.Right + o3, b.Top, b.Right + o10, b.Bottom)),
+            D(Mean(b.Left, b.Top - o10, b.Right, b.Top - o3)), D(Mean(b.Left, b.Bottom + o3, b.Right, b.Bottom + o10)),
         }.Max();
     }
 
@@ -597,7 +711,9 @@ public static class RewardGrid
     /// points, never most). Measured 2026-10-23 on both kept tables: real slots 46 to 335, boxes past the grid 0 to 30.
     /// The mean-colour test this replaces read the Vakron row as ending at its third slot (a tome as dark as the forest).
     /// </summary>
-    internal static double Border(Bitmap f, Rectangle b)
+    internal static double Border(Bitmap f, Rectangle b) => Border(Px.Of(f), b);
+
+    internal static double Border(Px f, Rectangle b)
     {
         if (b.Left - 4 < 0 || b.Top - 4 < 0 || b.Right + 3 >= f.Width || b.Bottom + 3 >= f.Height) return 0;
         static int Diff(Color x, Color y) => Math.Abs(x.R - y.R) + Math.Abs(x.G - y.G) + Math.Abs(x.B - y.B);
@@ -621,7 +737,9 @@ public static class RewardGrid
     /// middle of its width. A slot's backing starts there whatever its art (the art can reach a corner: 2026-10-23, the
     /// pendant and the orb, 50 and 59 across the top corners); the world behind has no edge at that line.
     /// </summary>
-    internal static double TopEdge(Bitmap f, Rectangle b)
+    internal static double TopEdge(Bitmap f, Rectangle b) => TopEdge(Px.Of(f), b);
+
+    internal static double TopEdge(Px f, Rectangle b)
     {
         int yIn = b.Top + 2, yOut = b.Top - 3;
         if (yOut < 0 || yIn >= f.Height) return 0;
@@ -638,11 +756,12 @@ public static class RewardGrid
     /// The grid's left: within 6 px of the centred estimate, where the first row's side edges are sharpest (the line just
     /// inside each side against the line just outside it, over the middle of the slot's height).
     /// </summary>
-    internal static int RefineLeft(Bitmap f, int top, int x0, int s, int p)
+    internal static int RefineLeft(Px f, int top, int x0, int s, int p, double u = 1.0)
     {
         int best = x0; double bestScore = -1;
         static int Diff(Color x, Color y) => Math.Abs(x.R - y.R) + Math.Abs(x.G - y.G) + Math.Abs(x.B - y.B);
-        for (int x = x0 - 6; x <= x0 + 6; x++)
+        int reach = u == 1.0 ? 6 : Math.Max(3, (int)Math.Round(6 * u));
+        for (int x = x0 - reach; x <= x0 + reach; x++)
         {
             if (x - 4 < 0 || x + 7 * p + s + 3 >= f.Width || top + s >= f.Height) continue;
             double score = 0;
@@ -669,10 +788,13 @@ public static class RewardGrid
     /// Bakarmas, y 342 for 330). On 208 saved tables, estimates 20 px off either way gave the same counts but for a few
     /// slots short, never one too many.
     /// </summary>
-    internal static int RefineTop(Bitmap f, int top, int x0, int s, int p)
+    internal static int RefineTop(Px f, int top, int x0, int s, int p, double u = 1.0)
     {
         int best = top; double bestScore = -1;
-        for (int y = top - 35; y <= top + 25; y++)
+        // at another UI size the reach goes with it, but never near a pitch, where the next row's edges would pass for these
+        int up = u == 1.0 ? 35 : Math.Min((int)Math.Round(35 * Math.Max(u, 0.75)), (int)(0.4 * p));
+        int down = u == 1.0 ? 25 : Math.Min((int)Math.Round(25 * Math.Max(u, 0.75)), (int)(0.3 * p));
+        for (int y = top - up; y <= top + down; y++)
         {
             if (y - 5 < 0 || y + 2 * p + s + 3 >= f.Height) continue;
             double score = 0;
@@ -696,7 +818,9 @@ public static class RewardGrid
     }
 
     /// <summary>How sharply the colour changes across a box's bottom edge: the line just inside against the line just outside (<see cref="TopEdge"/>'s twin).</summary>
-    internal static double BottomEdge(Bitmap f, Rectangle b)
+    internal static double BottomEdge(Bitmap f, Rectangle b) => BottomEdge(Px.Of(f), b);
+
+    internal static double BottomEdge(Px f, Rectangle b)
     {
         int yIn = b.Bottom - 3, yOut = b.Bottom + 2;
         if (yIn < 0 || yOut >= f.Height) return 0;

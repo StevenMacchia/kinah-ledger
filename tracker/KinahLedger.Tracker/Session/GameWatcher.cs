@@ -197,14 +197,79 @@ public sealed class GameWatcher
         }
     }
 
-    /// <summary>The balance just read, when it was trusted in the last 20 seconds; an older one may predate Kina spent or picked up since.</summary>
-    long? FreshBalance => Balance.Tracker.Balance is long b && Balance.Tracker.BalanceAt is DateTime at && (DateTime.UtcNow - at).TotalSeconds <= 20 ? b : null;
+    /// <summary>
+    /// The balance now: the game's own Kinah while the game reader counts it, else the counter just read, when it was
+    /// trusted in the last 20 seconds (an older one may predate Kina spent or picked up since).
+    /// </summary>
+    long? FreshBalance => Chat?.GameKinahNow(DateTime.UtcNow) is long g ? g
+        : Balance.Tracker.Balance is long b && Balance.Tracker.BalanceAt is DateTime at && (DateTime.UtcNow - at).TotalSeconds <= 20 ? b : null;
+
+    /// <summary>The Kinah balance for the status line: the game's own while it counts Kinah, else the counter's last good read.</summary>
+    public long? KinahBalance => _gameBalance ?? Balance.Tracker.Balance;
+    long? _gameBalance, _gameBalanceApplied;
+    int _snapshotSeen;
+    DateTime _switchedAt = DateTime.MinValue;
+
+    /// <summary>
+    /// Another character, from either witness (the game's data at a new connection, the counter on screen after the
+    /// interface was gone): the window starts fresh, once. The class icon, when it is working, says which character it is,
+    /// so then it is only logged. A second one within a minute and a half is the same switch seen twice.
+    /// </summary>
+    void Switch(string why)
+    {
+        if (BadgeSeenAt is { } seen && (DateTime.UtcNow - seen).TotalMinutes < 30 && !Update.RemoteConfig.Current.Off("characters"))
+        {
+            CrashLog.Note("the Kinah counter changed while the game's interface was gone (" + why + "); the class icon says which character it is");
+            return;
+        }
+        if ((DateTime.UtcNow - _switchedAt).TotalSeconds < 90) { CrashLog.Note("character switch: " + why + " (the same switch, seen again)"); return; }
+        _switchedAt = DateTime.UtcNow;
+        CrashLog.Note("character switch: " + why);
+        try { CharacterChanged?.Invoke(why); } catch (Exception ex) { CrashLog.Write("character switch", ex); }
+    }
+
+    /// <summary>
+    /// The balance from the game's own data while the game reader counts Kinah (Steven, 2026-12-13: "anywhere packets can
+    /// be used it should instead of OCR"): the counter strip isn't read (about 37 ms every 3 s), and the game's amount goes
+    /// where the counter's reading went: the count's check, the runs' first and last balance, the relog detector's balance.
+    /// A character switch is the inventory the game sends at a new connection holding other Kinah and another bag
+    /// (RelogDetector.GameSnapshot). True when the game's data stood for the counter this tick.
+    /// </summary>
+    bool GameBalanceTick(TrackerSession c)
+    {
+        var now = DateTime.UtcNow;
+        if (Packets.ReadsBag && Packets.Bag.LastReconnect is { } snap && snap.Serial != _snapshotSeen)
+        {
+            _snapshotSeen = snap.Serial;
+            if (!Update.RemoteConfig.Current.Off("packets_first") && RelogDetector.GameSnapshot(snap.KinahBefore, snap.Kinah, snap.SameItems) is { } why)
+            {
+                _relog.Switched(snap.Kinah);
+                Switch(why);
+                _gameBalance = null; _gameBalanceApplied = null;
+                return true;   // the old character's balance mustn't reach the new count
+            }
+        }
+        if (c.GameKinahNow(now) is not long k) { _gameBalance = null; return false; }
+        _gameBalance = k;
+        _relog.GameBalance(k);
+        // each tick a reading of the game's amount now, as each read of the counter was
+        c.CheckBalance(k, now);
+        if (_gameBalanceApplied != k)
+        {
+            _gameBalanceApplied = k;
+            c.Engine.SetBalance(k);
+            Farm?.SetBalance(k);
+            c.ZoneView.SetBalance(k);
+        }
+        return true;
+    }
 
     async Task TickBalanceAsync(Rectangle game)
     {
         var c = Chat; if (c == null) return;
         if ((DateTime.UtcNow - _balanceTickAt).TotalSeconds < BalanceEverySec) return;
         _balanceTickAt = DateTime.UtcNow;
+        if (GameBalanceTick(c)) return;
         // only the game's own counter is read: another window over the top-left corner is skipped, like the chat and the Market
         if ((WindowCapture.Active ? null : GameWindow.Covered(BalanceReader.Strip(game), _settings.ProcessHints)) != null) return;
         // read around the numbers once they have held still (anchors phase two, layout.anchor.balance), else the fixed strip
@@ -220,13 +285,7 @@ public sealed class GameWatcher
             // the class icon is read on this screen: it says which character this is (a switch it sees, the window makes);
             // the counter alone took a loading screen with Kinah paid out in it for another character (reads.log
             // 2026-11-11 09:53 to 10:38: six "switches" 1 to 200,000 Kinah apart, the balance climbing all along)
-            if (BadgeSeenAt is { } seen && (DateTime.UtcNow - seen).TotalMinutes < 30 && !Update.RemoteConfig.Current.Off("characters"))
-            {
-                CrashLog.Note("the Kinah counter changed while the game's interface was gone (" + switched + "); the class icon says which character it is");
-                return;
-            }
-            CrashLog.Note("character switch: " + switched);
-            try { CharacterChanged?.Invoke(switched); } catch (Exception ex) { CrashLog.Write("character switch", ex); }
+            Switch(switched);
             return;   // the old character's balance mustn't reach the new count
         }
         // the interface gone a while: a read of the whole window tells the character screen from a loading screen
