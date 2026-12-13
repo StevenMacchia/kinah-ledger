@@ -552,9 +552,10 @@ public static class RewardGrid
         // more digits than the corner has figures is a misread (2026-10-23 Vakron: a lone 5 read as 75), so the shape decides
         // (a plain count of two or three digits only: in "600.0K" the dot and the figures can touch)
         if (figures && System.Text.RegularExpressions.Regex.IsMatch(num.Trim(), @"^\d{2,3}$") && num.Trim().Length > FigureRuns(frame, corner)) num = "";
-        // the game draws a count of a thousand or more with K or M ("6.0K", "600.0K"): four plain digits or more on a slot drawn
-        // smaller than Steven's is a misread (Tav's size drawn from the bank's Vakron table: the 600.0K coin read as 60010000)
-        if (small && System.Text.RegularExpressions.Regex.IsMatch(num.Trim(), @"^\d{4,}$")) num = "";
+        // the game draws a count of a thousand or more with K or M, never four figures before them ("6.0K", "600.0K", then
+        // "1.4M"): four plain digits or more, or four before a K or M, on a slot drawn smaller than Steven's is a misread (Tav's
+        // size drawn from the bank's Vakron table: the 600.0K coin read as "60010.0K", 60,010,000 Kina)
+        if (small && System.Text.RegularExpressions.Regex.IsMatch(num.Replace(" ", ""), @"^\d{4,}$|\d{4,}([.,]\d+)?[KkMm]")) num = "";
         // the reader skips a lone digit: then its shape, in the tight lower-right corner where a count ends
         if (!System.Text.RegularExpressions.Regex.IsMatch(num, @"\d"))
         {
