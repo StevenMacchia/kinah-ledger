@@ -152,6 +152,18 @@ sealed partial class HudFighter
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _root.Children.Add(el); }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the marks, the lines' parts, the crowding rule's
+        // measures and the art were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        int _marksAt = -1;
+        (bool Cp, bool Heal, bool Pvp)? _underAt;
+        TextBlock? _healFig;
+        Color? _nameAt;
+        bool? _pvpAt;
+        (Color Tone, bool You, bool Top, bool Two, bool Expanded, bool Pvp)? _artAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m;
@@ -166,22 +178,38 @@ sealed partial class HudFighter
             _rank.Foreground = lead || m.You ? Amber : PhosDim;
             _name.Text = m.Name;
             // the callsign in a light tint of its class: it reads on its own class's fill
-            _name.Foreground = Frozen(Tac.Mix(m.NameColor, Colors.White, .35));
-            while (_top.Children.Count > 1) _top.Children.RemoveAt(1);
-            _under.Children.Clear();
-            _keep.Clear(); _give.Clear(); _keepUnder.Clear(); _giveUnder.Clear();
-            FrameworkElement Add(FrameworkElement el) { _top.Children.Add(el); return el; }
-            FrameworkElement Under(FrameworkElement el) { if (_under.Children.Count > 0) el.Margin = new Thickness(7, el.Margin.Top, 0, 0); else el.Margin = new Thickness(0, el.Margin.Top, 0, 0); _under.Children.Add(el); return el; }
-            var mint = Frozen(MintC);
-            // the callsign's line: a kill's plates (to their glyph when short of room), deaths, YOU (it goes: the brackets say it)
-            if (m.TopDps) _give.Add((Add(Plate(L.T("TOP DPS"), Amber, "top-dps")), Add(Plate("★", Amber, "top-dps", L.T("Top DPS")))));
-            if (m.TopHeals) _give.Add((Add(Plate(L.T("TOP HEALS"), mint, "top-heals")), Add(Plate("✚", mint, "top-heals", L.T("Top heals")))));
-            if (m.Deaths > 0) _keep.Add(Add(Mark(m.Deaths > 1 ? $"✖{m.Deaths}" : "✖", Red, Red, solid: false)));
-            if (m.You) _give.Add((Add(Mark(L.T("YOU"), Amber, Dark, solid: true)), null));
-            // under it, quiet: Combat Power once there's damage (before it, the figure itself is the CP), a healer's healing
+            if (_nameAt != m.NameColor) { _nameAt = m.NameColor; _name.Foreground = Frozen(Tac.Mix(m.NameColor, Colors.White, .35)); }
+            // the callsign's line: a kill's plates (to their glyph when short of room), deaths, YOU (it goes: the brackets say it);
+            // made again only when they change
+            int marks = RowDraw.Marks(m);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                while (_top.Children.Count > 1) _top.Children.RemoveAt(1);
+                _keep.Clear(); _give.Clear();
+                FrameworkElement Add(FrameworkElement el) { _top.Children.Add(el); return el; }
+                var mint = Frozen(MintC);
+                if (m.TopDps) _give.Add((Add(Plate(L.T("TOP DPS"), Amber, "top-dps")), Add(Plate("★", Amber, "top-dps", L.T("Top DPS")))));
+                if (m.TopHeals) _give.Add((Add(Plate(L.T("TOP HEALS"), mint, "top-heals")), Add(Plate("✚", mint, "top-heals", L.T("Top heals")))));
+                if (m.Deaths > 0) _keep.Add(Add(Mark(m.Deaths > 1 ? $"✖{m.Deaths}" : "✖", Red, Red, solid: false)));
+                if (m.You) _give.Add((Add(Mark(L.T("YOU"), Amber, Dark, solid: true)), null));
+            }
+            // under it, quiet: Combat Power once there's damage (before it, the figure itself is the CP), a healer's healing (the
+            // line made again only when what it holds changes; the figures set in place)
             _cp.Children[0].Visibility = m.Pvp ? Visibility.Collapsed : Visibility.Visible;   // the PvP panel's line is who killed, not CP
-            if (m.Cp.Length > 0) { _cpFig.Text = m.Cp; _giveUnder.Add((Under(_cp), null)); }
-            if (m.Heal.Length > 0) _keepUnder.Add(Under(HealFig(m.Heal)));
+            var under = (m.Cp.Length > 0, m.Heal.Length > 0, m.Pvp);
+            if (_underAt != under)
+            {
+                _underAt = under;
+                _under.Children.Clear();
+                _keepUnder.Clear(); _giveUnder.Clear();
+                _healFig = null;
+                FrameworkElement Under(FrameworkElement el) { if (_under.Children.Count > 0) el.Margin = new Thickness(7, el.Margin.Top, 0, 0); else el.Margin = new Thickness(0, el.Margin.Top, 0, 0); _under.Children.Add(el); return el; }
+                if (m.Cp.Length > 0) _giveUnder.Add((Under(_cp), null));
+                if (m.Heal.Length > 0) _keepUnder.Add(Under(_healFig = HealFig(m.Heal)));
+            }
+            if (m.Cp.Length > 0) _cpFig.Text = m.Cp;
+            if (_healFig != null) _healFig.Text = "+" + m.Heal;
             // nothing under it (before the first hit): the callsign in the bar's middle
             bool two = _under.Children.Count > 0;
             _top.VerticalAlignment = two ? VerticalAlignment.Top : VerticalAlignment.Center;
@@ -190,12 +218,25 @@ sealed partial class HudFighter
             _dps.Foreground = m.You ? Amber : Pale;
             _pct.Text = m.ShareText;
             // the PvP panel's Kill or Assist: its column as wide as the longer word, on its own rows only
-            _root.ColumnDefinitions[3].Width = new GridLength(m.Pvp ? Math.Max(_pctW, Tac.FigCol(_pct, Encounter.PvpWords)) : _pctW);
+            if (_pvpAt != m.Pvp) { _pvpAt = m.Pvp; _root.ColumnDefinitions[3].Width = new GridLength(m.Pvp ? Math.Max(_pctW, Tac.FigCol(_pct, Encounter.PvpWords)) : _pctW); }
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", Tac.BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed: the words, the figure's shape, the room the
+            // last layout gave (the row's width calls it itself)
+            var cols = _root.ColumnDefinitions;
+            if (_fitIn.Changed(m, c.Expanded, cols[1].ActualWidth * 1e4 + cols[2].ActualWidth, RowDraw.Tabular(_dps) && (_healFig == null || RowDraw.Tabular(_healFig)), RowWords.Figure | RowWords.Heal, _dps, _healFig))
+            {
+                if (cols[1].ActualWidth <= 0) _fitIn.Forget();
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); };
+            double share = Tac.BarOf(m, c);
+            if (c.Moves) Motion.Slide(_art, _barKey!, share, _applyBar); else _applyBar(share);   // (TacticalLook.SlideBar, its key kept)
+            // the art drawn again for what it shows besides the bar (the slide draws the bar; the columns it spans change with
+            // the meter expanded and on the PvP panel's rows)
+            var art = (m.ClassColor, m.You, m.Rank == 1, two, c.Expanded, m.Pvp);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
         }
 
         void Fit()

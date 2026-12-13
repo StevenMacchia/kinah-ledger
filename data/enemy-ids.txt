@@ -1,0 +1,1219 @@
+# The game's monster numbers and the enemy each one is (Data/EnemyIds.cs): "number|name", names as data/mobs.txt
+# spells them. The number is the monster's kind (every Cairn Tog is 2100006), the same as MetaBot's npc id: from the
+# "Show on the interactive map" link (focus=npc:<number>) of every monster page with an open-world spawn on
+# https://metabot.gg/en/aion-2/monsters (fetched 2026-12-13), checked against the tracker's recordings. Monsters
+# that live only in instances have no such link: the tracker learns theirs from the target bar (enemy-ids.json).
+2000925|Rafflesia
+2000951|Faded Papis
+2000952|Aberrant Coradon
+2000953|Young Coradon
+2000954|Brax
+2000955|Black Armor Bee
+2000956|Withered Branch Spider
+2100002|Hard Kalgolem
+2100003|Neikel of the East
+2100004|Highland Sylphen
+2100006|Cairn Tog
+2100009|Gentle Papis
+2100015|Splendent Hill Sparkie
+2100021|Marsh Targon
+2100022|Marsh Vine Spirit
+2100023|Ellun River Sylphen
+2100025|Marsh Slime
+2100030|Marsh Odyle Spider
+2100031|Foul Skama
+2100032|Marsh Moss Potcrab
+2100033|Coastal Starturtle
+2100034|Coastal Odyle Spider
+2100037|Stonebeak Crestlich
+2100040|Rotten Kutar
+2100041|Red Cap Fungie
+2100047|Small Forest Skyray
+2100048|Ellun River Falls Skyray
+2100050|Kernon of the West
+2100064|Foul Slime
+2100066|Kobold Worker
+2100067|Kobold Sentry
+2100068|Krall Combatant
+2100069|Krall Ranger
+2100070|Scouting Karnif
+2100071|Krall Scout
+2100072|Enhanced Krall Sentry
+2100073|Krall Assault Trooper
+2100074|Krall Warshaman
+2100075|Krall Armed Soldier
+2100076|Kusan the Mad Gladiator
+2100077|Ritualist Garshim
+2100078|Wandering Klaw
+2100079|Bodyguard Teegant
+2100093|Kobold Laborer
+2100095|Kobold Supervisor
+2100096|Unruly Karnif
+2100097|Enhanced Krall Combatant
+2100130|Trained Karnif
+2100141|Blooming Korin
+2100142|Contaminated Vine Spirit
+2100143|Decaying Agrint
+2100144|Smallbeak Airon
+2100145|Hungry Tog
+2100146|Gentle Meadow Zaif
+2100148|Moaning Gladiator's Soul
+2100149|Moaning Ranger's Soul
+2100150|Ellun River Crestlich Female
+2100151|Ellun River Crestlich Male
+2100156|Tolbas Konutin Seeker
+2100157|Tolbas Konutin Worker
+2100160|Tolbas Nepenthes
+2100162|Astin Mercenaries Scout
+2100163|Patrolling Fossa
+2100164|Blue Core Octaside
+2100165|Tolbas Slink
+2100166|Astin Mercenaries Poacher
+2100167|Astin Mercenaries Watcher
+2100168|Astin Mercenaries Seeker
+2100169|Astin Mercenaries Fighter
+2100170|Astin Mercenaries Marauder
+2100171|Astin Mercenaries Ambusher
+2100172|Hardhorn Ursus
+2100173|Baby Horn Ursus
+2100174|Ferocious Karnif
+2100177|Furious Saursus
+2100178|Bloodfang Pnyn
+2100179|Forest Agrint
+2100180|Tolbas Kuru Worker
+2100181|Tolbas Kuru Tinkerer
+2100182|Tolbas Forest Lake Skyray
+2100183|Biruta Wanderer
+2100188|Wetland Slink
+2100189|Young Wetland Slink
+2100192|Hungry Baby Tog
+2100209|Krall Guardian
+2100214|Enhanced Krall Supporter
+2100215|Aquascale Crasaur
+2100216|Pointbeak Airon
+2100217|Field Brax
+2100220|Ellun River Papis
+2100226|Krall Supporter
+2100231|Water Spirit
+2100273|Wild Sparkie
+2100282|Enhanced Krall Watcher
+2100283|White Shell Octaside
+2100285|Ellun River Hill Gravi
+2100286|Black Pattern Bee
+2100288|Field Tog
+2100289|Young Field Tog
+2100303|Hungry Brax
+2100305|Meadow Sparkie
+2100343|Enhanced Krall Seeker
+2100348|Tolbas Karnif
+2100349|Ferocious Tolbas Karnif
+2100350|Tolbas Forest Targon
+2100376|Lake Skama
+2100378|Kobold Repairer
+2100446|Krall Trainer
+2100448|Krall Sentry
+2100453|Splendent Armadon
+2100454|Splendent Kalgolem
+2100456|Red Cap Fungen
+2100458|Coastal Zelophi
+2100460|Contaminated Spirit
+2100472|Aberrant Sylphen
+2100473|Tolbas Young Slink
+2100478|Krall Assault Infantry
+2100479|Kobold Watcher
+2100480|Krall Sentinel
+2100481|Sensitive Karnif
+2100482|Krall Patrol
+2100550|Stripe Bee
+2100551|Giant Stripe Bee
+2100552|Ridge Ursus
+2100553|Ridge Poison Flower
+2100554|Ridge Spider
+2100555|Ridge Forest Spirit
+2100556|Ridge Skyray
+2100557|Wandering Manduri Fighter
+2100558|Yellow-Maned Zaif
+2100559|Baby Yellow-Maned Zaif
+2100560|Ridge Violent Ursus
+2100565|Ridge Sylphen
+2100566|Marauders Zaif
+2100567|Ridge Marauder Warrior
+2100568|Ridge Marauder Assassin
+2100570|Renegade Daeva Watcher
+2100571|Renegade Daeva Patrol
+2100572|Renegade Daeva Scout
+2100573|Rock Hill Zaif
+2100576|Broken Sura Soldier
+2100577|Abandoned Sura Warrior
+2100578|Abandoned Sura Ranger
+2100579|Abandoned Sura Scout
+2100582|Heretic Layla
+2100583|Highland Vivel
+2100600|Corrupted Spirit
+2100601|Canyon Vine Spirit
+2100603|Damp Octaside
+2100605|Air Spirit
+2100606|Thin-Legged Octaside
+2100607|Canyon Skyray
+2100608|Docile Crasaur
+2100609|Hardbeak Airon
+2100610|Flat Potcrab
+2100611|Deep Canyon Forest Spirit
+2100612|Withered Canyon Agrint
+2100613|Canyon Lake Skyray
+2100614|Dark Spiritstone
+2100617|Black Tentacle Lawa
+2100650|Red Stalk Gravi
+2100651|Large Leaf Gravi
+2100652|Thin Agrint
+2100653|Wandering Earth Spirit
+2100654|Garden Papis
+2100655|Confused Ursus
+2100656|Wandering Dark Spirit
+2100657|Wandering Water Spirit
+2100658|Wandering Wind Spirit
+2100659|Illusion Magic Gravi
+2100660|Garden Guardian
+2100661|Phantasm Kasia
+2100662|Tainted Vine Specter
+2100663|Garden Spider
+2100664|Hellfire Spirit
+2100665|Torrent Spirit
+2100666|Brisk Spirit
+2100667|Peculiar Rock Spirit
+2100697|Young Garden Coradon
+2100698|Old Agrint
+2100699|Garden Coradon
+2100700|Ashen Kalgolem
+2100702|Wandering Knight's Armor
+2100704|Furious Knight's Corpse
+2100705|Wandering Knight's Soul
+2100707|Wandering Ranger's Soul
+2100708|Centurion Demiros
+2100709|Contaminated Scorpion
+2100710|Yellow-Tailed Skama
+2100711|Mutated Vine Bundle
+2100712|Uncontrollable Guardite
+2100714|Contaminated Agrint
+2100715|Contaminated Vine Bundle
+2100716|Contaminated Guardite
+2100717|Contaminated Poison Slime
+2100718|Divine Ansas
+2100740|Docile Highland Brax
+2100741|Longbeak Highland Airon
+2100742|Toughmane Highland Karnif
+2100744|Scarlet Highland Nepenthes
+2100745|Highland Odyle Spider
+2100746|Tail Feather Lupyllini
+2100747|Contaminated Highland Lupyllini
+2100748|Highland Forest Zaif
+2100749|Highland Baby Forest Zaif
+2100750|Highland Crestlich Male
+2100751|Highland Wild Armadon
+2100752|Highland Karnif
+2100753|Highland Odyle Sparkie
+2100793|Wild Stripe Tog
+2100794|Wild Stripe Young Tog
+2100796|Highland Giant Odyle Sparkie
+2100797|Highland Zaif
+2100798|Highland Baby Zaif
+2100799|Highland Crestlich Female
+2100800|Deserter Daeva Ranger
+2100801|Deserter Daeva Assassin
+2100802|Tamed Karnif
+2100807|Distorted Spirit
+2100808|Pond Starturtle
+2100809|Young Sylphen
+2100810|Withered Fairy
+2100812|Hill Stone Spirit
+2100813|Hill Zaif
+2100814|Hill Red Lupyllini
+2100815|Lupyllini Test Subject
+2100816|Hill Manduri
+2100817|Hill Ursus
+2100818|Hill Young Ursus
+2100819|Hill Tog
+2100820|Hill Young Tog
+2100821|Hill Coradon
+2100822|Hill Young Coradon
+2100832|Pond Skyray
+2100850|Plantation Kobold Raker
+2100851|Plantation Kobold Gatherer
+2100852|Plantation Kobold Porter
+2100853|Plantation Kobold Quarry Worker
+2100854|Labor Manager Oculazen
+2100855|Modified Krall Healer
+2100856|Kobold Cultivation Laborer
+2100857|Kobold Harvest Laborer
+2100859|Plantation Krall Ranger
+2100860|Dracuni Gatherer
+2100861|Plantation Kobold Tinkerer
+2100862|Drakan Warmage
+2100863|Plantation Kobold Laborer
+2100864|Drana Processing Spirit
+2100865|Plantation Drakan Guard
+2100866|Drana Processing Maintenance Machine
+2100867|Dracuni Processing Laborer
+2100868|Drana Distorted Spirit
+2100869|Drana Watch Scout
+2100870|Plantation Kobold Sorter
+2100871|Plantation Kobold Prospecter
+2100872|Processing Facility Drakan Scout
+2100873|Plantation Kobold Mover
+2100876|Harvest Manager Moshav
+2100877|Sentinel K'nash
+2100878|Labor Manager Krall
+2100879|Drana Poison Insectoid
+2100900|Mutated Forest Dratona
+2100901|Scarlet Forest Dratona
+2100902|Giant Mutated Dratona
+2100903|Damaged Mutated Sura
+2100904|Wandering Sura Warrior
+2100905|Wandering Sura Ranger
+2100906|Contaminated Cadaver Insectoid
+2100907|Drana Mutated Skama
+2100908|Drana Mutated Potcrab
+2100910|Modified Krall Warrior
+2100911|Drana Mutated Bat
+2100912|Modified Krall Ranger
+2100913|Drana Injector
+2100914|Mutated Krall Laborer
+2100950|Aullaeu Apprentice Shaman
+2100951|Aullaeu Village Guard
+2100952|Aullaeu Village Sentinel
+2100953|Pino Worker
+2100954|Pino Laborer
+2100955|Harsh Pino Worker
+2100958|Aullaeu Village Sentry
+2100959|Wandering Aullaeu Patrol
+2100960|Wandering Aullaeu Ranger
+2100961|Wandering Aullaeu Warrior
+2100962|Wandering Aullaeu Swordsman
+2100963|Wandering Aullaeu Brawler
+2100964|Harsh Kuru Tinkerer
+2100970|Aullaeu Village Patrol
+2100971|Aullaeu Bodyguard
+2100972|Aullaeu Intermediate Shaman
+2100973|Aullaeu Superior Shaman
+2100974|Aullaeu Sentry
+2100981|Aullaeu Forest Watch Guard
+2100985|Aullaeu Forest Spider
+2100986|Aullaeu Forest Sparkie
+2100987|Aullaeu Forest Giant Sparkie
+2100988|Scholar Aulla
+2100989|Forest Warrior Aullamu
+2100991|Chaser Taulo
+2100992|Highland Sparkie
+2100993|Highland Giant Sparkie
+2101000|Drakan Guard
+2101001|Nahid Drakan Defender
+2101002|Drakan Guard Dog
+2101003|Nahid Drakan Assault Trooper
+2101004|Sura Test Subject
+2101005|Krall Test Subject
+2101006|Nahid Biological Researcher
+2101007|Nahid Test Subject Watcher
+2101008|Brutal Nahid Guard
+2101009|Nahid Drakan Guard Dog
+2101010|Drana Energy Guard
+2101011|Brutal Nahid Armed Soldier
+2101012|Drakan Researcher
+2101013|Drana Energy Researcher
+2101014|Intruder Seeker
+2101016|Researcher Setram
+2101021|Ellun River Kailin
+2101022|Ellun River Young Kailin
+2101023|Aullaeu Forest Odyle Spider
+2101063|Forest Slink
+2101064|Baby Forest Slink
+2101066|Daminu Forest Kerubar
+2101068|Sky Island Fenix
+2101070|Storage Draconute Porter
+2101071|Storage Draconute Tinkerer
+2101072|Drakan Watch Warrior
+2101074|Eternal Gartua
+2101075|Eternal Kerubar
+2101076|Eternal Kerubian
+2101077|Eternal Kerubiel
+2101078|Eternal Oditium
+2101082|Eternal Starturtle
+2101083|Eternal Crasaur
+2101085|Eternal Zelophi
+2101086|Eternal Lupyllini
+2101087|Eternal Fire Spirit
+2101088|Eternal Water Spirit
+2101089|Eternal Earth Spirit
+2101092|Kobold Porter
+2101093|Kobold Tinkerer
+2101094|Forest Draconute Warrior
+2101095|Canyon Agrint
+2101096|Eternal Wind Spirit
+2101097|Eternal Slink
+2101098|Eternal Moss Crab
+2101099|Eternal Agrint
+2101100|Violent Fire Spirit
+2101101|Violent Water Spirit
+2101102|Violent Earth Spirit
+2101103|Violent Wind Spirit
+2101120|Silent Dartan
+2101122|Soul Ruler Kashapa
+2101123|Ellun River Lake Skyray
+2101124|Cantas Valley Skyray
+2101125|Tolbas Gravi
+2101126|Tolbas Magic Gravi
+2101129|Plantation Flying Trooper
+2101131|High Commander Lagta
+2101132|Lake Skyray
+2101133|Eternal Kuru Worker
+2101134|Eternal Kuru Tinkerer
+2101135|Eternal Drana Mutant
+2101139|Eternal Kuru Overseer
+2101164|Forest Dratona
+2101200|Hilsrother Thief
+2101201|Hilsrother Robber
+2101202|Hilsrother Outlaw
+2101203|Hilsrother Tracker
+2101204|Highland Gravarax
+2101205|Highland Yellow Bee
+2101206|Hilsrother Reaver
+2101207|Hilsrother Looter
+2101208|Hilsrother Sentry
+2101209|Highland Skama
+2101210|Poison Scale Ghula
+2101211|Hilsrother Watcher
+2101212|Hilsrother Wanted Criminal
+2101213|Hilsrother Mercenary
+2101214|Hilsrother Searcher
+2101215|Hilsrother Tamed Zaif
+2101216|Highland Debry
+2101217|Agglomerated Verenom
+2101218|Old Boss Vigor
+2101220|Baby Highland Skama
+2101231|Hungry Tog
+2101232|Hungry Young Tog
+2101233|Withered Poison Flower
+2101234|Ruins Vivel
+2101235|Hill Trogas
+2101236|Ruins Cleaner
+2101237|Ruins Zirka
+2101238|Baby Ruins Zirka
+2101239|Hill Ashen Basilisk
+2101240|Hill Scorpion
+2101241|Hill Driznak
+2101242|Eiron Scouter Arca
+2101243|Ruin Kalgolem
+2101244|Corrupted Daeva Gladiator
+2101245|Ferocious Fossa
+2101246|Suspicious Seeker
+2101247|Suspicious Scout
+2101248|Suspicious Collector
+2101249|Corrupted Daeva Templar
+2101250|Eiron Record Arca
+2101252|Suspicious Ruin Seeker
+2101253|Suspicious Ruin Searcher
+2101254|Suspicious Ruin Graverobber
+2101255|Suspicious Ruin Researcher
+2101257|Severed Wings Zvein
+2101260|Mutated Barrier Tower Wriggler
+2101261|Mutated Barrier Tower Guardian
+2101262|Mutated Barrier Tower Floater
+2101263|Pretor Test Subject
+2101264|Mutated Fang Karnif
+2101265|Pretor Worker
+2101266|Withered Debry
+2101267|Mutated Vine Spirit
+2101268|Pretor Quarry Worker
+2101269|Barrier Tower Record Arca
+2101270|Pretor Searcher
+2101271|Pretor Thrower
+2101272|Barrier Tower Scouter Arca
+2101273|Withered Trogas
+2101274|Wasteland Manduri Fighter
+2101275|Wasteland Manduri Thrower
+2101277|Wasteland Tuka
+2101278|Gluttonous Egetis
+2101281|Decomposed Claw Lupyllini
+2101282|Barrier Tower Fragment Kalgolem
+2101283|Withered Driznak
+2101284|Wasteland Torba
+2101285|Wasteland Scorpion
+2101286|Wasteland Slink
+2101287|Wasteland Young Slink
+2101290|Lepharist Search Party Worker
+2101291|Lepharist Search Party Watcher
+2101292|Lepharist Search Party Mercenary
+2101293|Faded Leaf Agrint
+2101294|Mystic Spring Armadon
+2101295|Lepharist Search Party Warrior
+2101296|Mystic Spring Poison Blood Clot
+2101297|Mystic Spring Boiling Poison Blood
+2101298|Lepharist Search Party Researcher
+2101299|Lepharist Scouters Warrior
+2101300|Lepharist Scouters Mage
+2101301|Lepharist Scouters Researcher
+2101302|Mystic Spring Contaminated Slime
+2101303|Lepharist Scouters Scout
+2101304|Lepharist Scouters Karnif
+2101305|Mystic Spring Contaminated Zelophi
+2101306|Rotten Root Meltlim
+2101307|Mystic Spring Poison Blood
+2101308|Lepharist Search Party Karnif
+2101326|Unleashed Zaif
+2101327|Unleashed Baby Zaif
+2101328|Unleashed Vivel
+2101329|Unleashed Mutated Fairy
+2101333|Corrupting Spiral
+2101334|Lepharist Camp Bodyguard
+2101335|Lepharist Camp Warden
+2101337|Lepharist Security Force Warrior
+2101338|Lepharist Security Force Mage
+2101339|Lepharist Drana Researcher
+2101340|Lepharist Drana Manager
+2101341|Lepharist Security Force Karnif
+2101342|Lepharist Security Force Pugilist
+2101343|Security Watchtower
+2101345|Unleashed Torba
+2101347|Unleashed Floofy
+2101348|Decaying Test Subject Lupyllini
+2101349|Rabid Nihogg
+2101350|First Test Subject K'tima
+2101351|Withered Sylphen
+2101352|Chaser Tamed Zaif
+2101353|Sturdy Sac Spider
+2101354|Withered Dionae
+2101355|Highland Tuka
+2101356|Highland Floofy
+2101357|Highland Pointy Tuka
+2101358|Spikey Head Sylphen
+2101359|Highland Slink
+2101360|Highland Young Slink
+2101361|Highland Biruta Herbalist
+2101362|Highland Biruta Fighter
+2101363|Highland Biruta Wanderer
+2101364|Highland Dionae
+2101365|Highland Papis
+2101366|Highland Frugon
+2101368|Highland Pokus
+2101369|Wilds Coradon
+2101370|Yellow Hill Lupyllini
+2101371|Modified Hill Lupyllini
+2101372|Hill Durgal
+2101373|Highland Sylphen
+2101374|Highland Crestlich
+2101375|Highland Crestlich Male
+2101376|Wildgrass Herb
+2101377|Wilds Young Coradon
+2101380|Valley Lupyllini
+2101381|Decomposed Valley Lupyllini
+2101382|Valley Pachyron
+2101383|Valley Frugon
+2101384|Valley Gravarax
+2101385|Valley Durgal
+2101386|Valley Lagur
+2101387|Wasteland Ashen Agrint
+2101388|Wasteland Bomb Insectoid
+2101389|Wasteland Sylphen
+2101390|Wasteland Zirka
+2101391|Wasteland Driznak
+2101400|Shriveling Gravarax
+2101401|Plains Kailin
+2101402|Plains Pokus
+2101403|Plains Starturtle
+2101404|Plains Sparkie
+2101405|Sturdy Lagur
+2101406|Plains Torba
+2101407|Sturdy Driznak
+2101408|Plains Pachyron
+2101409|Plains Ashen Basilisk
+2101410|Plains Floofy
+2101411|Sturdy Odyle Spider
+2101412|Plains Sylphen
+2101413|Shriveling Tuka
+2101414|Plains Frugon
+2101415|Three-Horned Mino
+2101416|Lamphus of Agony
+2101417|Plains Airon
+2101418|Shriveling Gravi
+2101419|Shriveling Magic Gravi
+2101420|Shriveling Bigleaf Gravi
+2101421|Solid Kalgolem
+2101422|Solid Stone Spirit
+2101423|Sturdy Lupyllini
+2101424|Plains Young Kailin
+2101425|Sturdy Vivel
+2101426|Tenacious Daeva Assassin
+2101427|Tenacious Daeva Patrol
+2101428|Sturdy Karnif
+2101429|Plains Cactus Spider
+2101450|Plains Brax
+2101451|Shriveling Agrint
+2101500|Spikey Scale Ghula
+2101501|Coastal Trogas
+2101502|Coastal Slink
+2101503|Coastal Young Slink
+2101504|Highland Scorpion
+2101506|Wilds Sylphen
+2101507|Highland Durgal
+2101508|Highland Soldier Bee
+2101509|Highland Worker Bee
+2101510|Highland Torba
+2101511|Wilds Fossa
+2101512|Wilds Thieves Watcher
+2101513|Wilds Thieves Reaver
+2101514|Wilds Thieves Patrol
+2101515|Exiled Cave Bat
+2101516|Wilds Frugon
+2101517|Dull Kalgolem
+2101518|Rigid Kalgolem
+2101519|Coastal Coradon
+2101520|Coastal Young Coradon
+2101521|Coastal Starturtle
+2101600|Third Unit Captain Karkoti
+2101601|Deputy Commander Vivajra
+2110500|Crimson Fairy
+2110501|Crimson Drana Swarm
+2110502|Crimson Mutated Spore
+2110503|Crimson Drana Mutant
+2110504|Crimson Krao Test Subject
+2110505|Crimson Drana Predator
+2110506|Crimson Manduri Fighter
+2110507|Crimson Manduri Slinger
+2110508|Crimson Agrint
+2110509|Crimson Spider
+2110513|Crimson Rafflesia
+2200008|Escaped Fossa
+2290017|Balaur Watchstone
+2400001|Twisted Mutant
+2400002|Red Shell Mole
+2400003|Poison Flower
+2400004|Decomposed Lupyllini
+2400009|Congealed Drana
+2400010|Drana Predator
+2400014|Crash Site Kalgolem
+2400015|Drana Slime
+2400017|Melted Danar
+2400018|Drana Cadaver Insectoid
+2400020|Abandoned Daeva
+2400030|Red Moss Crab
+2400031|Shadow Spider
+2400032|Training Scarecrow
+2400035|Melee Training Scarecrow
+2400051|Hungry Dead
+2400053|Corrupted Karas Handmaiden
+2400054|Red Eye Agrint
+2400057|Vampire Vivel
+2400059|Lost Specter
+2400061|Condensed Specter
+2400062|Ancient Revenant Knight
+2400063|Grudge Bearing Warrior
+2400064|Evil Black Soul
+2400066|Cemetery Guardian
+2400071|Rotten Ancient Wraith
+2400074|Black Warrior Aed
+2400080|Contaminated Swarm
+2400082|Contaminated Swarm Egg
+2400090|Marauder Slayer
+2400091|Marauder Sniper
+2400092|Marauder Reaver
+2400093|Marauder Dualwielding Warrior
+2400102|Draconute Tinkerer
+2400103|Draconute Superior Ranger
+2400106|Draconute Ranger
+2400107|Draconute Superior Combatant
+2400108|Varg Warrior
+2400112|Draconute Superior Warrior
+2400113|Drakan Warden
+2400116|Dratona Tinkerer
+2400117|Dratona Watcher
+2400121|Balaur Combat Flag
+2400122|Sanctum Watchtower
+2400140|Faithful Rajit
+2400141|Berserker Vargor
+2400143|Outpost Probe
+2400152|Balaur Elite Combat Flag
+2400160|Draconute Supply Soldier
+2400161|Dratona Supporter
+2400162|Drakan Probe
+2400163|Tranein Skyray
+2400200|Burned Withered Agrint
+2400206|Burned Wild Rat
+2400209|Blood Blades Warrior
+2400210|Blood Blades Mage
+2400211|Mutated Blades Berserker
+2400212|Predator Garsan
+2400214|Mutated Forest Guardian
+2400217|Ashen Ursus
+2400218|Blood Blades Guard
+2400221|Mutated Elim
+2400223|Blood Warrior Lannar
+2400225|Burned Forester
+2400230|Ashen Spider
+2400232|Blood Blades Bomber
+2400235|Blood Blades Sentinel
+2400240|Black Ash Basilisk
+2400246|Ashen Forest Spirit
+2400247|Burned Wild Baby Rat
+2400248|Ashen Dionae
+2400249|Withered Armadon
+2400250|Soulless Nornir
+2400251|Corrupted Nornir Soul
+2400252|Daeva Renegade Assassin
+2400253|Daeva Renegade Ranger
+2400254|Daeva Renegade Fossa
+2400255|Ancient Uruthumheim Revenant
+2400256|Ruins Marauder Spider
+2400257|Blades Karnif
+2400260|Blades Tracker
+2400261|Blades Watcher
+2400262|Blades Bomber
+2400263|Ancient Ruins Apparatus
+2400267|Mind-Controlled Ancient Soldier
+2400268|Mind-Controlled Ancient Ranger
+2400270|Renegade Daeva Gladiator
+2400274|Deceiver Trid
+2400275|Ruins Corpse Cleaner
+2400277|Blades Ruins Explorer
+2400278|Blades Ruins Scout
+2400279|Draconute Ruins Tinkerer
+2400280|Draconute Ruins Ranger
+2400281|Midsize Fafnium
+2400301|Faded Stone Spirit
+2400302|Whirlwind Spirit
+2400303|Flame Spirit
+2400306|Water Mist Spirit
+2400307|Pink Gravi
+2400310|Corroded Soil Spirit
+2400311|Cursed Poison Blood
+2400312|Consumed Spirit Guardian
+2400313|Consumed Klaw
+2400319|Flame Rock Spider
+2400320|Unruly Slime
+2400324|Soft Breeze Spirit
+2400325|Burning Ember Spirit
+2400327|Sensitive Crasaur
+2400328|Angry Kalgolem
+2400329|Purifying Forest Magic Gravi
+2400333|Poison Blood Spider
+2400335|Blue Wave Kelpina
+2400336|Poison Blood Clot
+2400337|Forest Spirit
+2400338|Contaminated Wind Spiritstone
+2400339|Contaminated Earth Spiritstone
+2400340|Contaminated Fire Spiritstone
+2400341|Withered Branch Odyle Sparkie
+2400342|Large Leaf Gravi
+2400350|Mumu Watcher
+2400351|Mumu Worker
+2400352|Mumu Patrol
+2400353|High Overseer Nutah
+2400354|Draconute Sentinel
+2400355|Draconute Patrol
+2400356|Drakan Watcher
+2400358|Advisor Resana
+2400359|Drakan Guard Dog
+2400360|Drakan Guard
+2400361|Drakan Superior Warmage
+2400362|Sylphen
+2400363|Moss Crab
+2400364|Vigilant Oculazen
+2400370|Mumu Overseer
+2400374|Beach Starturtle
+2400376|Ursus
+2400377|Young Ursus
+2400379|Dratona Egg
+2400380|Dratona
+2400382|Drana Processing Maintenance Machine
+2400383|Enhanced Dratona
+2400384|Drakan Manager
+2400385|Varg Berserker
+2400386|Drakan Flying Scout
+2400388|Drana Extractor
+2400389|Drana Cultivator
+2400390|Escaped Mumu Worker
+2400391|Ferocious Lupyllini
+2400401|Blades Searcher
+2400402|Blades Warmage
+2400403|Blades Messenger
+2400404|Mutated Blades Guardian
+2400405|Marauder Brawler
+2400406|Marauder Watcher
+2400407|Marauder Warrior
+2400408|Marauder Ranger
+2400410|Soulless Archon Templar
+2400411|Soulless Archon Warrior
+2400412|Ferocious Cadaver Cleaner
+2400413|Soulless Corpse Gnat
+2400414|Tamed Beast
+2400415|Ruin Agrint
+2400416|Blades Sentinel
+2400417|Blades Sentry
+2400419|Special Operations Leader Linx
+2400424|Desecrator Newbold
+2400425|Specter Archon Axios
+2400451|Contaminated Shulak Worker
+2400452|Contaminated Shulak Miner
+2400453|Rampaging Shulak Sentinel
+2400455|Rampaging Shulak Cart Worker
+2400456|Giant Ore Insectoid
+2400457|Ore Insectoid Egg
+2400466|Fafnite Luminous Sparkie
+2400469|Luminous Cadaver Insectoid
+2400470|Ore Scorpion
+2400471|Blue Kalgolem
+2400473|Giant Ore Insectoid Adult
+2400474|Addicted Hardirun
+2400476|Faded Mutant Brute
+2400477|Faded Mutant
+2400478|Faded Chunk
+2400479|Faded Floater
+2400480|Faded Predator
+2400481|Addicted Mudthorn
+2400501|Blades Combatant
+2400502|Blades Camp Watcher
+2400503|Tamed Blades Beast
+2400504|Executioner Barthien
+2400505|Blades Elite Sentinel
+2400506|Blades Scout
+2400519|Starturtle
+2400520|Coastal Slink
+2400563|Black Claw Search Party Sentry
+2400564|Search Party Tayga
+2400567|Canyon Airon
+2400568|Baby Canyon Airon
+2400569|Sylphen Larva
+2400570|Gribade Mumu Warrior
+2400572|Gribade Mumu Sentry
+2400573|Gribade Mumu Overseer
+2400576|Black Claw Search Party Shaman
+2400577|Black Claw Search Party Searcher
+2400578|Golden Zaif
+2400579|Faded Zaif
+2400580|Black Claw Guard Troopers Searcher
+2400581|Black Claw Guard Troopers Shaman
+2400582|Black Claw Guard Troopers Sentry
+2400583|Guard Troopers Tayga
+2400584|Drakan Patrol Flag
+2400585|Drakan Patrol Scout
+2400586|Drakan Patrol Skirmisher
+2400587|Drakan Patrol Armed Beast
+2400588|Drakan Patrol Armed Soldier
+2400589|Drakan Patrol Supporter
+2400591|Drakan Patrol Watcher
+2400592|Drakan Patrol Observer
+2400593|Drakan Battalion Weapon Guruta
+2400601|Mumu Warden
+2400602|Black Claw Combatant
+2400603|Black Claw Sentinel
+2400604|Black Claw Healer
+2400605|Black Claw Manduri Fighter
+2400607|Veteran Shujakan
+2400608|Visionary Karuka
+2400609|Chief's Bodyguard
+2400610|Chief's Sentinel
+2400611|Tamed Tayga
+2400612|Duduka Worker
+2400613|Duduka Slinger
+2400615|Black Claw Manduri Scout
+2400617|Black Claw Manduri Combatant
+2400653|Lagta Brigade Watcher
+2400654|Lagta Brigade Bodyguard
+2400655|Lagta Brigade Guard Dog
+2400656|Lagta Brigade Guard
+2400657|Lagta Brigade Researcher
+2400658|Lagta Brigade Seeker
+2400659|Dark Shadow Vishwada
+2400701|Balaur Dispatch Sentinel
+2400702|Balaur Dispatch Supervisor
+2400703|Balaur Dispatch Combatant
+2400704|Balaur Dispatch Scout
+2400705|Balaur Dispatch Officer
+2400706|Balaur Dispatch Investigator
+2400707|Remnant of Subspace
+2400708|Black Spirit
+2400709|Sharp Shylak
+2400711|Oculazen
+2400712|Balaur Dispatch Messenger
+2400713|Soulless Destruction Archon
+2400715|Balaur Watchtower
+2400716|Balaur Dispatch Watcher
+2400731|Unstable Gravi
+2400732|Contaminated Fairy
+2400733|Unstable Fairy
+2400734|Faded Odyle Spirit
+2400735|Unstable Rafflesia
+2400736|Unstable Kailin
+2400737|Unstable Young Kailin
+2400738|Unstable Intermediate Water Spirit
+2400739|Unstable Superior Water Spirit
+2400742|Unstable Poison Blood Clot
+2400743|Unstable Poison Blood
+2400744|Unstable Ashen Spider
+2400745|Unstable Poison Blood Spider
+2400746|Poison Blood Gatherer
+2400748|Unstable Intermediate Fire Spirit
+2400749|Unstable Superior Fire Spirit
+2400750|Unstable Agrint
+2400751|Unstable Forest Guardian
+2400752|Unstable Lava Glob
+2400755|Coastal Moss Crab
+2400756|Unstable Withered Agrint
+2400800|Immortal Gartua
+2400801|Kerubar
+2400802|Kerubian
+2400803|Kerubiel
+2400804|Oditium
+2400809|Crasaur
+2400811|Zelophi
+2400814|Modified Lupyllini
+2400815|Immortal Fire Spirit Guardian
+2400816|Immortal Water Spirit Guardian
+2400817|Immortal Earth Spirit Guardian
+2400818|Immortal Wind Spirit Guardian
+2400821|Immortal Fire Spirit
+2400822|Immortal Water Spirit
+2400823|Immortal Earth Spirit
+2400824|Immortal Wind Spirit
+2400825|Island Agrint
+2400831|Kuru Worker
+2400832|Kuru Tinkerer
+2400833|Kuru Overseer
+2400834|Drana Mutant
+2400853|High Commander Lagta
+2400854|Soul Ruler Kashapa
+2400855|Silent Dartan
+2400905|Kailin
+2400906|Young Kailin
+2400909|Slink
+2400910|Young Slink
+2400912|Tog
+2400913|Young Tog
+2400919|Biruta Herbalist
+2400920|Biruta Wanderer
+2400921|Biruta Fighter
+2400936|Aberrant Tog
+2400941|Eternal Coradon
+2400944|Addicted Spider
+2400945|Lake Skyray
+2404100|Forest Sylphen
+2404101|Forest Sparkie
+2404102|Weak Forest Dratona
+2404103|Tunapre Slink
+2404104|Tunapre Airon
+2404105|Forest Brax
+2404106|Cliff Lupyllini
+2404107|Azrakar Karnif
+2404108|Azrakar Brigade Warrior
+2404109|Azrakar Brigade Ranger
+2404111|Azrakar Watcher
+2404112|Prison Compound Watcher
+2405005|Rubek Thieves Scout
+2406001|Plains Papis
+2406002|Melted Snowfield Spider
+2406003|Draconute Scout
+2406004|Balaur Communication Tower
+2406005|Dratona Laborer
+2406006|Draconute Shaman
+2406007|Draconute Defender
+2406008|Icecap Pachyron
+2406009|Soulless Priest
+2406010|Icecap Torba
+2406011|Docile Ice Fang Fossa
+2406012|Soulless Vigilante
+2406013|Dratona Guardian
+2406014|Decomposed Soulless Warrior
+2406015|Consumed Patamor Villager
+2406016|Midsize Fafnium
+2406017|Veil Jewel
+2406019|Icecap Tuka
+2406020|Snowfield Lagur
+2406021|Ice Fang Fossa
+2406022|Patamor Garrison Troopers Seeker
+2406024|Patamor Garrison Troopers Ranger
+2406025|Tracker Oculazen
+2406026|Frost Spirit
+2406027|Ridge Marauder Slayer
+2406028|Patamor Garrison Troopers Warrior
+2406029|Draconute Searcher
+2406030|Patamor Durgal
+2406031|Frost Frugon
+2406032|Ridge Marauder Sniper
+2406033|Draconute Assault Trooper
+2406034|Edgewalker Pargon
+2406035|Predator Colossus Balakh
+2406036|Frost Spider
+2406037|Frost Trogas
+2406038|Icecap Kailin
+2406039|Icecap Young Kailin
+2406040|Ridge Marauder Reaver
+2406041|Icecap Lake Ghula
+2406042|Ridge Marauder Twoblade Warrior
+2406043|Icecap Durgal
+2406044|Frost Armadon
+2406045|Mutant Agrint
+2406046|Icecap Spider Insectoid
+2406047|Icecap Withered Agrint
+2406048|Snow Kabloom
+2406051|Soulless Snowfield Templar
+2406052|Soulless Snowfield Gladiator
+2406054|Frost Drakan Assault Trooper
+2406055|Frost Drakan Ranger
+2406056|Frost Drakan Watcher
+2406057|Snowfield Zaif
+2406058|Baby Snowfield Zaif
+2406059|Snowfield Stone Spirit
+2406060|Snowfield Drakan Watcher
+2406061|Snowfield Drakan Probe
+2406062|Snowfield Drakan Guard Dog
+2406063|Fate Archon Hunter
+2406064|Fate Archon Priest
+2406065|Fate Archon Berserker
+2406066|Fate Archon Pursuer
+2406067|Fate Archon Executioner
+2406068|Fate Archon Decapitator
+2406069|Snowfield Torba
+2406070|Balaur Skirmish Tower
+2406071|Crimson Blizzard Renulf
+2406072|Snowfield Trogas
+2406073|Snowfield Drakan Magic Supporter
+2406078|Glacial Breath Lamphu
+2406079|Glacial Crystal Lamphu
+2406080|Executed Archon Warrior
+2406081|Executed Archon Ranger
+2406082|Mad Snowfield Daeva
+2406083|Snowfield Debry
+2406084|Snowfield Kalgolem
+2406085|Snowfield Lamphu
+2406086|Snowfield Frugon
+2406087|Snowfield Corpse Gnat
+2406088|Snowfield Ghost
+2406089|Frozen Lake Ghula
+2406090|Lost Snowfield Specter
+2406091|Snowfield Tuka
+2406092|Snowfield Floofy
+2406093|Frostarmor Harkhan
+2406094|Azure Tear Glacia
+2406095|Snowfield Durgal
+2406101|Iralcig Nagarant Guardian Warrior
+2406102|Iralcig Naga Priest
+2406103|Fate Archon Guard
+2406104|Fate Archon Archpriest
+2406105|Fate Archon Brawler
+2406107|Kurpak Krall Warrior
+2406108|Kurpak Krall Striker
+2406109|Kurpak Krall Healer
+2406110|Kurpak Krall Assault Trooper
+2406111|Lava Barghest
+2406112|Fate Archon Tracker
+2406114|Fate Archon Search Party Member
+2406115|Fate Archon Battle Sorcerer
+2406117|Archon Karnif
+2406119|Lava Kindling Lamphu
+2406120|Highland Lupyllini
+2406121|Iralcig North Sea Moss Crab
+2406122|Iralcig North Sea Starturtle
+2406123|Crimson Armadon
+2406124|Lava-Maned Kailin
+2406125|Highland Lava Pokus
+2406127|Seething Lava Barghest
+2406129|Wings of Hellfire Fios
+2406131|Lava Heart Batu
+2406132|Elite Inquisitor Verant
+2406133|Iralcig Small Latoha
+2406134|Iralcig Swift Latoha
+2406135|Iralcig Magic Latoha
+2406136|Ashpile Kalgolem
+2406138|Iralcig Cadaver Cleaner
+2406139|Ashpile Basilisk
+2406140|Ashpile Driznak
+2406151|Lava-holder Basilisk
+2406152|Enraged Fire Spirit
+2406153|Enraged Fire Spirit Guardian
+2406154|Lava Slime
+2406155|Muspel Lavafiend
+2406156|Unruly Fire Spirit
+2406157|Unruly Fire Spirit Guardian
+2406159|Ashpile Forester
+2406160|Lava Starturtle
+2406161|Lava Durgal
+2406162|Ashpile Lupyllini
+2406163|Twisted Rotan
+2406164|Lava Stone Spirit
+2406165|Kurpak Krall's Shackles
+2406166|Lava Gravarax
+2406168|Kurpak Krall's Suppressors
+2406170|Firebreath Barghest
+2406171|Lava Bloom
+2406172|Giant Lava Bloom
+2406173|Lava Breath Lamphu
+2406174|Kurpak Krall Enforcer
+2406175|Kurpak Krall Tracker
+2406176|Kurpak Krall Supporter
+2406177|Kurpak Krall Scout
+2406178|Volcano Spider
+2406179|Lava Zirka
+2406180|Baby Lava Zirka
+2406181|Mad Watcher Bulagan
+2406182|Vulcanarch Grymnir
+2406351|Cliff Pachyron
+2406352|Ashpile Durgal
+2406353|Obsidian Driznak
+2406354|Canyon Lava Pokus
+2406355|Lava Spider
+2406356|Volcanic Ash Kalgolem
+2406990|Third Unit Captain Minasara
+2406991|Deputy Commander Sarvakha
+2590149|Servant of the Jewel
+2600001|Abyss Swarm
+2600002|Abyss Klaw
+2600003|Abyss Rusty Rotan
+2600004|Abyss Karnif
+2600005|Abyss Krall Searcher
+2600006|Abyss Krall Ranger
+2600007|Abyss Krall Search Party Captain
+2600008|Abyss Corrupted Warrior
+2600009|Abyss Specter
+2600011|Abyss Aberrant Swarn
+2600012|Abyss Aberrant Klaw
+2600013|Abyss Old Blade Rotan
+2600014|Abyss Search Party Karnif
+2600015|Abyss Krall Scout
+2600016|Abyss Krall Search Party Ranger
+2600018|Abyss Consumed Warrior
+2600019|Abyss Undying Guard
+2600021|Abyss Swarm Mutant
+2600022|Abyss Swarm Colony
+2600023|Abyss Sulfur Slime
+2600024|Abyss Sulfur Skama
+2600025|Abyss Sulfur Cannibal Plant
+2600026|Withered Sulfur Agrint
+2600027|Sulfur Agrint
+2600028|Thin Sulfur Agrint
+2600029|Abyss Klaw Mutant
+2600030|Abyss Draconute Combatant
+2600031|Abyss Draconute Sniper
+2600032|Abyss Draconute Warrior
+2600036|Abyss Nagarant Brawler
+2600038|Abyss Draconute Superior Combatant
+2600039|Abyss Draconute Superior Sniper
+2600040|Abyss Draconute Captain
+2600041|Abyss Nagarant Warrior
+2600042|Abyss Naga Dark Mage
+2600043|Abyss Drakan Strike Force Member
+2600044|Abyss Drakan Strike Force Captain
+2600045|Abyss Red Mutated Insectoid
+2600046|Abyss Odyle Mutated Insectoid
+2600047|Abyss Young Slink
+2600048|Abyss Slink
+2600049|Abyss Nasty Nepenthes
+2600050|Abyss Zelophi
+2600051|Abyssal Kalgolem
+2600052|Abyss Drakan Scout Beast
+2600053|Abyss Drakan Combatant
+2600054|Abyss Drakan Sniper
+2600055|Abyss Drakan Officer
+2600056|Abyss Rock Spirit
+2600059|Abyss Drakan Scout
+2600060|Abyss Drakan Searcher
+2600061|Abyss Coradon
+2600062|Abyss Drakan Brawler
+2600063|Abyss Drakan Striker
+2600064|Abyss Drakan Magic Instructor
+2600065|Abyss Drakan Chief
+2600066|Old Tree Spirit Warrior
+2600069|Abyss Corrupted Spirit
+2600070|Root Kalgolem
+2600071|Root Agrint
+2600072|Abyss Everlasting Combatant
+2600073|Abyss Everlasting Sniper
+2600074|Abyss Elite Drakan
+2600075|Abyss Superior Drakan
+2600076|Abyss Elite Priest
+2600077|Abyss Elite Officer
+2600078|Dimensional Core
+2600084|Guardian Lord Nahma
+2600089|Watcher Kaira
+2600091|Western Camp Skyway Guardian
+2600092|Eastern Camp Skyway Guardian
+2600096|Executor Tamasa
+2600097|Executor Argo
+2600098|Executor Kaira
+2600401|Abyss Swarm
+2600402|Abyss Klaw
+2600403|Abyss Silver Blade Rotan
+2600404|Abyss Search Party Karnif
+2600405|Abyss Drakan Scout
+2600406|Abyss Krall Ranger
+2600407|Abyss Drakan Searcher
+2600408|Abyss Corrupted Warrior
+2600409|Abyss Undying Guard
+2600422|Abyss Swarm Colony
+2600423|Abyss Sulfur Slime
+2600424|Abyss Sulfur Skama
+2600425|Abyss Sulfur Cannibal Plant
+2600426|Abyss Marsh Targon
+2600427|Sulfur Agrint
+2600428|Thin Sulfur Agrint
+2600429|Abyss Mutated Klaw
+2600430|Abyss Drana Mutant
+2600431|Abyss Draconute Sniper
+2600432|Abyss Giant Mutant
+2600436|Abyss Nagarant Brawler
+2600438|Abyssal Ancient Warrior
+2600439|Abyssal Ancient Destroyer
+2600440|Abyssal Mutated Ancient Destroyer
+2600442|Abyss Naga Dark Mage
+2600443|Abyss Drakan Strike Force Member
+2600444|Abyss Drakan Strike Force Captain
+2600446|Abyss Odyle Mutated Insectoid
+2600447|Abyss Young Slink
+2600448|Abyss Slink
+2600449|Abyss Nasty Nepenthes
+2600450|Abyss Zelophi
+2600451|Abyss Blue Kalgolem
+2600452|Tamed Zaif
+2600453|Varg Warrior
+2600454|Enraged Forest Guardian
+2600455|Varg Berserker
+2600461|Abyss Eternal Coradon
+2600462|Abyss Drakan Brawler
+2600463|Soulless Daeva Gladiator
+2600464|Abyssal Ancient Revenant
+2600465|Soulless Daeva Elite Soldier
+2600466|Spirit King's Bodyguard Warrior
+2600469|Abyss Corrupted Spirit
+2600470|Abyss Kalgolem
+2600471|Abyss Agrint
+2600472|Abyss Everlasting Combatant
+2600474|Fragment Guardian Shieldbearer
+2600475|Fragment Guardian Elite Duelist
+2600477|Fragment Guardian Elite Shieldbearer
+2600479|Enraged Guardian Lord Nahma
+2600516|Dimensional Core
+2600520|Executioner Dramos
+2600521|Turncoat Ducal
+2600522|Ravager Marakha
+2600601|Abyss Swarm
+2600602|Abyss Klaw
+2600603|Abyss Rusty Rotan
+2600605|Chandala Krall Karnif
+2600608|Chandala Drakan Scout
+2600610|Chandala Krall Ranger
+2600612|Chandala Drakan Assault Trooper
+2600613|Renegade Daeva
+2600616|Undying Guard
+2600645|Makarah Krall Karnif
+2600648|Makarah Drakan Scout
+2600650|Makarah Krall Ranger
+2600652|Makarah Drakan Assault Trooper
+2600682|Abyss Swarm Colony
+2600683|Abyss Drana Slime
+2600684|Abyss Drana Skama
+2600685|Abyss Drana Cannibal Plant
+2600686|Abyss Drana Mutant
+2600687|Abyss Drana Greedwillow
+2600688|Abyss Mutated Klaw
+2600690|Unavarun Draconute Sniper
+2600691|Abyss Drana Giant Mutant
+2600692|Unavarun Nagarant Praetorian
+2600701|Latesran Southern Skyway Guardian
+2600702|Latesran Northern Skyway Guardian

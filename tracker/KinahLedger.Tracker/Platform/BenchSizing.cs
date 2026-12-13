@@ -174,6 +174,49 @@ public static class BenchSizing
         return same ? 0 : 1;
     }
 
+    /// <summary>
+    /// "bench --enemies --frames &lt;dir&gt; [--every K] [--max N]": what the screen's enemy reading costs on real game frames,
+    /// and what is left of it while the game's data names the enemies (TrackerSession.Enemies.cs): the target band with both
+    /// reads against the brightness read alone (each read fresh, no unchanged-cut reuse), and the nameplates' search. No
+    /// game, no capture (a capture of the band and of the whole frame comes on top live). Medians over the frames.
+    /// </summary>
+    public static int Enemies(Dictionary<string, string> o)
+    {
+        if (!o.TryGetValue("frames", out var dir) || !Directory.Exists(dir)) { Console.WriteLine("bench --enemies --frames <dir of game frames> [--every K] [--max N]"); return 2; }
+        int every = int.TryParse(o.GetValueOrDefault("every"), out var ev) ? Math.Max(1, ev) : 1, max = int.TryParse(o.GetValueOrDefault("max"), out var mx) ? mx : 60;
+        var files = Directory.EnumerateFiles(dir).Where(IsPicture).OrderBy(x => x).Where((_, i) => i % every == 0).Take(max).ToList();
+        var both = new List<double>(); var bright = new List<double>(); var plates = new List<double>();
+        var settle = new TargetReader(); double? f = null;
+        int named = 0, i0 = 0;
+        foreach (var file in files)
+        {
+            using var frame = Load(file);
+            var strip = TargetReader.Strip(new Rectangle(0, 0, frame.Width, frame.Height));
+            using var band = frame.Clone(strip, PixelFormat.Format32bppArgb);
+            if (f == null) { for (int i = 0; i < 3; i++) Run(() => settle.ReadStripAsync(band, strip.Location, true)); f = settle.Factor; }
+            // interleaved, the order swapped each frame, each read on a reader of its own (no cut kept from before)
+            double tb = 0, tr = 0; List<OcrLineBox>? lb = null;
+            for (int k = 0; k < 2; k++)
+            {
+                bool namesFirst = (i0 + k) % 2 == 0;
+                var sw = Stopwatch.StartNew();
+                var l = Run(() => new TargetReader().ReadStripAsync(band, strip.Location, true, f, names: namesFirst));
+                sw.Stop();
+                if (namesFirst) { tb = sw.Elapsed.TotalMilliseconds; lb = l; } else tr = sw.Elapsed.TotalMilliseconds;
+            }
+            i0++;
+            both.Add(tb); bright.Add(tr);
+            if (lb != null && TargetReader.FindName(lb.Select(l => (l.Box.Top, l.Text)), out _) != null) named++;
+            var sp = Stopwatch.StartNew(); Run(() => Nameplates.ReadAsync(frame)); sp.Stop(); plates.Add(sp.Elapsed.TotalMilliseconds);
+        }
+        static double Med(List<double> x) { var s = x.OrderBy(v => v).ToList(); return s.Count == 0 ? 0 : s[s.Count / 2]; }
+        Console.WriteLine($"bench --enemies: {files.Count} frames from {dir} (band read at {f:0.##}x; an enemy named on {named})");
+        Console.WriteLine($"  target band, both reads (the screen names the enemies):   median {Med(both):0.0} ms, mean {both.DefaultIfEmpty().Average():0.0} ms");
+        Console.WriteLine($"  target band, brightness read only (the game names them): median {Med(bright):0.0} ms, mean {bright.DefaultIfEmpty().Average():0.0} ms");
+        Console.WriteLine($"  nameplates (bars and names; not read while the game names them): median {Med(plates):0.0} ms, mean {plates.DefaultIfEmpty().Average():0.0} ms");
+        return 0;
+    }
+
     static bool IsPicture(string f) => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase);
     static Bitmap Load(string f) => Run(() => ScreenReader.LoadAsync(f));
     static T Run<T>(Func<Task<T>> f) => Task.Run(f).GetAwaiter().GetResult();

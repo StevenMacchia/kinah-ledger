@@ -31,7 +31,7 @@ public sealed partial class TrackerSession
     IReadOnlyCollection<string> Fighting()
     {
         if (ZoneLocator.KindOf(Zone) != null) return Array.Empty<string>();
-        var list = Engaged.ToList();
+        var list = Engaged.Concat(GameEnemiesNow(DateTime.UtcNow)).ToList();
         if (Target.Name is { } tn && (DateTime.UtcNow - Target.NameAt).TotalSeconds <= 15) list.Add(tn);
         return list.Distinct().ToList();
     }
@@ -70,7 +70,7 @@ public sealed partial class TrackerSession
         }
         _recentTargets.RemoveAll(x => (now - x.At).TotalSeconds > RecentTargetSeconds || (x.At - now).TotalSeconds > 5);
         if (_recentTargets.Count > 4) _recentTargets.RemoveRange(0, _recentTargets.Count - 4);
-        var enemies = _recentTargets.Select(x => x.Name).Concat(Engaged).Distinct(StringComparer.Ordinal).ToList();
+        var enemies = _recentTargets.Select(x => x.Name).Concat(Engaged).Concat(GameEnemiesNow(now)).Distinct(StringComparer.Ordinal).ToList();
         bool outdoors = ZoneLocator.KindOf(Zone) == null && !InRun;
         var book = LootBook.Current;
         var ctx = new NameContext { Closed = outdoors && enemies.Any(book.Knows) };
@@ -517,7 +517,7 @@ public sealed partial class TrackerSession
         // the playing character's name, for its own Force-loot lines printed with it
         _parser.OwnName = () => Characters.Current is { NameRead: true } me ? me.Name : null;
         _parser.Likely = () => Engine.ItemRows().Select(r => r.Name)
-            .Concat(new[] { Target.Name }.Concat(Engaged).Where(e => e != null).Distinct().SelectMany(e => LootBook.Current.TableOf(e!).Select(x => x.Item))).ToList();
+            .Concat(new[] { Target.Name }.Concat(Engaged).Concat(GameEnemiesNow(DateTime.UtcNow)).Where(e => e != null).Distinct().SelectMany(e => LootBook.Current.TableOf(e!).Select(x => x.Item))).ToList();
         _parser.Fighting = Fighting;
         _parser.Rare = IsRare;
         // a misread settled by the candidate sets of the moment, and refused when it fits none of them (brief item 1)
@@ -995,7 +995,8 @@ public sealed partial class TrackerSession
                     PacketsDue();
                     Times.Time("grid", RewardShot);
                     if (!off.Off("reward_grid") && Runs("reward_grid")) await Times.Time("grid", RewardGridDue);
-                    if (!off.Off("nameplates") && Runs("nameplates")) await Times.Time("nameplates", PlatesDue);
+                    // not while the game's data names the enemies here (TrackerSession.Enemies.cs)
+                    if (!off.Off("nameplates") && Runs("nameplates") && !GameNamesEnemies(DateTime.UtcNow)) await Times.Time("nameplates", PlatesDue);
                     if (Runs("header")) await Times.Time("header", HeaderDue);
                     Times.Time("anchors", AnchorsDue);
                     LivePass((DateTime.UtcNow - p0).TotalMilliseconds, backup);
@@ -1341,8 +1342,10 @@ public sealed partial class TrackerSession
     /// <summary>One pickup counted everywhere it goes: the run, the window, the crafting part, the balance check, listeners.</summary>
     void Commit(GameEvent ev)
     {
+        ChatKinaSeen(ev);   // the pet crystal line after a Kina line is that kill's (TrackerSession.Enemies.cs)
         // Kinah, bound Kinah and Abyss Points come from the game's own messages while the packets count them (TrackerSession.Packets.cs)
         if (PacketsHave(ev)) return;
+        ev = KillLine(ev);
         ev = KillPaid(ev);
         // counted where it belongs, and stamped with where that was (the activity: a run, farming, a reward screen)
         Feed(ev, Count(ev));
@@ -1447,7 +1450,7 @@ public sealed partial class TrackerSession
         // a read that lined up (or the first, or the same again): the chat is read up to here
         if (_tracker.Unaligned == unaligned && _tracker.Empty == emptyBefore && !_tracker.LastPanel) _chatLinedAt = now;
         // the enemy on the target bar, as last read, goes with this read's events (Kinah by enemy, a best guess)
-        if (fresh.Count > 0) { Engine.SetTarget(Target.Name, Target.NameAt); Secondary?.SetTarget(Target.Name, Target.NameAt); foreach (var v in Views()) v.SetTarget(Target.Name, Target.NameAt); }
+        if (fresh.Count > 0) ScreenTargetToEngines(now);   // not while the game's data names the enemies (TrackerSession.Enemies.cs)
         // parsed as one batch: a payment line claims the Kinah lines just before it in the same read
         // a Daeva Pass, shop or reward window open in the band: what lands now is a reward, not farming
         // a reward screen open turns what lands into rewards, except inside an event or expedition: there everything is the
@@ -2046,6 +2049,30 @@ public sealed partial class TrackerSession
     string? _headerSaid;
     DateTime _headerAt = DateTime.MinValue;
 
+    // the event the game's own messages said the player is in (a part of it opened, not closed yet), on this connection
+    bool _eventHeard;
+    int _eventHeardConn = -1;
+
+    /// <summary>
+    /// True while the game's own messages told the event the player is in on this connection (its part opened and hasn't
+    /// closed): the run starts, is named and ends from them (InstanceLog.GameSaid), so the header under the minimap isn't
+    /// read. A new connection, the part closing, or the game reader stopping reads it again.
+    /// </summary>
+    internal bool HeaderFromGame => _eventHeard && GameReaderLive(p => p.Connection == _eventHeardConn);
+
+    /// <summary>One of the game's event messages: whether it says the player is in a listed event now (HeaderFromGame).</summary>
+    void EventHeard(KinahLedger.Packets.AreaEvent area, KinahLedger.Packets.PacketReader p)
+    {
+        var name = area.Label.Length > 0 ? ZoneLocator.MatchEvent(area.Label) ?? area.Label : "";
+        var fam = name.Length > 0 ? ZoneLocator.FamilyOf(name) : "";
+        // named as closely as the header would: the event itself, not only its family (the header names a Festival's game)
+        if (area.What is KinahLedger.Packets.AreaEvent.Kind.Phase or KinahLedger.Packets.AreaEvent.Kind.Over && name.Length > 0 && ZoneLocator.KindOf(name) == "Event"
+            && (fam.Length == 0 || !string.Equals(fam, name, StringComparison.OrdinalIgnoreCase)))
+        { _eventHeard = true; _eventHeardConn = p.Connection; }
+        // a part getting ready that closes as the event begins is no leaving (InstanceLog.GameSaid)
+        else if (area.What == KinahLedger.Packets.AreaEvent.Kind.Closed && (area.ServerMoved || area.Phase != KinahLedger.Packets.AreaEvent.Stage.Preparing)) _eventHeard = false;
+    }
+
     /// <summary>
     /// The event header, every 3 s while an event is open or the chat says one is starting, and every 5 s while the zone
     /// is unknown; never while a reward screen is open (the Festival Shop lists the games) and never otherwise in the open
@@ -2054,7 +2081,7 @@ public sealed partial class TrackerSession
     async Task HeaderDue()
     {
         var now = DateTime.UtcNow;
-        if (GameRect is not { } g || Target.RewardOpen(now)) return;
+        if (GameRect is not { } g || Target.RewardOpen(now) || HeaderFromGame) return;
         bool inEvent = Instances.Current is { Kind: "Event", Leaving: false };
         bool due = inEvent || Instances.Pending != null ? (now - _headerAt).TotalSeconds >= 3 : Zone == SessionEngine.UnknownZone && (now - _headerAt).TotalSeconds >= 5;
         if (!due) return;
@@ -2169,6 +2196,8 @@ public sealed partial class TrackerSession
     // the reward table's Kina, for the chat line that may print the same amount after it
     readonly List<(DateTime At, long Amount)> _gridKina = new();
 
+    bool _gridSkipNoted;
+
     async Task RewardGridDue()
     {
         try
@@ -2176,6 +2205,14 @@ public sealed partial class TrackerSession
             var now = DateTime.UtcNow;
             if (GameRect is not { } g || ZoneLocator.KindOf(Zone) is not ("Expedition" or "Event")) { _gridDone = false; FlushEventCards(now, "the event was left"); return; }
             if ((now - _gridAt).TotalSeconds < 1) return;
+            // an event run whose rewards came in the game's own item data: its reward cards are not read (the run takes the
+            // game's rewards in place of the picture's slots, InstanceLog.UseGameLocked), nor the band over them
+            if (ZoneLocator.KindOf(Zone) == "Event" && Instances.EventPaidByGame && GameReaderLive(p => p.ReadsItemsAt(now)))
+            {
+                if (!_gridSkipNoted) { _gridSkipNoted = true; CrashLog.Note("event reward screen: not read (the run's rewards came in the game's own item data)"); }
+                return;
+            }
+            _gridSkipNoted = false;
             _gridAt = now;
             if (Cover(g) is { } cover && !cover.StartsWith("Kinah Ledger")) return;
             using var frame = ScreenReader.Capture(g);
@@ -3510,7 +3547,7 @@ public sealed partial class TrackerSession
         // the minutes when the quest counter moved: what the game counted against what the tracker counted, for the meter
         if (_questSteps > 0 && kills >= _auditKills) { QuestKillsGame += _questSteps; QuestKillsCounted += kills - _auditKills; }
         if (_passes > 0)
-            CrashLog.Note($"audit: last {(now - _auditAt).TotalSeconds:0} s · kills counted +{kills - _auditKills} · quest counter +{_questSteps} · from the loot list +{_cross.Added - _auditAdded} · chat repeats skipped {_cross.Duplicates - _auditDups} · Kinah counter agreed {_balanceCheck.Agreed}×, over {_balanceCheck.Over:N0}, under {_balanceCheck.Under:N0} so far · {PassTimes.AuditPart(_passes, _passMs, Times)}{(_idlePasses > 0 ? $", {_idlePasses} of them idle (the scene alone: nothing on screen to pick up)" : "")}{(_screenBackup ? ", the screen as the game reader's backup" : "")} · names settled by colour {_parser.ColourPicks}, by loot table {_parser.TablePicks}, guesses no table backs {_parser.HeldUnlisted}, by a candidate set {_parser.ContextPicks}, refused as on no nearby table {_parser.Refused + _cross.Refused}, loot list rows named by icon {IconNamed} · chat read at {_reader?.Factor ?? 0:0.##}x{sameNote} · {AccuracyScore.AuditClause(AccuracySummary())}");
+            CrashLog.Note($"audit: last {(now - _auditAt).TotalSeconds:0} s · kills counted +{kills - _auditKills} · quest counter +{_questSteps} · from the loot list +{_cross.Added - _auditAdded} · chat repeats skipped {_cross.Duplicates - _auditDups} · Kinah counter agreed {_balanceCheck.Agreed}×, over {_balanceCheck.Over:N0}, under {_balanceCheck.Under:N0} so far · {PassTimes.AuditPart(_passes, _passMs, Times)}{(_idlePasses > 0 ? $", {_idlePasses} of them idle (the scene alone: nothing on screen to pick up)" : "")}{(_screenBackup ? ", the screen as the game reader's backup" : "")}{GameEnemiesAudit()} · names settled by colour {_parser.ColourPicks}, by loot table {_parser.TablePicks}, guesses no table backs {_parser.HeldUnlisted}, by a candidate set {_parser.ContextPicks}, refused as on no nearby table {_parser.Refused + _cross.Refused}, loot list rows named by icon {IconNamed} · chat read at {_reader?.Factor ?? 0:0.##}x{sameNote} · {AccuracyScore.AuditClause(AccuracySummary())}");
         _auditAt = now; _auditKills = kills; _questSteps = 0; _passes = 0; _passMs = 0; _idlePasses = 0; Times.Reset(); _auditAdded = _cross.Added; _auditDups = _cross.Duplicates;
     }
 
@@ -3793,7 +3830,7 @@ public sealed partial class TrackerSession
     void NoteScreenNames(DateTime now)
     {
         var nr = NotRow;
-        foreach (var e in Engaged) nr.See(e, now, LootNotRow.Plate);
+        foreach (var e in Engaged.Concat(GameEnemiesNow(now))) nr.See(e, now, LootNotRow.Plate);
         if (Target.Name is { } tn && (DateTime.UtcNow - Target.NameAt).TotalSeconds <= LootNotRow.NameSeconds) nr.See(tn, now, LootNotRow.Plate);
         if (Target.Unlisted.Count(char.IsLetter) >= 8 && (DateTime.UtcNow - Target.UnlistedAt).TotalSeconds <= LootNotRow.NameSeconds) nr.See(Target.Unlisted, now, LootNotRow.Plate);
         if (Zone is { } z && z != SessionEngine.UnknownZone) nr.See(z, now, LootNotRow.Zone);
@@ -3962,7 +3999,7 @@ public sealed partial class TrackerSession
             _batch = add.Count;
             bool reward = Target.RewardOpen(now);
             foreach (var e in new[] { Engine, Secondary, CraftView }.Concat(Views())) e?.SetCraftWindow(Target.CraftAt);
-            Engine.SetTarget(Target.Name, Target.NameAt); Secondary?.SetTarget(Target.Name, Target.NameAt); foreach (var v in Views()) v.SetTarget(Target.Name, Target.NameAt);
+            ScreenTargetToEngines(now);
             foreach (var p0 in add)
             {
                 var parsed = p0 with { Via = "loot list" };
@@ -4301,6 +4338,16 @@ public sealed partial class TrackerSession
     /// <summary>Gathers the bar finished, ok and failed, since the start (the panel's own count).</summary>
     public int GatherBarOk { get; private set; }
     public int GatherBarFailed { get; private set; }
+    /// <summary>Gathering attempts counted toward the game's daily limit (GatherDay) since the session started, for replay's totals.</summary>
+    public int GatherDayAdds { get; private set; }
+
+    /// <summary>One gathering attempt toward the game's daily limit. Only attempts on the live clock count: a replay's times are the recording's.</summary>
+    void GatherDayAdd(DateTime at)
+    {
+        GatherDayAdds++;
+        var utc = at.ToUniversalTime();
+        if (Math.Abs((utc - DateTime.UtcNow).TotalMinutes) < 10) GatherDay.Add(Server, utc);
+    }
 
     // ---- the loot list band: the gathering panel, and rows that change in place ----
     DateTime _gatherPanelNoted = DateTime.MinValue;
@@ -4406,7 +4453,7 @@ public sealed partial class TrackerSession
             {
                 // a gathering bar waiting for its bars to stop when the panel went: scored as it stood (the crafting panel's is
                 // flushed in PanelLook)
-                if (!_panelIsCraft && Runs("gather_bar") && _gatherBar.Flush(now) is { } gf) GatherBarRace(now, gf.Ok, gf.Combo, "the panel went with a bar full");
+                if (!_panelIsCraft && Runs("gather_bar") && !GatherBarOff(now) && _gatherBar.Flush(now) is { } gf) GatherBarRace(now, gf.Ok, gf.Combo, "the panel went with a bar full");
                 // a loading screen, a reward, shop or event window, death or a cutscene ends a queue at once
                 PanelLook(now, false, false, null, sceneLeft: Scene.Current is KinahLedger.Session.Scene.Loading or KinahLedger.Session.Scene.Reward or KinahLedger.Session.Scene.Market
                     or KinahLedger.Session.Scene.EventCards or KinahLedger.Session.Scene.Death or KinahLedger.Session.Scene.Cutscene);
@@ -5010,7 +5057,7 @@ public sealed partial class TrackerSession
     /// </summary>
     internal void PanelBars(DateTime now, bool ok, bool combo)
     {
-        if (!_panelIsCraft) { if (Runs("gather_bar")) GatherBarRace(now, ok, combo, "as traced"); return; }
+        if (!_panelIsCraft) { if (Runs("gather_bar") && !GatherBarOff(now)) GatherBarRace(now, ok, combo, "as traced"); return; }
         if (!Runs("craft_panel")) return;
         CraftingPass(now);
         CraftBarRace(now, ok, combo, "as traced");
@@ -5076,14 +5123,27 @@ public sealed partial class TrackerSession
     /// <summary>Whether the panel is crafting now (replay asks, to do a crafting pass's part for a "panel" read).</summary>
     internal bool PanelCrafting => _panelUp && _panelIsCraft;
 
+    /// <summary>
+    /// True while the gathering bar isn't read: the game's data counts the gathering attempts (GatherResult, DrainGathers)
+    /// and the items they give, so the bar's race adds nothing; the chat's result and failure lines stay the agreement
+    /// check's witnesses. When either stops, the bar is read again from the next pass. One log line at each switch.
+    /// </summary>
+    bool GatherBarOff(DateTime now)
+    {
+        bool off = GameReaderLive(p => p.ReadsGathers) && Packets is { } p && p.CountingGathers(now) && p.CountingItems(now);
+        if (off != _gatherBarOff) { _gatherBarOff = off; CrashLog.Note(off ? "gathering bar: not read (the game reader counts gathering)" : "gathering bar: read again"); _gatherBar.Flush(now); }
+        return off;
+    }
+    bool _gatherBarOff;
+
     void GatherBarRace(DateTime now, bool ok, bool combo, string bars)
     {
         _gatherRaces.Add((now, ok)); if (_gatherRaces.Count > 50) _gatherRaces.RemoveAt(0);
         if (ok) GatherBarOk++; else GatherBarFailed++;
         // the game's daily limit counts every attempt (patch notes 2026-10-28: "the number of times players can gather"), a failed one
         // too: nothing says a failed gather is free. Only races on the live clock count: a replay's times are the recording's.
-        var nowUtc = now.ToUniversalTime();
-        if (Math.Abs((nowUtc - DateTime.UtcNow).TotalMinutes) < 10) GatherDay.Add(Server, nowUtc);
+        // While the game's data counts gathering, each attempt it tells is the count (DrainGathers) and the race isn't.
+        if (Packets?.CountingGathers(now) != true) GatherDayAdd(now);
         CrashLog.Note($"gathering bar: {(combo ? "upgrade roll " : "")}{(ok ? "success" : "fail")} ({bars})");
         GatherOutcome(now, ok, combo);
     }
@@ -5123,7 +5183,7 @@ public sealed partial class TrackerSession
         {
             if (!_panelIsCraft)
             {
-                if (!Runs("gather_bar")) return Task.CompletedTask;
+                if (!Runs("gather_bar") || GatherBarOff(now)) return Task.CompletedTask;
                 // a node being gathered: its bar's outcome, for the audit (a stopped gather's bar never fills: no outcome)
                 if (_gatherBar.Feed(now, s) is { } go) GatherBarRace(now, go.Ok, go.Combo, $"success bar {s.Success:P0}, fail bar {s.Fail:P0}");
                 return Task.CompletedTask;
@@ -5184,7 +5244,8 @@ public sealed partial class TrackerSession
             // Only when no enemy has been read for a minute does the window ask to drag it aside.
             if (cover == null || own)
             {
-                await Target.TickAsync(g);
+                // while the game's data names the enemies, the band is read for window titles only (TrackerSession.Enemies.cs)
+                await Target.TickAsync(g, names: !GameNamesEnemies(DateTime.UtcNow));
                 // another target: the next loot list capture is recognized whatever its pixels (ocr.list_skip_same)
                 if (Target.Name != _targetSeen) { _targetSeen = Target.Name; ScreenChanged(DateTime.UtcNow); }
                 BossTick(DateTime.UtcNow);

@@ -231,7 +231,12 @@ public sealed partial class TargetReader
     public string? Name { get; private set; }
     public DateTime NameAt { get; private set; }
 
-    public async Task TickAsync(Rectangle game)
+    /// <summary>
+    /// One look at the band. <paramref name="names"/> false (the game's data names the enemies): the name-colour read, which
+    /// is there for gold enemy names, is left out, and only the brightness read runs, for the reward, shop and crafting
+    /// windows' titles (white text); enemy names it happens to read still count as before.
+    /// </summary>
+    public async Task TickAsync(Rectangle game, bool names = true)
     {
         var strip = Strip(game);
         using var raw = ScreenReader.Capture(strip);
@@ -245,7 +250,7 @@ public sealed partial class TargetReader
             return;
         }
         _hash = h;
-        var lines = await ReadStripAsync(raw, strip.Location, KinahLedger.Update.RemoteConfig.Current.TargetSized);
+        var lines = await ReadStripAsync(raw, strip.Location, KinahLedger.Update.RemoteConfig.Current.TargetSized, names: names);
         Reads++;
         bool was = _craftSeen;
         _craftSeen = lines.Any(l => IsCraftTab(l.Text));
@@ -316,16 +321,17 @@ public sealed partial class TargetReader
     /// brightness read has no contrast) and the brightness read (names drawn in white, reward titles, the crafting tabs).
     /// <paramref name="sized"/> false: the whole band, 3x, both reads, as before 2026-10-24.
     /// </summary>
-    public async Task<List<OcrLineBox>> ReadStripAsync(Bitmap raw, Point origin, bool sized, double? factor = null)
+    public async Task<List<OcrLineBox>> ReadStripAsync(Bitmap raw, Point origin, bool sized, double? factor = null, bool names = true)
     {
-        using var gold = ScreenReader.NameMask(raw);
         if (!sized)
         {
-            LastPixels = 2L * raw.Width * raw.Height;
-            var all = await ScreenReader.ReadBoxesAsync(gold, origin, 3);
+            LastPixels = (names ? 2L : 1L) * raw.Width * raw.Height;
+            var all = new List<OcrLineBox>();
+            if (names) { using var g0 = ScreenReader.NameMask(raw); all.AddRange(await ScreenReader.ReadBoxesAsync(g0, origin, 3)); }
             all.AddRange(await ScreenReader.ReadBoxesAsync(raw, origin, 3, boost: true));
             return all;
         }
+        using var gold = names ? ScreenReader.NameMask(raw) : null;
         using var bright = ScreenReader.Boost(raw);
         double f = factor ?? _scale.Factor;
         int margin = Math.Max(8, raw.Height / 8);
@@ -335,7 +341,7 @@ public sealed partial class TargetReader
         for (int k = 0; k < both.Length; k++)
         {
             var bw = both[k];
-            if (InkBox(bw, margin) is not { } box) continue;
+            if (bw == null || InkBox(bw, margin) is not { } box) continue;
             px += (long)box.Width * box.Height;
             using var cut = box.Size == bw.Size ? (Bitmap)bw.Clone() : bw.Clone(box, bw.PixelFormat);
             var at = new Rectangle(origin.X + box.X, origin.Y + box.Y, box.Width, box.Height);

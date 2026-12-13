@@ -166,6 +166,19 @@ sealed partial class HudDragon
 
         void Put(FrameworkElement el, int col) { Grid.SetColumn(el, col); _words.Children.Add(el); }
 
+        // what this row last set (2026-12-13: a set sets only what changed; the marks, the figure column's width, the crowding
+        // rule's measures and the art were made again on every set, up to 25 a second)
+        readonly FitInputs _fitIn = new();
+        readonly FigureWidth _dpsFig = new();
+        int _marksAt = -1;
+        (Color Tone, bool Lead, bool You, long Id, double C4, double C5, double C6, double C7)? _artAt;
+        Action<double>? _applyBar;
+        string? _barKey, _barKeyOf;
+        static readonly SolidColorBrush RankLead = Frozen(Color.FromRgb(0x2A, 0x14, 0x02)), DeathInk = Frozen(Color.FromRgb(0xFF, 0xA0, 0x9A)),
+            DeathPlate = Frozen(Mod.A(Color.FromRgb(0x08, 0x06, 0x0A), .88)), Track = Frozen(Mod.A(Colors.Black, .3));
+        static readonly Brush TalonFill = Mod.Grad(true, (Color.FromRgb(0xFF, 0xF8, 0xE6), 0), (IvoryC, .5), (Color.FromRgb(0x9C, 0x8A, 0x66), 1));
+        static readonly Pen TalonEdge = Mod.P(Frozen(Color.FromArgb(0xCC, 0x10, 0x0C, 0x08)), .6);
+
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m;
@@ -178,7 +191,7 @@ sealed partial class HudDragon
             bool lead = m is { Rank: 1, CpOnly: false, Pvp: false };
             if (lead != _lead) { _lead = lead; _crest.InvalidateVisual(); }
             _rank.Text = m.RankText();
-            _rank.Foreground = lead ? Frozen(Color.FromRgb(0x2A, 0x14, 0x02)) : White;
+            _rank.Foreground = lead ? RankLead : White;
             _rank.Effect = null;
             if (m.Class != _cls)
             {
@@ -189,30 +202,49 @@ sealed partial class HudDragon
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Mark("★ " + L.T("DPS"), GoldInk, DragonGoldC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals) { var t = Mark("✚", EmeraldInk, EmeraldC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0)
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change
+            int marks = RowDraw.Marks(m);
+            if (marks != _marksAt)
             {
-                // on a dark plate of its own, so the coral reads on the fire's front
-                var d = Tt($"✕{m.Deaths}", 10, Frozen(Color.FromRgb(0xFF, 0xA0, 0x9A)), FontWeights.Bold); d.Tag = "deaths";
-                Add(new Border { Child = d, Background = Frozen(Mod.A(Color.FromRgb(0x08, 0x06, 0x0A), .88)), CornerRadius = new CornerRadius(3), Padding = new Thickness(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center });
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Mark("★ " + L.T("DPS"), GoldInk, DragonGoldC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals) { var t = Mark("✚", EmeraldInk, EmeraldC); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0)
+                {
+                    // on a dark plate of its own, so the coral reads on the fire's front
+                    var d = Tt($"✕{m.Deaths}", 10, DeathInk, FontWeights.Bold); d.Tag = "deaths";
+                    Add(new Border { Child = d, Background = DeathPlate, CornerRadius = new CornerRadius(3), Padding = new Thickness(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center });
+                }
+                if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
             }
-            if (m.You) { var y = Mark(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
             _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
             _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _dps.Text = m.Figure;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 3));
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured again
+            // only for a figure of another shape: TextW lays digits out tabular)
+            var cols = _words.ColumnDefinitions;
+            double col = Math.Max(_dpsW, _dpsFig.Of(_dps, m.Figure, TextW) + 3);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", BarOf(m, c), v => { _bar = v; _art.InvalidateVisual(); Clip(); });
-            _art.InvalidateVisual();
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            if (_fitIn.Changed(m, c.Expanded, col, RowDraw.Tabular(_heal), RowWords.Heal, healLike: _heal))
+            {
+                if (_root.ActualWidth <= 0) _fitIn.Forget();
+                Fit();
+            }
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; }
+            _applyBar ??= v => { if (v != _bar) { _bar = v; _art.InvalidateVisual(); } Clip(); };
+            double share = BarOf(m, c);
+            if (c.Moves) Motion.Slide(_art, _barKey!, share, _applyBar); else _applyBar(share);   // (ModernLook.SlideBar, its key kept)
+            // the art drawn again for what it shows besides the bar (the slide draws the bar)
+            var art = (m.ClassColor, _lead, m.You, m.Id, cols[4].Width.Value, cols[5].Width.Value, cols[6].Width.Value, cols[7].Width.Value);
+            if (_artAt != art) { _artAt = art; _art.InvalidateVisual(); }
             // the leader (a new one breathes fire); a row that climbed glints along its fire
             if (lead) _look.Lead(this, m, c);
             if (!fresh && c.Moves && _lastRank > 0 && m.Rank < _lastRank && !lead) Glint();
@@ -262,7 +294,7 @@ sealed partial class HudDragon
             if (_m is not { } m || s.Width < 20) return;
             double room = FireW(s.Width), fx = room * Math.Clamp(_bar, 0, 1);
             // the track: a darker channel the fire runs in; the figures' end on a soft shade over the fire
-            dc.DrawRoundedRectangle(Frozen(Mod.A(Colors.Black, .3)), null, new Rect(0, 2, s.Width, s.Height - 4), 3, 3);
+            dc.DrawRoundedRectangle(Track, null, new Rect(0, 2, s.Width, s.Height - 4), 3, 3);
             if (fx > .5) Fire(dc, new Rect(0, 2, room, s.Height - 4), Math.Max(fx, 6), m.ClassColor, _lead, m.Id);
             double figs = FigsAt(s.Width);
             dc.PushTransform(new TranslateTransform(figs - 14, 0));   // (the shade's ramp is in the drawing's own px from here)
@@ -270,8 +302,7 @@ sealed partial class HudDragon
             dc.Pop();
             if (fx > 24) dc.DrawRectangle(NameBand, null, new Rect(0, 2, Math.Min(fx - 10, 170), s.Height - 4));
             // you: an ivory talon at the stream's source
-            if (m.You) dc.DrawGeometry(Mod.Grad(true, (Color.FromRgb(0xFF, 0xF8, 0xE6), 0), (IvoryC, .5), (Color.FromRgb(0x9C, 0x8A, 0x66), 1)), Mod.P(Frozen(Color.FromArgb(0xCC, 0x10, 0x0C, 0x08)), .6),
-                Talon);
+            if (m.You) dc.DrawGeometry(TalonFill, TalonEdge, Talon);
         }
 
         /// <summary>Fire racing down the bar at <paramref name="t"/> (0 to 1; outside it, gone), gold on a kill.</summary>

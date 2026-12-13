@@ -381,7 +381,7 @@ public partial class MainWindow
         catch (Exception ex) { CrashLog.Write("parser page", ex); }
     }
 
-    void RedrawParserPage() { _drawnSig.Remove("parserpage"); _historyKey = null; FillParserPage(); }
+    void RedrawParserPage() { _drawnSig.Remove("parserpage"); _historyKey = null; ForgetPageParts(); FillParserPage(); }
 
     FrameworkElement? _history;
     string? _historyKey;
@@ -395,8 +395,7 @@ public partial class MainWindow
         var last = past.LastOrDefault();
         string key = $"{past.Count}:{last?.Id}:{last?.Outcome}:{last?.End}|{_parserPrefs.KindFilter}|{_parserPrefs.BossFilter}|{_parserAllRows}|{PFilters}:{_parserPrefs.Hovers}|{Encounter.ActiveBasis}:{Encounter.BossOnly}|{now.ToLocalTime().Date:yyyyMMdd}|{Skins.Current}|{L.Code}";
         if (_history == null || _historyKey != key) { _history = ParserHistory(past, now); _historyKey = key; }
-        else if (_history.Parent is Panel p) p.Children.Remove(_history);
-        return _history;
+        return _history;   // where it already is, it stays (SetPageParts): not laid out again
     }
 
     /// <summary>The Parser has a window of its own over the game: Options › In game › Parser › Separate parser overlay, or no Kinah overlay to sit in.</summary>
@@ -694,12 +693,17 @@ public partial class MainWindow
         sig += $"|{_meterBlock}|{SelfCheckDue}";
         if (!Changed("parserpage", sig)) return;
 
-        ParserPage.Children.Clear(); _parserFarmNow = null;
+        // the page's parts, each kept while what it shows stays (Ui/MainWindow.ParserPage.cs): only the parts that change are
+        // built and laid out again, the fight under way's figures set in place
+        _parserFarmNow = null;
+        var parts = new List<UIElement>();
+        // a kept fight's view is built again only when this changes: the page's key without the fight under way
+        var pageKey = $"{past.Count}:{past.LastOrDefault()?.Id}|{_parserOpen}|{_parserAllRows}|{_parserPrefs.KindFilter}|{_parserPrefs.BossFilter}|{_parserPrefs.Overlay}:{_parserPrefs.ClickThrough}:{_parserPrefs.Separate}:{Encounter.ActiveBasis}:{Encounter.BossOnly}|{_parserTab}:{_parserInspect}:{_parserSort}:{_parserPrefs.Details}:{_parserPrefs.KillsNear}|{Skins.Current}|{_parserPrefs.Mode}:{_parserPrefs.ListMode}:{_parserPrefs.AlwaysOn}|{_meterBlock}|{SelfCheckDue}";
         // what keeps the meter off, first (Npcap missing, Ui/MainWindow.MeterBlock.cs): the waiting card then has nothing to add
         var block = MeterBlockCard(_meterBlock);
         _meterCardForTest = block;
-        if (block != null) ParserPage.Children.Add(block);
-        else if (SelfCheckDue) ParserPage.Children.Add(SelfCheckLine());
+        if (block != null) parts.Add(block);
+        else if (SelfCheckDue) parts.Add(SelfCheckLine());
         var open = _parserOpen != null ? past.FirstOrDefault(e => e.Id == _parserOpen) : null;
         // the live view holds the last boss fight until the next one starts (Steven, 2026-11-18: the graphs should stay up),
         // its graphs, strip and result in place of the Ready card; an open-world tally (Always on) never takes its place
@@ -711,15 +715,17 @@ public partial class MainWindow
         // over a held fight, the Ready line ("Ready in Ferocious Horn Den") sits in the head, beside the copy buttons
         bool ready = inspect == null && open == null && pageLive == null && held != null && block == null;
         long p0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        ParserPage.Children.Add(ParserHead(past, ready ? ParserReadyLine(where, live, now) : null));
+        parts.Add(HeadKept(past, ready, where, live, now));
         long p1 = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (inspect != null) { ParserPage.Children.Add(inspect); return; }
-        if (open != null) { ParserPage.Children.Add(FightBlock(open, now, past, live: false)); return; }
-        if (pageLive != null) ParserPage.Children.Add(FightBlock(pageLive, now, past, live: true));
-        else if (held != null) ParserPage.Children.Add(FightBlock(held, now, past, live: false, held: true));
-        else if (block == null) ParserPage.Children.Add(ParserWaitingCard(where, past));
+        if (inspect != null) { _liveKept = null; parts.Add(inspect); SetPageParts(parts); return; }
+        if (open != null) { _liveKept = null; parts.Add(KeptFight(open, now, past, held: false, pageKey)); SetPageParts(parts); return; }
+        if (pageLive != null) parts.Add(LiveFight(pageLive, now, past));
+        else if (held != null) { _liveKept = null; parts.Add(KeptFight(held, now, past, held: true, pageKey)); }
+        else if (block == null) { _liveKept = null; parts.Add(ParserWaitingCard(where, past)); }
+        else _liveKept = null;
         long p2 = System.Diagnostics.Stopwatch.GetTimestamp();
-        ParserPage.Children.Add(HistoryKept(past, now));
+        parts.Add(HistoryKept(past, now));
+        SetPageParts(parts);
         long p3 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (PageProfile)
         {
