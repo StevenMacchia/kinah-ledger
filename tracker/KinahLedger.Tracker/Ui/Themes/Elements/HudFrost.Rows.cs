@@ -106,7 +106,7 @@ sealed partial class HudFrost
         readonly Border _iconHost = new() { Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         readonly List<FrameworkElement> _marks = new();
         readonly double _dpsW, _shareW, _dmgW, _critW;
-        string _cls = "\0", _sig = "";
+        string _cls = "\0";
         MeterMember? _m;
         double _bar, _frost = -1;
         int _lastRank;
@@ -186,11 +186,13 @@ sealed partial class HudFrost
                 _words.ColumnDefinitions[6].Width = new GridLength(c.Expanded ? _dmgW : 0);
                 _words.ColumnDefinitions[7].Width = new GridLength(c.Expanded ? _critW : 0);
             }
-            _rank.Text = m.RankText();
+            if (m.Rank != _rankAt || m.Died != _diedAt) { _rankAt = m.Rank; _diedAt = m.Died; _rank.Text = m.RankText(); }
             // the snowflake crown on the top row once there is damage (by Combat Power before it, the rank stays a number)
             bool crown = m.Rank == 1 && !m.CpOnly && !m.Pvp;
-            _crown.Visibility = crown ? Visibility.Visible : Visibility.Collapsed;   // the rank's numeral always shows (on the crown's heart at rank 1)
-            _rank.FontSize = crown ? 11 : 12;
+            var cv = crown ? Visibility.Visible : Visibility.Collapsed;
+            if (_crown.Visibility != cv) _crown.Visibility = cv;   // the rank's numeral always shows (on the crown's heart at rank 1)
+            double rs = crown ? 11 : 12;
+            if (_rank.FontSize != rs) _rank.FontSize = rs;
             if (!fresh && c.Moves && _lastRank > 0)
             {
                 if (crown && _lastRank > 1) { Crystallise(); _look.Lead(); }
@@ -206,29 +208,60 @@ sealed partial class HudFrost
             }
             _name.Text = m.Name;
             _cp.Text = m.Cp;
-            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first)
-            foreach (var mk in _marks) _line.Children.Remove(mk);
-            _marks.Clear();
-            void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
-            if (m.TopDps) { var t = Chip("★ " + L.T("DPS"), White, FrostC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
-            if (m.TopHeals) { var t = Chip("✚", MarkMint, MintC2); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
-            if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
-            if (m.You) { var y = Chip(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
-            _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
-            _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the marks after the name: ★ DPS, a healer's ✚, deaths, YOU (kept whole: the name and the CP give way first); made
+            // again only when they change (2026-12-13: a draw sets only what changed)
+            int marks = (m.TopDps ? 1 : 0) | (m.TopHeals ? 2 : 0) | (m.You ? 4 : 0) | (Math.Max(0, m.Deaths) << 3);
+            if (marks != _marksAt)
+            {
+                _marksAt = marks;
+                foreach (var mk in _marks) _line.Children.Remove(mk);
+                _marks.Clear();
+                void Add(FrameworkElement el) { el.Margin = new Thickness(5, 0, 0, 0); _line.Children.Add(el); _marks.Add(el); }
+                if (m.TopDps) { var t = Chip("★ " + L.T("DPS"), White, FrostC); t.Tag = "top-dps"; t.ToolTip = L.T("Top DPS"); Add(t); }
+                if (m.TopHeals) { var t = Chip("✚", MarkMint, MintC2); t.Tag = "top-heals"; t.ToolTip = L.T("Top heals"); Add(t); }
+                if (m.Deaths > 0) { var d = Tt($"✕{m.Deaths}", 10.5, Coral, FontWeights.Bold); d.Tag = "deaths"; d.ToolTip = L.F(m.Deaths == 1 ? "{0} death" : "{0} deaths", m.Deaths); Add(d); }
+                if (m.You) { var y = Chip(L.T("YOU"), filled: true); y.Tag = "you"; Add(y); }
+            }
+            if (m.Heal != _healAt)
+            {
+                _healAt = m.Heal;
+                _heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
+                _heal.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             _dps.Text = m.Figure;
-            _dps.FontSize = m.CpOnly ? 14 : 16.5;
-            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut
-            _words.ColumnDefinitions[4].Width = new GridLength(Math.Max(_dpsW, TextW(_dps, m.Figure) + 4));
+            double size = m.CpOnly ? 14 : 16.5;
+            if (_dps.FontSize != size) _dps.FontSize = size;
+            // a wider figure (Combat Power before the first hit, "167,548") widens its column: never a digit cut (measured
+            // again only for a figure of another shape: the digits are tabular)
+            if (_dpsShape == null || size != _dpsShapeSize || !ElemRows.SameShape(_dpsShape, m.Figure)) { _dpsShape = m.Figure; _dpsShapeSize = size; _dpsShapeW = TextW(_dps, m.Figure); }
+            var cols = _words.ColumnDefinitions;
+            double col = Math.Max(_dpsW, _dpsShapeW + 4);
+            if (cols[4].Width.Value != col) cols[4].Width = new GridLength(col);
             _share.Text = m.ShareText;
             _dmg.Text = c.Expanded ? m.Damage : "";
             _crit.Text = c.Expanded ? m.Crit : "";
-            Fit();
-            SlideBar(_art, c, "bar", BarOf(m, c), v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); _rime.InvalidateVisual(); });
+            // the crowding rule, worked out again only when what it measures changed (the row's width calls it itself)
+            bool healOn = m.Heal.Length > 0;
+            if (_fitName != m.Name || _fitCp != m.Cp || _fitMarks != marks || _fitHealOn != healOn || (healOn && !ElemRows.SameShape(_fitHeal!, m.Heal)) || _fitCol != col || _fitExpanded != c.Expanded)
+            {
+                _fitName = m.Name; _fitCp = m.Cp; _fitMarks = marks; _fitHealOn = healOn; _fitHeal = m.Heal; _fitCol = col; _fitExpanded = c.Expanded;
+                Fit();
+            }
+            _applyBar ??= v => { if (v == _bar) return; _bar = v; _art.InvalidateVisual(); _rime.InvalidateVisual(); };
+            _slide.Go(_art, c, BarOf(m, c), _applyBar);
             // the ice is drawn again only when what it shows changed (not on every tick of the meter)
-            var sig = $"{m.Rank}|{m.You}|{m.CpOnly}|{m.ClassColor}|{m.HealShare:0.000}|{ParserRows.HealBarsPref}|{m.Figure}|{_shareOn}|{_expanded}";
+            var sig = (m.Rank, m.You, m.CpOnly, m.ClassColor, Math.Round(m.HealShare, 3), ParserRows.HealBarsPref, m.Figure, _shareOn, _expanded);
             if (sig != _sig) { _sig = sig; _art.InvalidateVisual(); _rime.InvalidateVisual(); }
         }
+
+        // what this row last set (2026-12-13)
+        int _rankAt = -1, _marksAt = -1, _fitMarks = -1;
+        bool _diedAt, _fitHealOn, _fitExpanded;
+        string? _healAt, _dpsShape, _fitName, _fitCp, _fitHeal;
+        double _dpsShapeSize, _dpsShapeW, _fitCol = double.NaN;
+        (int, bool, bool, Color, double, bool, string, bool, bool)? _sig;
+        Action<double>? _applyBar;
+        readonly BarSlide _slide = new();
 
         /// <summary>The crowding rule (Mod.Fit): the CP goes first, then the share; the name keeps at least ten characters.</summary>
         void Fit()
@@ -300,7 +333,9 @@ sealed partial class HudFrost
         {
             if (_m is not { } m || s.Width < 30) return;
             var r = Slab(s);
-            var slab = Shard(r, 6, 1.5);
+            // (2026-12-13: the slab's shape kept for the row's size: the ice is drawn again each time the bar moves)
+            if (_slabFor != s || _slab == null) { _slabFor = s; _slab = Shard(r, 6, 1.5); }
+            var slab = _slab;
             bool lead = m.Rank == 1 && !m.CpOnly;
             // the slab of dark ice the bar lies in (the dark ground the words read on)
             if (lead) dc.DrawGeometry(null, LeadHalo, slab);
@@ -316,7 +351,7 @@ sealed partial class HudFrost
             // the figures that sit on the ice (the CP, the heal rate, the DPS, the share, the expanded columns) each on a dark
             // plate of deep ice with a faint cold rim, so no bright ice lies under a digit
             double barEnd = r.Left + fx + 4;
-            foreach (var el in new FrameworkElement[] { _cp, _heal, _dps, _share, _dmg, _crit })
+            foreach (var el in _figs ??= new FrameworkElement[] { _cp, _heal, _dps, _share, _dmg, _crit })
             {
                 if (Box(el) is not { } b || b.Left > barEnd) continue;
                 var plate = new Rect(b.Left - 3, r.Top + 4, b.Width + 6, r.Height - 8);
@@ -327,6 +362,10 @@ sealed partial class HudFrost
             dc.Pop();
             dc.DrawGeometry(null, m.You ? YouRim : lead ? LeadRim : RowRim, slab);
         }
+
+        Size _slabFor;
+        Geometry? _slab;
+        FrameworkElement[]? _figs;
 
         /// <summary>The hoarfrost along the bar's top edge, on its own layer (the frost's creep reveals it, left to right, by its clip's scale).</summary>
         void DrawRime(DrawingContext dc, Size s)
