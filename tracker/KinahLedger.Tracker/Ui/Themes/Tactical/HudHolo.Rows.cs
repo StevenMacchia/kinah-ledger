@@ -21,10 +21,11 @@ sealed partial class HudHolo
         EnergyMark.After(left, 12, LiteDim, Face);   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal };
+        TextBlock? gv = null;
         if (word.Length > 0)
         {
             right.Children.Add(Label(word.ToUpperInvariant()));
-            var gv = Tt(group, 15, Pale, Face, FontWeights.Bold); gv.Margin = new Thickness(6, 0, 0, 0); right.Children.Add(gv);
+            gv = Tt(group, 15, Pale, Face, FontWeights.Bold); gv.Margin = new Thickness(6, 0, 0, 0); right.Children.Add(gv);
         }
         if (held)
         {
@@ -33,7 +34,7 @@ sealed partial class HudHolo
             right.Children.Add(chip);
         }
         Grid.SetColumn(right, 1); g.Children.Add(right);
-        return AsFoot(g, e, now);
+        return _footIn.Drawn(AsFoot(g, e, now), e, now, s => FightInPlace.Put(tv, s), gv == null ? null : s => FightInPlace.Put(gv, s));
     }
 
     /// <summary>The line between the party and you pinned below it: "◇ 2 MORE" on a cyan hairline.</summary>

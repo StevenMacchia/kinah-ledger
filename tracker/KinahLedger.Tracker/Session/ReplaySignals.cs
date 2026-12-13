@@ -60,6 +60,52 @@ public static class ReplaySignals
         return list;
     }
 
+    static readonly Regex SceneNote = new(@"^scene (\w+)(?: \(log-only\))? since ", RegexOptions.Compiled);
+    static readonly Regex DarkUnknown = new(@"no HUD and no rule fits \(\d of 3 HUD places drawn, mean (\d+\.\d+)\)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// For a replay with --idle: the stretches when the read loop would have been idle (<see cref="SceneState.Idle"/>), from
+    /// reads.log's scene notes, in UTC. A stretch of notes saying Loading, or Unknown with a mean of 0.08 or less,
+    /// is idle from <see cref="SceneState.IdleAfterSeconds"/> after its first note (less 2 s: the first dark pass comes a pass
+    /// before the note) until a pass after the next other note (<see cref="SceneState.IdlePassMs"/>). The live rule asks
+    /// more (no HUD in any place, no anchor read lately, every pass dark), so these stretches hold every read it leaves out,
+    /// and some it doesn't. A build with the gate logs "screen reads paused" and "screen reads resumed": those are taken as
+    /// they are.
+    /// </summary>
+    public static List<(DateTime From, DateTime To)> IdleWindows(string path, DateTime? lastDay = null, string? olderPath = null)
+    {
+        var raw = new List<(TimeSpan From, int FromDay, TimeSpan To, int ToDay)>();
+        int day = 0; TimeSpan prev = TimeSpan.Zero; bool any = false;
+        (TimeSpan T, int Day)? darkAt = null, pausedAt = null;
+        var lines = olderPath != null && File.Exists(olderPath) ? File.ReadLines(olderPath).Concat(File.ReadLines(path)) : File.ReadLines(path);
+        TimeSpan lead = TimeSpan.FromSeconds(SceneState.IdleAfterSeconds - 2), tail = TimeSpan.FromMilliseconds(SceneState.IdlePassMs);
+        void Close(TimeSpan t, int d)
+        {
+            if (darkAt is { } a && (t - a.T + TimeSpan.FromDays(d - a.Day)) > lead) raw.Add((a.T + lead, a.Day, t + tail, d));
+            darkAt = null;
+        }
+        foreach (var l in lines)
+        {
+            var m = Line.Match(l);
+            if (!m.Success) continue;
+            var t = new TimeSpan(0, int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), m.Groups[4].Success ? int.Parse(m.Groups[4].Value) * 100 : 0);
+            if (any && t < prev && (prev - t).TotalHours > 2) day++;
+            prev = t; any = true;
+            var text = m.Groups[5].Value.Trim();
+            if (text.StartsWith("screen reads paused")) { pausedAt = (t, day); continue; }
+            if (text.StartsWith("screen reads resumed")) { if (pausedAt is { } p) raw.Add((p.T, p.Day, t + tail, day)); pausedAt = null; continue; }
+            if (SceneNote.Match(text) is not { Success: true } s) continue;
+            bool dark = s.Groups[1].Value == "Loading"
+                || (s.Groups[1].Value == "Unknown" && DarkUnknown.Match(text) is { Success: true } u && double.Parse(u.Groups[1].Value, CultureInfo.InvariantCulture) <= SceneState.IdleMean);
+            if (dark) darkAt ??= (t, day);
+            else Close(t, day);
+        }
+        if (darkAt != null) Close(prev, day);
+        var last = (lastDay ?? File.GetLastWriteTime(path)).Date;
+        DateTime Utc(TimeSpan t, int d) => DateTime.SpecifyKind(last.AddDays(d - day).Add(t), DateTimeKind.Local).ToUniversalTime();
+        return raw.Select(w => (Utc(w.From, w.FromDay), Utc(w.To, w.ToDay))).OrderBy(w => w.Item1).ToList();
+    }
+
     /// <summary>A date given as yyyy-MM-dd, or null.</summary>
     public static DateTime? Date(string? s) => s != null && DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 }

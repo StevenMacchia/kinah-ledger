@@ -17,15 +17,17 @@ sealed partial class HudModernGlass
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = Tt("", 12, Soft, FontWeights.Medium);
         left.Inlines.Add(new System.Windows.Documents.Run(L.T("Total") + " "));
-        left.Inlines.Add(new System.Windows.Documents.Run(total) { FontWeight = FontWeights.Bold, Foreground = White });
+        var totalRun = new System.Windows.Documents.Run(total) { FontWeight = FontWeights.Bold, Foreground = White };
+        left.Inlines.Add(totalRun);
         EnergyMark.After(left, 11.5, Soft);   // Odyle Energy (Ui/EnergyMark.cs)
         g.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
+        System.Windows.Documents.Run? groupRun = null;
         if (word.Length > 0)
         {
             var rt = Tt("", 12, Soft, FontWeights.Medium);
             rt.Inlines.Add(new System.Windows.Documents.Run(word + " "));
-            rt.Inlines.Add(new System.Windows.Documents.Run(group) { FontWeight = FontWeights.Bold, Foreground = White });
+            rt.Inlines.Add(groupRun = new System.Windows.Documents.Run(group) { FontWeight = FontWeights.Bold, Foreground = White });
             right.Children.Add(rt);
         }
         if (held)
@@ -35,7 +37,7 @@ sealed partial class HudModernGlass
             right.Children.Add(chip);
         }
         Grid.SetColumn(right, 1); g.Children.Add(right);
-        return AsFoot(g, e, now);
+        return _footIn.Drawn(AsFoot(g, e, now), e, now, s => FightInPlace.Put(totalRun, s), groupRun == null ? null : s => FightInPlace.Put(groupRun, s));
     }
 
     /// <summary>The line between the party and you pinned below it: "2 MORE", quiet and centred.</summary>

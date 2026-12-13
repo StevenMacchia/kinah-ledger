@@ -70,17 +70,20 @@ sealed partial class HudScorebug
         var g = new Grid { Margin = new Thickness(12, 0, 14, 0) };
         g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var track = new Grid { Height = 7, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        track.Children.Add(new TacSketch((dc, s) =>
+        _hp = hp;
+        // the bar reads _hp when drawn, so a hit sets it and draws the bar again in place (RefreshFight)
+        track.Children.Add(_hpBar = new TacSketch((dc, s) =>
         {
             dc.DrawRoundedRectangle(Tac.Grad(true, (PaperGroove, 0), (PaperGroove2, 1)), null, new Rect(s), 3.5, 3.5);
-            dc.DrawRoundedRectangle(Tac.Grad(true, (Tac.Mix(RedC, Colors.White, .25), 0), (RedDeep, 1)), null, new Rect(0, 0, Math.Max(7, s.Width * hp), s.Height), 3.5, 3.5);
+            dc.DrawRoundedRectangle(Tac.Grad(true, (Tac.Mix(RedC, Colors.White, .25), 0), (RedDeep, 1)), null, new Rect(0, 0, Math.Max(7, s.Width * _hp), s.Height), 3.5, 3.5);
             for (int k = 1; k <= 2; k++) dc.DrawRectangle(Frozen(Colors.White), null, new Rect(Math.Round(s.Width * k / 3) - 1, -1, 2, s.Height + 2));
         }) { Tag = "hp-ticks" });
         HpGhost(track, e, hp, now, 3.5);
+        _hpTrack = track;
         g.Children.Add(track);
         var words = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(C($"{Math.Round(hp * 100):0}%", 13, hp < .34 ? PaperRed : PaperInk, FontWeights.Bold));
-        if (HpLeftText(e) is { Length: > 0 } left) words.Children.Add(C("  " + left, 11.5, PaperSub, FontWeights.SemiBold, Semi));
+        HpWords(words, e, hp);
+        _hpWords = words;
         Grid.SetColumn(words, 1); g.Children.Add(words);
         strip.Children.Add(g);
         return strip;
@@ -97,8 +100,9 @@ sealed partial class HudScorebug
     }
 
     /// <summary>The foot: a dark glossy card with the red spine, TOTAL and the fight's figure, the group's word and figure (yellow), the AVG. DPS badge.</summary>
-    static FrameworkElement StudioFoot(Encounter e, DateTime now)
+    static FrameworkElement StudioFoot(Encounter e, DateTime now, out TextBlock tv, out TextBlock? gv)
     {
+        gv = null;
         var (total, word, group, held) = FootOf(e, now);
         var foot = new Grid { Height = 26, Margin = new Thickness(0, 2, 0, 0) };
         foot.Children.Add(new TacSketch((dc, s) =>
@@ -110,11 +114,11 @@ sealed partial class HudScorebug
         fg.ColumnDefinitions.Add(new ColumnDefinition()); fg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var tl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         tl.Children.Add(C(Up(L.T("Total")), 11, GreyOf, FontWeights.Bold, Semi));
-        var tv = C(total, 16, Colors.White, FontWeights.Bold); tv.Margin = new Thickness(8, 0, 0, 0); tl.Children.Add(tv);
+        tv = C(total, 16, Colors.White, FontWeights.Bold); tv.Margin = new Thickness(8, 0, 0, 0); tl.Children.Add(tv);
         EnergyMark.After(tl, 12.5, Frozen(GreyOf));   // Odyle Energy (Ui/EnergyMark.cs)
         fg.Children.Add(tl);
         var rt = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        if (word.Length > 0) { rt.Children.Add(C(Up(word), 11, GreyOf, FontWeights.Bold, Semi)); var gv = C(group, 16, YellowC, FontWeights.Bold); gv.Margin = new Thickness(8, 0, 0, 0); rt.Children.Add(gv); }
+        if (word.Length > 0) { rt.Children.Add(C(Up(word), 11, GreyOf, FontWeights.Bold, Semi)); gv = C(group, 16, YellowC, FontWeights.Bold); gv.Margin = new Thickness(8, 0, 0, 0); rt.Children.Add(gv); }
         if (held)
             rt.Children.Add(new Border { Background = Frozen(GreenC), CornerRadius = new CornerRadius(3), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                 Tag = "avg-badge", Child = C(Up(L.T(Encounter.AvgBadge)), 10, InkC0, FontWeights.Bold, Semi) });

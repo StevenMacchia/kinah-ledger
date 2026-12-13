@@ -433,6 +433,7 @@ public static partial class WpfApp
                 $"Parser: a hit and 7 s of clock set the {look} meter in place ({set} set, {built} built) and it reads as one built anew and draws as its panel built again ({inPlace.Count} words, {px} pixels differ{(diff.Count > 0 ? "; differ: " + string.Join(" | ", diff) : "")})");
         }
         o.Look = ParserPrefs.StandardLook; o.Draw(sample!, new DateTime(2026, 11, 13, 21, 30, 0, DateTimeKind.Utc)); DoEvents();
+        InPlaceLookChecks(o, sample!, check);   // every in-place look again, with the boss under a third at 10:02 too, the Modern, Overdrive, Tactical and Wacky looks with them (Ui/WpfApp.InPlace.cs)
         MeterResizeChecks(check);   // every edge and corner (Ui/WpfApp.MeterResize.cs)
         // a row's hover card: the member's figures and top abilities by damage (at most six), only from what the record has
         {
