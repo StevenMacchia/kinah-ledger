@@ -342,6 +342,48 @@ public sealed class SceneState
     /// <summary>Gating on: remote config scene.gate (default on). Off: the state is still worked out and logged.</summary>
     public bool Enabled => Update.RemoteConfig.Current.SceneGate;
 
+    // ---- idle: nothing on screen can be picked up ----
+    /// <summary>
+    /// True while the game has shown a near-black frame with no HUD (<see cref="NothingToRead"/>) for <see cref="IdleAfterSeconds"/>: a loading screen, or
+    /// the "Disconnected" / "returned to the server select" dialog the game sits on for hours (2026-12-09 to 12-10: 12.7 of
+    /// 23 hours, every reader run 85 to 130 times a minute, about half a core for nothing). The read loop then reads nothing but
+    /// this classifier, every <see cref="IdlePassMs"/>, and reads everything again on the first pass that isn't such a frame.
+    /// Off with remote config "scene": {"idle": false}.
+    /// </summary>
+    public bool Idle { get; private set; }
+    /// <summary>Since when this pass's frames have been near-black with no HUD (MinValue: not now).</summary>
+    public DateTime DarkSince { get; private set; } = DateTime.MinValue;
+    /// <summary>How long a near-black frame with no HUD must last before the readers stop: longer than any loading screen
+    /// a pickup could follow closely, and than the anchors' memory (the Kinah counter and the chat box, 25 and 30 s).</summary>
+    public const double IdleAfterSeconds = 30;
+    /// <summary>The frame's mean brightness under which it counts as near-black (the same bound as the Loading rule).</summary>
+    public const double IdleMean = 0.08;
+    /// <summary>The pace of the scene check while idle, start to start.</summary>
+    public const int IdlePassMs = 2000;
+
+    /// <summary>
+    /// A frame where nothing can be picked up: this pass's verdict is Loading or Unknown (no reader's sign, so no Market,
+    /// crafting, reward or event screen), the frame near-black, neither the Kinah counter strip nor the minimap drawn
+    /// where they sit (a loading screen's bar and tips can sit where the skill bar does), and neither the Kinah counter
+    /// nor the chat box read lately.
+    /// </summary>
+    public static bool NothingToRead(FrameStats? f, SceneSignals s, Scene raw) =>
+        f != null && raw is Scene.Loading or Scene.Unknown && !s.Any && !s.CounterStrip && !s.ChatBox
+        && f.StripEdges < FrameStats.HudEdge && f.MapEdges < FrameStats.HudEdge && f.Mean < IdleMean;
+
+    void IdleStep(FrameStats? f, SceneSignals s, Scene raw, DateTime now)
+    {
+        bool dark = NothingToRead(f, s, raw);
+        if (!dark) DarkSince = DateTime.MinValue;
+        else if (DarkSince == DateTime.MinValue) DarkSince = now;
+        bool idle = dark && Update.RemoteConfig.Current.SceneIdle && (now - DarkSince).TotalSeconds >= IdleAfterSeconds;
+        if (idle == Idle) return;
+        Idle = idle;
+        if (idle) { _idleAt = now; CrashLog.Note($"screen reads paused: near-black with no HUD since {DarkSince.ToLocalTime():HH:mm:ss} (mean {f!.Mean:0.00}, {Raw}); the scene is looked at every {IdlePassMs / 1000.0:0.#} s"); }
+        else CrashLog.Note($"screen reads resumed after {(now - _idleAt).TotalMinutes:0.0} min: {(f == null ? "no frame this pass" : $"{Raw}, mean {f.Mean:0.00}, the HUD drawn in {f.HudRegions} of 3 places")}");
+    }
+    DateTime _idleAt;
+
     // ---- the hook for a learned classifier ----
     /// <summary>
     /// HOOK (Prompt 9): a small image classifier can replace the picture rules here. Given the thumbnail's measures (its
@@ -500,6 +542,7 @@ public sealed class SceneState
         else if (BySign(s) is { } sign) (raw, why) = sign;
         else (raw, why) = (Current, "no frame this pass, so unchanged");
         Raw = raw; _rawWhy = why;
+        IdleStep(f, s, raw, now);
         bool changed = false;
         if (raw == Current) { if (_pending != null) _flickers++; _pending = null; _why = why; }
         else if (_pending == raw && HeldOnLeave(Current, raw) && (now - _pendingSince).TotalSeconds < LeaveSeconds) { }   // still waiting

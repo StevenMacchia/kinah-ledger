@@ -411,9 +411,70 @@ sealed partial class HudManga : ModernLook
     string _leadFight = "";
     long _leadId;
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TextBlock? _clockText, _hpWords;
+    Grid? _hpTrack;
+    UIElement? _hpBar;
+    double _hp;
+    string _pageShape = "";
+    readonly FightInPlace.FootSet _footIn = new();
+
+    /// <summary>
+    /// A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).
+    /// The page is drawn round the rows: a change in what it is drawn from (the leader's sound effect and gutter, the rows'
+    /// height, the gutters between them) draws the panel anew.
+    /// </summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        RefreshRows(e, now);
+        if (PageShape(e) != _pageShape) return false;
+        FightInPlace.Put(_clockText, Clock(e, now));
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, 0);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        if (e.HasDamage) _footIn.Set(e, now);
+        NoteLead(e);
+        return true;
+    }
+
+    /// <summary>What the page and the sound effect are drawn from that the rows decide (read after the rows are shown).</summary>
+    string PageShape(Encounter e)
+    {
+        if (Meter is not { } m) return "";
+        bool lead = m.Members.FirstOrDefault() is { Rank: 1, CpOnly: false, Pvp: false };
+        return $"{lead}|{e.Live && e.HasDamage && lead}|{m.Height}|{string.Concat(m.Members.Select(x => x.Pinned ? 'p' : '.'))}";
+    }
+
+    /// <summary>The lead changing hands while the fight runs: the cut-in (each draw or set notes the leader).</summary>
+    void NoteLead(Encounter e)
+    {
+        var leadM = Meter?.Members.FirstOrDefault(m => m.Rank == 1 && !m.CpOnly && !m.Pvp);
+        long id = leadM?.Id ?? 0;
+        if (e.Id == _leadFight && id != 0 && _leadId != 0 && id != _leadId && e.Live && !e.Waiting && Moves) LeadChanged(leadM!, false);
+        _leadFight = e.Id; _leadId = id;
+    }
+
+    /// <summary>The boss's HP said at its stroke's right: "47%  12.84M left".</summary>
+    void HpWords(TextBlock hl, Encounter e, double h)
+    {
+        if (!FightInPlace.Fresh(hl, FightInPlace.HpSig(e, h))) return;
+        hl.Inlines.Clear();
+        hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(h * 100):0}%") { FontFamily = FigFace, FontSize = 14, Foreground = h < .34 ? RedB : InkB });
+        var left = HpLeftText(e);
+        if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  " + left) { FontWeight = FontWeights.Bold });
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear();
+        _clockText = _hpWords = null; _hpTrack = null; _hpBar = null; _footIn.Clear(); _pageShape = "";
         if (e == null) { _fightOuter.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); _leadFight = ""; _leadId = 0; PlaceTimers(); return; }
         double w = FightWidth - 10;
         _fight.Width = w;
@@ -438,6 +499,7 @@ sealed partial class HudManga : ModernLook
                 right.Children.Add(ob);
             }
             var clock = Fig(Clock(e, now), 22, White); clock.Tag = "fight-clock";
+            _clockText = clock;
             right.Children.Add(clock);
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
@@ -473,14 +535,16 @@ sealed partial class HudManga : ModernLook
                 // the boss's HP: a red brush stroke in an ink track, ticks at the thirds, the figure and what's left at its right
                 band.ColumnDefinitions.Add(new ColumnDefinition()); band.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 9, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(sfx ? SfxRoom() : 2, 1, 8, 0) };
-                track.Children.Add(new TacSketch((dc, s) => DrawHp(dc, s, h)));
+                _hp = h;
+                // the stroke reads _hp when drawn, so a hit sets it and draws the stroke again in place (RefreshFight)
+                track.Children.Add(_hpBar = new TacSketch((dc, s) => DrawHp(dc, s, _hp)));
                 HpGhost(track, e, h, now, 0);
+                _hpTrack = track;
                 band.Children.Add(track);
                 var hl = new TextBlock { FontFamily = Mod.Face, FontSize = 10.5, Foreground = OnPaperSoft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 2, 0) };
                 System.Windows.Documents.Typography.SetNumeralAlignment(hl, FontNumeralAlignment.Tabular);
-                hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(h * 100):0}%") { FontFamily = FigFace, FontSize = 14, Foreground = h < .34 ? RedB : InkB });
-                var left = HpLeftText(e);
-                if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  " + left) { FontWeight = FontWeights.Bold });
+                HpWords(hl, e, h);
+                _hpWords = hl;
                 hl.Tag = "hp-text";
                 Grid.SetColumn(hl, 1); band.Children.Add(hl);
             }
@@ -526,10 +590,8 @@ sealed partial class HudManga : ModernLook
         PlaceSfx(sfx, bandTop, bandH);
 
         // the lead changing hands while the fight runs: the cut-in
-        var leadM = Meter?.Members.FirstOrDefault(m => m.Rank == 1 && !m.CpOnly && !m.Pvp);
-        long id = leadM?.Id ?? 0;
-        if (e.Id == _leadFight && id != 0 && _leadId != 0 && id != _leadId && e.Live && !e.Waiting && Moves) LeadChanged(leadM!, false);
-        _leadFight = e.Id; _leadId = id;
+        NoteLead(e);
+        if (!e.Waiting) _pageShape = PageShape(e);
 
         _fightOuter.Visibility = Visibility.Visible;
         PlaceTimers();

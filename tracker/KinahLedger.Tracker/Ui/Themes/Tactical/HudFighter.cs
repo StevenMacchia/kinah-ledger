@@ -435,11 +435,51 @@ sealed partial class HudFighter : TacticalLook
 
     // ================================================================ the fight
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TacHalo? _clockHalo;
+    StackPanel? _hpWords;
+    Grid? _hpTrack;
+    UIElement? _hpBar;
+    double _hp;
+
+    /// <summary>A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).</summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockHalo == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !FootFits(e, now)) return false;
+        _clockHalo.Text = ClockWords(e, now);   // the title gives way to a wider clock as a build's does (its SizeChanged)
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, 0);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage && !SetFoot(e, now)) return false;
+        return true;
+    }
+
+    /// <summary>The clock as the jet's readout: "T+01:42".</summary>
+    static string ClockWords(Encounter e, DateTime now) => Clock(e, now) is { Length: > 0 } tc ? "T+" + Pad(tc) : "";
+
+    /// <summary>The boss's HP after its segments: "47% · 1.82M LEFT".</summary>
+    static void HpWords(StackPanel words, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(words, FightInPlace.HpSig(e, hp))) return;
+        words.Children.Clear();
+        words.Children.Add(Fig($"{Math.Round(hp * 100):0}%", hp < .34 ? Red : Phos, 12.5));
+        var left = HpLeftText(e);
+        if (left.Length > 0) { words.Children.Add(Dot()); words.Children.Add(Label(left.ToUpperInvariant(), 11)); }
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         StripFollowsFight(e);
         _fightBody.Children.Clear();
         _outcomeEl = _clockEl = null;
+        _clockHalo = null; _hpWords = null; _hpTrack = null; _hpBar = null; _footIn.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 20;
         _fight.Width = w;
@@ -458,12 +498,15 @@ sealed partial class HudFighter : TacticalLook
         {
             var outcome = OutcomeText(e);
             if (outcome.Length > 0) { var ot = Tag(outcome.ToUpperInvariant(), e.Outcome == "wipe" ? Red : Phos, Dark, 10.5); ot.Margin = new Thickness(0, 0, 8, 0); right.Children.Add(ot); _outcomeEl = ot; }
-            var clockFig = Halo(Clock(e, now) is { Length: > 0 } tc ? "T+" + Pad(tc) : "", 15, e.Live ? Amber : Phos, FontWeights.Bold);
-            right.Children.Add(clockFig); _clockEl = clockFig;
+            var clockFig = Halo(ClockWords(e, now), 15, e.Live ? Amber : Phos, FontWeights.Bold);
+            right.Children.Add(clockFig); _clockEl = clockFig; _clockHalo = clockFig;
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
-        // a long title gives way to the outcome and the clock: cut with "…", its brackets kept round it (it ran under them)
-        head.SizeChanged += (_, _) => FitTitle(tt, e.Title, head.ColumnDefinitions[0].ActualWidth - ((FrameworkElement)title.Children[0]).ActualWidth - ((FrameworkElement)title.Children[2]).ActualWidth - tt.Margin.Left - tt.Margin.Right - 2);
+        // a long title gives way to the outcome and the clock: cut with "…", its brackets kept round it (it ran under them);
+        // fitted again when the clock set in place grows or shrinks (RefreshFight), as a panel built anew would fit it
+        void Fit() => FitTitle(tt, e.Title, head.ColumnDefinitions[0].ActualWidth - ((FrameworkElement)title.Children[0]).ActualWidth - ((FrameworkElement)title.Children[2]).ActualWidth - tt.Margin.Left - tt.Margin.Right - 2);
+        head.SizeChanged += (_, _) => Fit();
+        right.SizeChanged += (_, _) => Fit();
         _fightBody.Children.Add(head);
         if (e.Waiting)
         {
@@ -482,13 +525,15 @@ sealed partial class HudFighter : TacticalLook
                 hpRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); hpRow.ColumnDefinitions.Add(new ColumnDefinition()); hpRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 hpRow.Children.Add(Label(L.T("HP"), 11));
                 var track = new Grid { Height = 10, Margin = new Thickness(6, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-                track.Children.Add(new TacSketch((dc, s) => Thirds(dc, s, hp)));
+                _hp = hp;
+                // the segments read _hp when drawn, so a hit sets it and draws them again in place (RefreshFight)
+                track.Children.Add(_hpBar = new TacSketch((dc, s) => Thirds(dc, s, _hp)));
                 HpGhost(track, e, hp, now, 0);
+                _hpTrack = track;
                 Grid.SetColumn(track, 1); hpRow.Children.Add(track);
                 var words = new StackPanel { Orientation = Orientation.Horizontal };
-                words.Children.Add(Fig($"{Math.Round(hp * 100):0}%", hp < .34 ? Red : Phos, 12.5));
-                var left = HpLeftText(e);
-                if (left.Length > 0) { words.Children.Add(Dot()); words.Children.Add(Label(left.ToUpperInvariant(), 11)); }
+                HpWords(words, e, hp);
+                _hpWords = words;
                 Grid.SetColumn(words, 2); hpRow.Children.Add(words);
                 _fightBody.Children.Add(hpRow);
             }

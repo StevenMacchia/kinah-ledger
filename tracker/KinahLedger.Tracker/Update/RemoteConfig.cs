@@ -85,6 +85,12 @@ public sealed class RemoteConfig
     /// </summary>
     public HashSet<string> SceneGateStates { get; init; } = new(DefaultGateStates, StringComparer.OrdinalIgnoreCase);
     public static readonly string[] DefaultGateStates = { "Crafting", "Market", "Reward", "EventCards" };
+    /// <summary>
+    /// scene.idle: after 30 s of a near-black frame with no HUD (a loading screen, the disconnect dialog) the readers stop and
+    /// only the scene is looked at, every 2 s, until the frame changes (SceneState.Idle). On in code; "scene": {"idle": false}
+    /// turns it off.
+    /// </summary>
+    public bool SceneIdle { get; init; } = true;
     public static readonly string[] GateableStates = { "Bag", "Crafting", "Market", "Reward", "EventCards", "Loading", "Death", "Cutscene", "ChatExpanded" };
 
     // ---- rare drops (RareGate) ----
@@ -259,6 +265,7 @@ public sealed class RemoteConfig
             SceneGate = !(scene is { } sg && sg.TryGetProperty("gate", out var sgv) && (sgv.ValueKind == JsonValueKind.False
                 || (sgv.ValueKind == JsonValueKind.Object && sgv.TryGetProperty("on", out var sgo) && sgo.ValueKind == JsonValueKind.False))),
             SceneGateStates = GateStates(scene, b.SceneGateStates),
+            SceneIdle = !Off2(scene, "idle"),
             LegendMaterialsRare = !(rare is { } ra && ra.TryGetProperty("legend_materials", out var lm) && lm.ValueKind == JsonValueKind.False),
             AnchorChat = !Off2(anchor, "chat"),
             AnchorBalance = !Off2(anchor, "balance"),

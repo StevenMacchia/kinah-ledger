@@ -1072,6 +1072,15 @@ options: --process aion[,other]");
             Console.WriteLine($"Zone and reward screen reads: {signals.Count(x => x.Kind == "zone")} zone changes, {signals.Count(x => x.Kind.StartsWith("reward"))} reward screens ({fromLog.Count} from {Path.GetFileName(readsPath)}).");
         }
         signals = signals.OrderBy(x => x.At).ToList();
+        // --idle: the reads the live loop leaves out while idle (SceneState.Idle: nothing on screen to pick up), from the scene
+        // notes in reads.log, are left out here too, each as an idle pass; a replay with and one without must count the same
+        var idleWindows = new List<(DateTime From, DateTime To)>();
+        if (opts.ContainsKey("idle"))
+        {
+            if (!File.Exists(readsPath)) { Console.Error.WriteLine($"--idle needs the scene notes in {readsPath}"); return 1; }
+            idleWindows = ReplaySignals.IdleWindows(readsPath, ReplaySignals.Date(opts.GetValueOrDefault("reads-date")), opts.ContainsKey("reads") ? null : Path.Combine(Path.GetDirectoryName(readsPath)!, "reads.old.log"));
+        }
+        int wi = 0, idleChats = 0, idleLists = 0; var idleUsed = new HashSet<int>();
         int si = 0; string? zoneNow = null; string rewardNow = ""; DateTime tickAt = DateTime.MinValue, rewardUntil = DateTime.MinValue, clock = DateTime.MinValue;
         // the replay's notes carry the replayed reads' times, so they line up with the player's own reads.log
         CrashLog.Clock = () => clock == DateTime.MinValue ? DateTime.Now : clock.ToLocalTime();
@@ -1170,6 +1179,13 @@ options: --process aion[,other]");
                 FeedUntil(t);
                 clock = t;
                 first ??= t; last = t;
+                while (wi < idleWindows.Count && idleWindows[wi].To < t) wi++;
+                if (wi < idleWindows.Count && t >= idleWindows[wi].From)
+                {
+                    idleUsed.Add(wi);
+                    if (k == "chat") idleChats++; else { idleLists++; s.IdlePass(t); }
+                    continue;
+                }
                 if (backupMs > 0)
                 {
                     if (s.ScreenBackup(t) && (k == "list" || (t - chatTakenAt).TotalMilliseconds < backupMs)) { backupSkipped++; continue; }
@@ -1195,6 +1211,13 @@ options: --process aion[,other]");
         s.Instances.Close();
         var e = s.Engine; var tot = e.Totals();
         Console.WriteLine($"Replayed {chats} chat reads and {lists} loot list reads, {first?.ToLocalTime():HH:mm:ss} to {last?.ToLocalTime():HH:mm:ss}." + (backupMs > 0 ? $" As the backup ({backupMs} ms): {backupSkipped} reads left out." : ""));
+        if (opts.ContainsKey("idle"))
+        {
+            // the stretches the cut reached: how long, and the loot list reads (one a pass) against the idle loop's pace
+            var used = idleUsed.Select(i => idleWindows[i]).ToList();
+            double mins = used.Sum(w => ((w.To < last ? w.To : last!.Value) - (w.From > first ? w.From : first!.Value)).TotalMinutes);
+            Console.WriteLine($"  idle (--idle): {used.Count} of {idleWindows.Count} stretches in the cut, {mins / 60:0.00} h; left out {idleChats} chat and {idleLists} loot list reads ({(mins > 0 ? idleLists / mins : 0):0.0} list reads a minute there; idle passes {60000.0 / SceneState.IdlePassMs:0} a minute)");
+        }
         Console.WriteLine($"  kills counted        {tot.Kills}   (evidence: {e.KillsSeen} · Kinah pickups {e.KinahDrops} · Soul Points lines {e.CurrencyLines})");
         Console.WriteLine($"  quest counter steps  {s.QuestStepsTotal}   (kills of quest enemies, counted by the game)");
         Console.WriteLine($"  Kinah                {tot.Kinah:N0}");
@@ -2774,6 +2797,63 @@ options: --process aion[,other]");
         Check("scene.gate off: Crafting worked out, nothing gated", $"{off.Scene.Current}: list {off.Verdict("loot_list")}, craft {off.Verdict("craft_panel")}, chat {off.Verdict("chat")}", "Crafting: list Run, craft Run, chat Run");
         Check("...and the log says what it would skip", off.Scene.ChangeLine().Contains("scene.gate off; would skip gather_bar") ? "would skip gather_bar..." : off.Scene.ChangeLine(), "would skip gather_bar...");
         Check("scene.gate: on by default, on with an empty config", $"{Update.RemoteConfig.BuiltIn.SceneGate} {Update.RemoteConfig.Parse("{}").SceneGate} {Update.RemoteConfig.Current.SceneGate}", "True True False");
+
+        // idle: a near-black frame with no HUD for 30 s (a loading screen, the disconnect dialog the game sits on for hours)
+        // stops the readers; the first pass that isn't one starts them again (2026-12-10)
+        Update.RemoteConfig.Current = Update.RemoteConfig.BuiltIn;
+        using (var disconnect = Frame(g =>
+        {
+            // the dialog over a near-black screen: a panel in the middle, two lines of text, two buttons
+            g.Clear(System.Drawing.Color.FromArgb(6, 6, 9));
+            using var panel = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(34, 36, 44));
+            g.FillRectangle(panel, (int)(W * 0.36), (int)(H * 0.40), (int)(W * 0.28), (int)(H * 0.20));
+            Text(g, (int)(W * 0.38), (int)(H * 0.43), (int)(W * 0.62), (int)(H * 0.50), 61);
+            g.FillRectangle(light, (int)(W * 0.42), (int)(H * 0.54), (int)(W * 0.06), (int)(H * 0.03)); g.FillRectangle(light, (int)(W * 0.52), (int)(H * 0.54), (int)(W * 0.06), (int)(H * 0.03));
+        }))
+        {
+            var dc = Stats(disconnect);
+            string Dark(FrameStats f, SceneSignals sg) => SceneState.NothingToRead(f, sg, sc.Classify(f, sg).State) ? "dark" : "no";
+            Check("nothing to read: loading, the disconnect dialog; not the world, a plain frame, the card screen", string.Join(" ", new[] { Dark(all["loading"].Stats, new()), Dark(dc, new()), Dark(sWorld, new()), Dark(all["blank"].Stats, new()), Dark(all["cards"].Stats, new() { CounterStrip = true }) }), "dark dark no no no");
+            Check("...not with a reader's sign or an anchor read lately", string.Join(" ", new[] { Dark(dc, new() { EventCards = true }), Dark(dc, new() { CounterStrip = true }), Dark(dc, new() { ChatBox = true }) }), "no no no");
+            var id = new SceneState();
+            var i0 = new DateTime(2026, 12, 10, 3, 0, 0, DateTimeKind.Utc);
+            id.Observe(sWorld, new SceneSignals(), i0); id.Observe(sWorld, new SceneSignals(), i0.AddSeconds(0.3));
+            for (double sec = 1; sec < 30.5; sec += 0.7) id.Observe(sec < 15 ? all["loading"].Stats : dc, new SceneSignals(), i0.AddSeconds(sec));
+            Check("dark 29 s: still reading", $"{id.Idle}", "False");
+            id.Observe(dc, new SceneSignals(), i0.AddSeconds(31.2));
+            Check("dark 30 s: idle", $"{id.Idle}", "True");
+            id.Observe(dc, new SceneSignals(), i0.AddSeconds(33.2));
+            id.Observe(sWorld, new SceneSignals(), i0.AddSeconds(35.2));
+            Check("one pass of the world: reading again at once (before the state settles)", $"{id.Idle} {id.Current != Scene.World}", "False True");
+            id.Observe(dc, new SceneSignals(), i0.AddSeconds(35.9));
+            Check("...and dark again starts the 30 s over", $"{id.Idle}", "False");
+            id.Observe((FrameStats?)null, new SceneSignals(), i0.AddSeconds(70)); id.Observe(dc, new SceneSignals(), i0.AddSeconds(70.7));
+            Check("a pass with no frame is never idle", $"{id.Idle}", "False");
+            Update.RemoteConfig.Current = Update.RemoteConfig.Parse("""{"scene": {"idle": false}}""");
+            var noIdle = new SceneState();
+            for (double sec = 0; sec < 40; sec += 0.7) noIdle.Observe(dc, new SceneSignals(), i0.AddSeconds(sec));
+            Check("scene.idle off: never idle; on by default", $"{noIdle.Idle} {Update.RemoteConfig.BuiltIn.SceneIdle} {Update.RemoteConfig.Parse("{}").SceneIdle}", "False True True");
+            Update.RemoteConfig.Current = Update.RemoteConfig.BuiltIn;
+            // the replay's idle stretches from reads.log's scene notes (a replay with --idle leaves their reads out)
+            var notes = Path.Combine(Path.GetTempPath(), $"kl-idle-notes-{Environment.ProcessId}.log");
+            File.WriteAllLines(notes, new[]
+            {
+                "02:59:00.0  ··  scene World since 02:59:00; skipped craft_panel (the Kinah counter read)",
+                "03:00:00.0  ··  scene Loading (log-only) since 03:00:00; gates nothing, not in scene.gate.states (near-black (90% dark, mean 0.06) and no HUD where the counter and minimap sit)",
+                "03:00:20.0  ··  scene Unknown (log-only) since 03:00:20; gates nothing, not in scene.gate.states (no HUD and no rule fits (0 of 3 HUD places drawn, mean 0.06))",
+                "03:10:00.0  ··  scene World since 03:10:00; skipped craft_panel (the Kinah counter read)",
+                "03:11:00.0  ··  scene Loading (log-only) since 03:11:00; gates nothing, not in scene.gate.states (near-black (90% dark, mean 0.06) and no HUD where the counter and minimap sit)",
+                "03:11:10.0  ··  scene World since 03:11:10; skipped craft_panel (the Kinah counter read)",
+                "03:12:00.0  ··  scene Unknown (log-only) since 03:12:00; gates nothing, not in scene.gate.states (no HUD and no rule fits (0 of 3 HUD places drawn, mean 0.22))",
+                "03:13:00.0  ··  scene World since 03:13:00; skipped craft_panel (the Kinah counter read)",
+                "03:20:00.0  ··  screen reads paused: near-black with no HUD since 03:19:30 (mean 0.05, Loading); the scene is looked at every 2 s",
+                "03:25:00.0  ··  screen reads resumed after 5.0 min: World, mean 0.40, the HUD drawn in 3 of 3 places",
+            });
+            var wins = ReplaySignals.IdleWindows(notes, new DateTime(2026, 12, 10));
+            File.Delete(notes);
+            Check("idle stretches from the notes: dark 10 min yes, 10 s and a lit Unknown no, paused/resumed as logged",
+                string.Join(" | ", wins.Select(w => $"{w.From.ToLocalTime():HH:mm:ss}-{w.To.ToLocalTime():HH:mm:ss}")), "03:00:28-03:10:02 | 03:20:00-03:25:02");
+        }
         Update.RemoteConfig.Current = keepCfg;
 
         // the replay bank through the gate: a case has no frame, so it counts exactly as before, gate on or off

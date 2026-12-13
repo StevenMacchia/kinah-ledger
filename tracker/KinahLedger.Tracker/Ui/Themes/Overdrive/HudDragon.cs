@@ -432,9 +432,68 @@ sealed partial class HudDragon : ModernLook
     /// <summary>The rows' width inside the coil.</summary>
     double RowsW => FightWidth - 6 - FightPad.Left - FightPad.Right;
 
+    // the parts a hit or the clock sets in place (RefreshFight); null where this panel has none
+    TextBlock? _clockText, _hpWords;
+    Grid? _hpTrack;
+    UIElement? _hpBar;
+    StackPanel? _headRight;
+    TextBlock? _title;
+    double _hp, _titleW, _titleSize, _titleRoomBase;
+    bool _titleUnder;
+
+    /// <summary>A long name steps its size down (to 11.5) to the room beside the clock before it is ever cut; whole at its size when it fits.</summary>
+    void FitTitle(double room)
+    {
+        if (_title == null) return;
+        _title.FontSize = _titleW > room && room > 40 ? Math.Max(11.5, Math.Floor(_titleSize * room / _titleW * 10) / 10) : _titleSize;
+    }
+    readonly FightInPlace.FootSet _footIn = new();
+
+    /// <summary>
+    /// A hit or the clock's tick: the clock, the boss's HP, the foot and the rows set where they are (HudThemes.RefreshFight).
+    /// The title is fitted to the room the clock leaves: a clock that changes fits it again as a build does.
+    /// </summary>
+    protected override bool RefreshFight(Encounter e, DateTime now)
+    {
+        if (e.Waiting || _clockText == null || _headRight == null) return false;
+        var hp = HpOf(e);
+        if ((hp != null) != (_hpTrack != null)) return false;
+        if (e.HasDamage && !_footIn.Fits(e, now)) return false;
+        var clock = Clock(e, now);
+        if (_clockText.Text != clock)
+        {
+            _clockText.Text = clock;
+            if (_titleUnder) return false;
+            // measured as a build measures it, out of the window (the window's own text settings make a few px of difference)
+            var probe = new StackPanel { Orientation = Orientation.Horizontal, Margin = _headRight.Margin };
+            probe.Children.Add(Tt(clock, _clockText.FontSize, White, FontWeights.Bold));
+            FitTitle(_titleRoomBase - Mod.W(probe));
+        }
+        if (hp is { } h && _hpTrack != null)
+        {
+            if (h != _hp) { _hp = h; _hpBar?.InvalidateVisual(); }
+            HpGhost(_hpTrack, e, h, now, 1.5);
+            if (_hpWords != null) HpWords(_hpWords, e, h);
+        }
+        RefreshRows(e, now);
+        if (e.HasDamage) _footIn.Set(e, now);
+        return true;
+    }
+
+    /// <summary>The boss's HP said at its line's right: "47%  ·  12.84M left".</summary>
+    void HpWords(TextBlock hl, Encounter e, double hp)
+    {
+        if (!FightInPlace.Fresh(hl, FightInPlace.HpSig(e, hp))) return;
+        hl.Inlines.Clear();
+        hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0x8A)) : White });
+        var left = HpLeftText(e);
+        if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Medium });
+    }
+
     protected override void DrawFight(Encounter? e, DateTime now)
     {
         _fightBody.Children.Clear(); _fightTop.Children.Clear();
+        _clockText = _hpWords = null; _hpTrack = null; _hpBar = null; _headRight = null; _title = null; _footIn.Clear();
         if (e == null) { _fight.Visibility = Visibility.Collapsed; _fightFx.Children.Clear(); _fightUnder.Children.Clear(); _fightOver.Children.Clear(); PlaceTimers(); return; }
         double w = FightWidth - 6;
         _fight.Width = w;
@@ -461,6 +520,7 @@ sealed partial class HudDragon : ModernLook
                 });
             }
             var clock = Tt(Clock(e, now), 17, White, FontWeights.Bold); clock.Tag = "fight-clock";
+            _clockText = clock;
             right.Children.Add(clock);
         }
         Grid.SetColumn(right, 1); head.Children.Add(right);
@@ -475,7 +535,9 @@ sealed partial class HudDragon : ModernLook
             under = oc;
             titleRoom = RowsW - head.Margin.Left - Mod.W(right) - right.Margin.Left - 2;
         }
-        if (titleW > titleRoom && titleRoom > 40) title.FontSize = Math.Max(11.5, Math.Floor(title.FontSize * titleRoom / titleW * 10) / 10);
+        // the title's fit, kept so a clock set in place fits it again the same way (RefreshFight)
+        _headRight = right; _title = title; _titleW = titleW; _titleSize = title.FontSize; _titleUnder = under != null; _titleRoomBase = RowsW - head.Margin.Left - right.Margin.Left - 2;
+        FitTitle(titleRoom);
         // the title row and the outcome under it are one block: a kill's plate slams over both
         if (under != null) { var both = new StackPanel(); both.Children.Add(head); both.Children.Add(under); _head = Lit(both); }
         else _head = Lit(head);
@@ -494,20 +556,22 @@ sealed partial class HudDragon : ModernLook
                 var hpRow = new Grid { Margin = new Thickness(0, 7, 0, 0) };
                 hpRow.ColumnDefinitions.Add(new ColumnDefinition()); hpRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var track = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(TitleX - FightPad.Left, 0, 8, 0) };
-                track.Children.Add(new TacSketch((dc, s) =>
+                _hp = hp;
+                // the fill reads _hp when drawn, so a hit sets it and draws the line again in place (RefreshFight)
+                track.Children.Add(_hpBar = new TacSketch((dc, s) =>
                 {
-                    double y = 1, h = 4, x1 = s.Width * Math.Clamp(hp, 0, 1);
+                    double y = 1, h = 4, x1 = s.Width * Math.Clamp(_hp, 0, 1);
                     dc.DrawRoundedRectangle(Frozen(Mod.A(Colors.Black, .6)), Mod.P(Frozen(Mod.A(BronzeC, .45)), .6), new Rect(-.5, y - .5, s.Width + 1, h + 1), 2, 2);
                     if (x1 > .5) dc.DrawRoundedRectangle(Mod.Grad(false, (Color.FromRgb(0x8E, 0x12, 0x10), 0), (HpC, .8), (Color.FromRgb(0xFF, 0xB0, 0x60), 1)), null, new Rect(0, y, x1, h), 1.5, 1.5);
                     for (int k = 1; k <= 2; k++) { double x = Math.Round(s.Width * k / 3); dc.DrawRectangle(Frozen(Mod.A(DragonGoldC, .75)), null, new Rect(x - .5, y - 1, 1, h + 2)); }
                 }));
                 HpGhost(track, e, hp, now, 1.5);
+                _hpTrack = track;
                 hpRow.Children.Add(track);
                 var hl = new TextBlock { FontFamily = Mod.Face, FontSize = 10.5, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center };
                 System.Windows.Documents.Typography.SetNumeralAlignment(hl, FontNumeralAlignment.Tabular);
-                hl.Inlines.Add(new System.Windows.Documents.Run($"{Math.Round(hp * 100):0}%") { FontWeight = FontWeights.Bold, Foreground = hp < .34 ? Frozen(Color.FromRgb(0xFF, 0x9A, 0x8A)) : White });
-                var left = HpLeftText(e);
-                if (left.Length > 0) hl.Inlines.Add(new System.Windows.Documents.Run("  ·  " + left) { FontWeight = FontWeights.Medium });
+                HpWords(hl, e, hp);
+                _hpWords = hl;
                 hl.Tag = "hp-text";
                 var hlLit = Lit(hl); Grid.SetColumn(hlLit, 1);
                 hpRow.Children.Add(hlLit);
