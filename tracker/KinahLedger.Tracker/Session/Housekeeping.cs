@@ -77,6 +77,9 @@ public static class Housekeeping
         if (Directory.Exists(shots)) pictures = TrackerSession.PruneRewardShots(shots, now, null, idle);
         reports = PruneReports(dir, now, idle);
         if (pictures > 0 || reports > 0) CrashLog.Note($"housekeeping: {pictures} old picture(s) in reward-shots and {reports} old report(s) in reports deleted");
+        // the pinned pictures of tracker runs that crashed or were killed (a clean exit deletes its own)
+        int pins = ReportBuffer.ClearStalePins(dir);
+        if (pins > 0) CrashLog.Note($"housekeeping: {pins} report-pins folder(s) of tracker runs that ended deleted");
         int over = PruneToCeiling(dir, idle);
         if (over > 0) CrashLog.Note($"housekeeping: the tracker's pictures were over {CeilingMB / 1024} GB in all; the {over} oldest deleted");
         return (pictures, reports);

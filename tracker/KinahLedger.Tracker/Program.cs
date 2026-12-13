@@ -2390,6 +2390,13 @@ options: --process aion[,other]");
                 string Same(System.Drawing.Bitmap src, double k) { var (o, n) = ScreenReader.EnlargedForTest(src, k); return $"{o.Length == n.Length && o.AsSpan().SequenceEqual(n)}"; }
                 Check("enlarging into the recognizer's own bitmap: the same bytes at 2x, 3x and 1.5x, colour and boosted",
                     $"{Same(col, 2)} {Same(col, 3)} {Same(col, 1.5)} {Same(boosted, 2)} {Same(boosted, 3)} {Same(boosted, 2.37)}", "True True True True True True");
+                // the kept bitmaps go when reads stop: unused ones after a while, all of them when the loop reads nothing
+                var keptBefore = WindowCapture.KeptForTest;
+                WindowCapture.TrimKept();
+                var keptYoung = WindowCapture.KeptForTest;
+                WindowCapture.TrimKept(all: true);
+                Check("kept recognizer bitmaps: young ones stay through a trim, all go when reads stop",
+                    $"{keptBefore.Count > 0} {keptYoung.Count == keptBefore.Count} {WindowCapture.KeptForTest}", "True True (0, 0)");
             }
             if (ReplayBank.OcrAvailable())
             {
@@ -2407,6 +2414,11 @@ options: --process aion[,other]");
                 string L(List<OcrLineBox> ls) => string.Join("|", ls.Select(l => l.Text + "@" + l.Box));
                 Check("target bar: the same band again stands on the last read's lines, moved it is read again",
                     $"{r1 - r0} {r2 - r1} {L(t1) == L(t2)} {r3 - r2} {t3.Count == t1.Count}", "2 0 True 2 True");
+                // the sizing bench times recognitions: with the cuts forgotten the same band is read again (BenchSizing)
+                tr.ForgetCuts();
+                long r4 = ScreenReader.Recognitions;
+                var t4 = Task.Run(() => tr.ReadStripAsync(band, new System.Drawing.Point(1700, 4), true, 2)).GetAwaiter().GetResult();
+                Check("...and after ForgetCuts the same band is recognized afresh, to the same lines", $"{ScreenReader.Recognitions - r4} {L(t4) == L(t3)}", "2 True");
                 using var counter = new System.Drawing.Bitmap(1300, 97, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 using (var g = System.Drawing.Graphics.FromImage(counter)) { g.Clear(System.Drawing.Color.FromArgb(30, 34, 40)); g.DrawString("29,281,753", new System.Drawing.Font("Arial", 30), System.Drawing.Brushes.White, 120, 20); g.DrawString("1,250", new System.Drawing.Font("Arial", 30), System.Drawing.Brushes.White, 620, 20); }
                 long b0 = ScreenReader.Recognitions;
@@ -2710,6 +2722,14 @@ options: --process aion[,other]");
             double each = sw.Elapsed.TotalMilliseconds / 50;
             Check("the classifier (measures and rules) under 3 ms a pass", each < 3 ? "under 3 ms" : $"{each:0.00} ms", "under 3 ms");
             Console.WriteLine($"  (classifier {each:0.000} ms a pass on a {thumb.Width}x{thumb.Height} thumbnail; shrinking a {W}x{H} test frame {shrinkMs:0.0} ms, done by window capture live)");
+            // the scene pass writes each pass's pixels over the last pass's arrays: the same measures as fresh ones
+            var fresh = FrameStats.Of(thumb);
+            using var other = FrameThumb.Shrink(all["loading"].Frame);
+            var before = FrameStats.Of(other);
+            var into = FrameStats.Of(thumb, before.Rgb, before.Luma);
+            Check("scene measures into the last pass's arrays: the same as fresh, in the same arrays",
+                $"{into.ToString() == fresh.ToString()} {into.Rgb.AsSpan().SequenceEqual(fresh.Rgb)} {into.Luma.AsSpan().SequenceEqual(fresh.Luma)} {ReferenceEquals(into.Rgb, before.Rgb) == (before.Rgb.Length == fresh.Rgb.Length)}",
+                "True True True True");
         }
 
         // the validity table: one cell per state, hold only where the scene is Unknown

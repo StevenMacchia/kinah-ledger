@@ -123,11 +123,18 @@ public sealed class FrameStats
     const double Band = 0.11;
 
     /// <summary>The measures of one thumbnail.</summary>
-    public static unsafe FrameStats Of(Bitmap thumb)
+    public static FrameStats Of(Bitmap thumb) => Of(thumb, null, null);
+
+    /// <summary>
+    /// As <see cref="Of(Bitmap)"/>, its <see cref="Rgb"/> and <see cref="Luma"/> written into <paramref name="rgbInto"/> and
+    /// <paramref name="lumaInto"/> when they are this thumbnail's size (the scene pass hands back the last pass's: a
+    /// quarter of a megabyte a pass otherwise). Every byte of both is written.
+    /// </summary>
+    internal static unsafe FrameStats Of(Bitmap thumb, byte[]? rgbInto, float[]? lumaInto)
     {
         int w = thumb.Width, h = thumb.Height, n = w * h;
-        var rgb = new byte[n * 3];
-        var luma = new float[n];
+        var rgb = rgbInto?.Length == n * 3 ? rgbInto : new byte[n * 3];
+        var luma = lumaInto?.Length == n ? lumaInto : new float[n];
         var data = thumb.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         double sum = 0; int dark = 0, red = 0;
         try
@@ -182,7 +189,7 @@ public sealed class FrameStats
         {
             var (x0, y0, x1, y1) = Box(f);
             x1 = Math.Min(x1, w); y1 = Math.Min(y1, h);
-            var hist = new int[64]; int all = 0;
+            Span<int> hist = stackalloc int[64]; int all = 0;
             for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { hist[Math.Min(63, (int)(luma[y * w + x] * 64))]++; all++; }
             if (all == 0) return (0, 0);
             int acc = 0, mb = 0;
@@ -212,7 +219,7 @@ public sealed class FrameStats
         {
             var (x0, y0, x1, y1) = Box(f);
             x1 = Math.Min(x1, w); y1 = Math.Min(y1, h);
-            var hist = new int[64]; int all = 0;
+            Span<int> hist = stackalloc int[64]; int all = 0;
             for (int y = y0; y < y1; y++)
                 for (int x = x0; x < x1; x++)
                 {
@@ -516,12 +523,20 @@ public sealed class SceneState
     /// <summary>The picture's capture time, for the minute line (the classifier's own cost is measured in Observe).</summary>
     public void AddPictureMs(double ms) { _pictureMs += ms; _pictures++; }
 
+    /// <summary>
+    /// The last pass's pixel arrays, written over by the next pass's measures (FrameStats.Of): the stats of a pass are read
+    /// only within it (the rules, <see cref="Model"/>), and <see cref="LastStats"/> is the pass's own until the next one.
+    /// </summary>
+    byte[]? _rgb; float[]? _luma;
+
     /// <summary>One pass from a thumbnail (null: none this pass). Returns true when the settled state changed.</summary>
     public bool Observe(Bitmap? thumb, SceneSignals s, DateTime now)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         FrameStats? f = null;
-        if (thumb != null) try { f = FrameStats.Of(thumb); } catch (Exception ex) { CrashLog.Write("scene stats", ex); }
+        if (thumb != null)
+            try { f = FrameStats.Of(thumb, _rgb, _luma); _rgb = f.Rgb; _luma = f.Luma; }
+            catch (Exception ex) { CrashLog.Write("scene stats", ex); }
         return Observe(f, s, now, sw);
     }
 

@@ -45,8 +45,9 @@ public static class PartyFrame
     /// <summary>The members in a capture of <see cref="Region"/> (or any picture whose left edge is the game's), top to bottom; empty when there is no party list.</summary>
     public static List<Member> Read(Bitmap bmp, int gameHeight)
     {
-        var px = CharacterBadge.Pixels(bmp, out int w, out int h);
-        return Read(px, w, h, gameHeight);
+        var px = CharacterBadge.RentPixels(bmp, out int w, out int h);
+        try { return Read(px, w, h, gameHeight); }
+        finally { CharacterBadge.GiveBack(px); }
     }
 
     public static List<Member> Read(uint[] px, int w, int h, int gameHeight)

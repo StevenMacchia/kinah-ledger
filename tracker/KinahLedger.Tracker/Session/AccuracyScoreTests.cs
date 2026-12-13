@@ -202,6 +202,23 @@ public static class AccuracyScoreTests
                     mem.Picture("chat", pic, new System.Drawing.Point(5, 6), t0);
                     mem.Pin(t0);
                     Check("...a buffer with no folder keeps them in memory, as before", $"{mem.PinnedOnDiskForTest}", "(0, 1)");
+                    // a crashed run's folder goes at the next start (Housekeeping), and so does one whose id another process
+                    // took since (a process that started after the folder was made); this run's and a live tracker's stay
+                    var pins = Path.Combine(root, "report-pins");
+                    int dead = 0; for (int id = 4_000_001; dead == 0 && id < 4_100_000; id += 4) { try { using var _ = System.Diagnostics.Process.GetProcessById(id); } catch (ArgumentException) { dead = id; } }
+                    using var later2 = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c ping -n 30 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!;
+                    var crashed = Directory.CreateDirectory(Path.Combine(pins, $"{dead}-1")).FullName;
+                    var reused = Directory.CreateDirectory(Path.Combine(pins, $"{later2.Id}-1")).FullName;
+                    Directory.SetCreationTime(reused, DateTime.Now.AddMinutes(-10));
+                    File.WriteAllBytes(Path.Combine(crashed, "1.png"), new byte[10]);
+                    var mine = Directory.GetDirectories(pins).First(d => Path.GetFileName(d).StartsWith(Environment.ProcessId + "-"));
+                    int cleared = ReportBuffer.ClearStalePins(root);
+                    try { later2.Kill(true); } catch (Exception) { }
+                    Check("report-pins: a crashed run's and a reused id's folders cleared, this run's kept",
+                        $"{cleared} {Directory.Exists(crashed)} {Directory.Exists(reused)} {Directory.Exists(mine)}", "2 False False True");
+                    Directory.CreateDirectory(crashed);
+                    Housekeeping.Run(root, DateTime.Now);
+                    Check("...and Housekeeping does it (at start, then hourly)", $"{Directory.Exists(crashed)} {Directory.Exists(mine)}", "False True");
                 }
                 finally { ReportBuffer.KeepFrames = wasFrames; }
             }

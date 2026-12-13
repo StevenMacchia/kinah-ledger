@@ -53,6 +53,19 @@ public static class CharacterTests
                 using var bmp = new Bitmap(f);
                 prints[name[..name.LastIndexOf("-h", StringComparison.Ordinal)]] = CharacterBadge.Read(bmp, h)?.Print;
             }
+            // Read draws into the buffer the last read kept (here a 5120-wide picture's, then a 1920-wide one's): the same
+            // prints as from a fresh array of each picture's own size
+            int differ = 0;
+            foreach (var f in Directory.GetFiles(fx, "*.jpg").Where(f => !Path.GetFileName(f).StartsWith("plate-")))
+            {
+                var name = Path.GetFileNameWithoutExtension(f);
+                int h = int.Parse(name[(name.LastIndexOf("-h", StringComparison.Ordinal) + 2)..]);
+                using var bmp = new Bitmap(f);
+                var px = CharacterBadge.Pixels(bmp, out int pw, out int ph);
+                var fresh = CharacterBadge.Find(px, pw, ph, h) is { } fp ? CharacterBadge.Fingerprint(px, pw, ph, fp) : null;
+                if (fresh != prints[name[..name.LastIndexOf("-h", StringComparison.Ordinal)]] || fresh != CharacterBadge.Read(bmp, h)?.Print) differ++;
+            }
+            Check("a kept pixel buffer reads the same prints as a fresh one, every picture", differ.ToString(), "0");
             string P(string k) => prints.TryGetValue(k, out var p) ? p ?? "" : "";
             string Same(string a, string b) => CharacterBadge.Alike(P(a), P(b)) >= CharacterBadge.SameIcon ? "same" : "different";
             Check("the medallion found in all seven pictures that show it", prints.Count(kv => kv.Key != "none-event-rewards" && kv.Value != null).ToString(), "7");

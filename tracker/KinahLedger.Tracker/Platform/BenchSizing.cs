@@ -136,9 +136,10 @@ public static class BenchSizing
             var newT = new TargetReader();
             // the sized reader settles its factor on its first reads (3x until five words are measured), as it does live
             for (int i = 0; i < 3; i++) Run(() => newT.ReadStripAsync(band, strip.Location, true));
-            var (tOld, lOld) = Time(n, () => oldT.ReadStripAsync(band, strip.Location, false));
+            // each timed read recognizes afresh: the same band again would be the reader's cache of its last cut (TargetReader._cuts)
+            var (tOld, lOld) = Time(n, () => { oldT.ForgetCuts(); return oldT.ReadStripAsync(band, strip.Location, false); });
             long pxOld = oldT.LastPixels;
-            var (tNew, lNew) = Time(n, () => newT.ReadStripAsync(band, strip.Location, true));
+            var (tNew, lNew) = Time(n, () => { newT.ForgetCuts(); return newT.ReadStripAsync(band, strip.Location, true); });
             long pxNew = newT.LastPixels;
             string? nOld = TargetReader.FindName(lOld.Select(l => (l.Box.Top, l.Text)), out _), nNew = TargetReader.FindName(lNew.Select(l => (l.Box.Top, l.Text)), out _);
             bool ok = nOld == nNew;

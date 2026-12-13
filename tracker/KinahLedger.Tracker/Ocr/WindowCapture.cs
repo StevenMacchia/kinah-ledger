@@ -612,6 +612,25 @@ public static class WindowCapture
         }
     }
 
+    /// <summary>
+    /// Lets the kept bitmaps go: those unused for <see cref="SoftIdleSeconds"/>, or all of them with <paramref name="all"/>.
+    /// The keeping is trimmed only as reads come and go, so with no reads (the idle scene, the game minimized or covered) up
+    /// to <see cref="SoftKeepBytes"/> would stay held: the read loop calls this every pass, with all when it reads nothing.
+    /// </summary>
+    public static void TrimKept(bool all = false)
+    {
+        lock (SoftGate)
+        {
+            if (SoftFree.Count == 0) return;
+            if (!all) { TrimSoftLocked(System.Diagnostics.Stopwatch.GetTimestamp()); return; }
+            foreach (var x in SoftFree) x.Soft.Dispose();
+            SoftFree.Clear();
+        }
+    }
+
+    /// <summary>For the tests: the bitmaps kept now, and their bytes.</summary>
+    internal static (int Count, long Bytes) KeptForTest { get { lock (SoftGate) return (SoftFree.Count, SoftFree.Sum(x => (long)x.W * x.H * 4)); } }
+
     static void TrimSoftLocked(long now)
     {
         for (int i = SoftFree.Count - 1; i >= 0; i--)

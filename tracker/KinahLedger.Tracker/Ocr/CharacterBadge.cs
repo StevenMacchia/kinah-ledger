@@ -37,20 +37,49 @@ public static class CharacterBadge
     {
         w = bmp.Width; h = bmp.Height;
         var px = new uint[w * h];
+        Copy(bmp, px, w, h);
+        return px;
+    }
+
+    /// <summary>
+    /// As <see cref="Pixels"/>, into a buffer kept from the last read (at least <c>w * h</c> long, so never ask its Length).
+    /// Hand it back with <see cref="GiveBack"/> once done with it. The badge is read every 5 s, and its band is 4.4 MB of
+    /// pixels at 5120 × 2160: a new array each time was ~0.9 MB/s of large-object garbage, which the full collection pays for.
+    /// </summary>
+    internal static uint[] RentPixels(Bitmap bmp, out int w, out int h)
+    {
+        w = bmp.Width; h = bmp.Height;
+        uint[]? px = null;
+        lock (SpareGate) { if (_spare != null && _spare.TryGetTarget(out var s) && s.Length >= w * h) { px = s; _spare = null; } }
+        px ??= new uint[w * h];
+        Copy(bmp, px, w, h);
+        return px;
+    }
+
+    /// <summary>A buffer from <see cref="RentPixels"/> the caller is done with: kept (weakly, so a collection under memory pressure can take it) for the next read.</summary>
+    internal static void GiveBack(uint[] px)
+    {
+        lock (SpareGate) if (_spare == null || !_spare.TryGetTarget(out var s) || s.Length < px.Length) _spare = new WeakReference<uint[]>(px);
+    }
+
+    static readonly object SpareGate = new();
+    static WeakReference<uint[]>? _spare;
+
+    static unsafe void Copy(Bitmap bmp, uint[] px, int w, int h)
+    {
         using var copy = bmp.PixelFormat == PixelFormat.Format32bppArgb ? null : bmp.Clone(new Rectangle(0, 0, w, h), PixelFormat.Format32bppArgb);
         var src = copy ?? bmp;
         var data = src.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
-            var row = new int[w];
-            for (int y = 0; y < h; y++)
-            {
-                System.Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, w);
-                for (int x = 0; x < w; x++) px[y * w + x] = (uint)row[x] & 0xFFFFFF;
-            }
+            fixed (uint* dst = px)
+                for (int y = 0; y < h; y++)
+                {
+                    uint* row = (uint*)((byte*)data.Scan0 + (long)y * data.Stride), o = dst + (long)y * w;
+                    for (int x = 0; x < w; x++) o[x] = row[x] & 0xFFFFFF;
+                }
         }
         finally { src.UnlockBits(data); }
-        return px;
     }
 
     /// <summary>
@@ -172,8 +201,12 @@ public static class CharacterBadge
     /// <summary>The badge in a picture (a band or a whole frame), or null.</summary>
     public static (Place Place, string Print)? Read(Bitmap bmp, int gameHeight)
     {
-        var px = Pixels(bmp, out int w, out int h);
-        if (Find(px, w, h, gameHeight) is not { } p) return null;
-        return Fingerprint(px, w, h, p) is { } f ? (p, f) : null;
+        var px = RentPixels(bmp, out int w, out int h);
+        try
+        {
+            if (Find(px, w, h, gameHeight) is not { } p) return null;
+            return Fingerprint(px, w, h, p) is { } f ? (p, f) : null;
+        }
+        finally { GiveBack(px); }
     }
 }
