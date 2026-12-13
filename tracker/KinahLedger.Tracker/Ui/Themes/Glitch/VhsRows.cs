@@ -86,7 +86,8 @@ static class VhsRows
         public double Share { get => _share; set { _share = Math.Clamp(double.IsFinite(value) ? value : 0, 0, 1); Apply(); } }
         void Apply() => Fill.Width = Math.Max(0, Math.Round((Root.ActualWidth - Fill.Margin.Left - Fill.Margin.Right) * _share));
         /// <summary>The share shown: slid from the last one under <paramref name="key"/> (at once in a render or a first draw).</summary>
-        public void Slide(string key, double share) => Motion.Slide(Root, key, Math.Clamp(double.IsFinite(share) ? share : 0, 0, 1), v => Share = v);
+        public void Slide(string key, double share) => Motion.Slide(Root, key, Math.Clamp(double.IsFinite(share) ? share : 0, 0, 1), _apply ??= v => Share = v);
+        Action<double>? _apply;   // (2026-12-13: made once, not on every draw)
     }
 
     /// <summary>A row of either tape: its parts kept, set again each draw; a kill's glint over it.</summary>
@@ -136,14 +137,28 @@ static class VhsRows
         /// <summary>The bar's fill in the class's colour (its parts made again only when the class changes).</summary>
         protected abstract void Paint(Color cc);
 
+        // what this row last set (2026-12-13: a draw sets only what changed; the CP's runs, the tags, the brushes and the small
+        // figure's measured width were made again on every draw, up to 25 times a second)
+        int _youAt = -1, _tagsAt = -1;
+        string? _nameAt, _cpAt, _barKeyOf, _barKey, _healKey, _smallDmg, _smallCrit, _smallShare;
+        bool _cpPvp, _smallWide, _smallOn;
+
         public virtual void Set(MeterMember m, MeterContext c, bool fresh)
         {
-            Dot.Visibility = m.You ? Visibility.Visible : Visibility.Collapsed;
-            Name.Text = Caps(m.Name);
-            Name.Foreground = m.You ? Br(0xFFF1C2) : White;
-            Cp.Inlines.Clear();
-            if (m.Cp.Length > 0) { if (!m.Pvp) Cp.Inlines.Add(Rn(L.T("CP") + " ", Br(0xFFFFFF, .48), 8.5)); Cp.Inlines.Add(Rn(m.Cp, Cp.Foreground)); }
-            Cp.Visibility = m.Cp.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if ((m.You ? 1 : 0) != _youAt)
+            {
+                _youAt = m.You ? 1 : 0;
+                Dot.Visibility = m.You ? Visibility.Visible : Visibility.Collapsed;
+                Name.Foreground = m.You ? NameYou : White;
+            }
+            if (m.Name != _nameAt) { _nameAt = m.Name; Name.Text = Caps(m.Name); }
+            if (m.Cp != _cpAt || m.Pvp != _cpPvp)
+            {
+                _cpAt = m.Cp; _cpPvp = m.Pvp;
+                Cp.Inlines.Clear();
+                if (m.Cp.Length > 0) { if (!m.Pvp) Cp.Inlines.Add(Rn(L.T("CP") + " ", CpWord, 8.5)); Cp.Inlines.Add(Rn(m.Cp, Cp.Foreground)); }
+                Cp.Visibility = m.Cp.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             // the top healer's figure in the green tag (TOP HEAL said by it); any other healer's green after the marks
             bool healTag = m.TopHeals && m.Heal.Length > 0;
             Heal.Text = m.Heal.Length > 0 ? "+" + m.Heal : "";
@@ -151,21 +166,36 @@ static class VhsRows
             HealBox.Background = healTag ? Green : null;
             HealBox.Padding = healTag ? new Thickness(4, 0, 4, 0) : new Thickness(0);
             HealBox.Visibility = m.Heal.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Tags.Children.Clear();
-            var tm = new Thickness(5, 0, 0, 0);
-            if (m.Deaths > 0) Tags.Children.Add(Mark("✕" + (m.Deaths > 1 ? m.Deaths.ToString(CultureInfo.InvariantCulture) : ""), Br(0xE5322A), White, 9, tm));
-            if (m.TopDps) Tags.Children.Add(Mark(L.T("TOP DPS"), Yellow, Black, 8.5, tm));
-            if (m.TopHeals && !healTag) Tags.Children.Add(Mark(L.T("TOP HEAL"), Green, Black, 8.5, tm));
+            int tags = (m.TopDps ? 1 : 0) | (m.TopHeals && !healTag ? 2 : 0) | (Math.Max(0, m.Deaths) << 2);
+            if (tags != _tagsAt)
+            {
+                _tagsAt = tags;
+                Tags.Children.Clear();
+                var tm = new Thickness(5, 0, 0, 0);
+                if (m.Deaths > 0) Tags.Children.Add(Mark("✕" + (m.Deaths > 1 ? m.Deaths.ToString(CultureInfo.InvariantCulture) : ""), DeathRed, White, 9, tm));
+                if (m.TopDps) Tags.Children.Add(Mark(L.T("TOP DPS"), Yellow, Black, 8.5, tm));
+                if (m.TopHeals && !healTag) Tags.Children.Add(Mark(L.T("TOP HEAL"), Green, Black, 8.5, tm));
+            }
             if (m.ClassColor != _cc) { _cc = m.ClassColor; Paint(_cc); }
             Level.Root.Visibility = m.CpOnly ? Visibility.Hidden : Visibility.Visible;
-            Level.Slide(c.Key + "|bar", BarOf(m, c));
+            if (!ReferenceEquals(_barKeyOf, c.Key)) { _barKeyOf = c.Key; _barKey = c.Key + "|bar"; _healKey = c.Key + "|heal"; }
+            Level.Slide(_barKey!, BarOf(m, c));
             HealLevel.Root.Visibility = m.HealShare > 0 ? Visibility.Visible : Visibility.Collapsed;
-            HealLevel.Slide(c.Key + "|heal", m.HealShare);
-            // the small figure at the bar's end: the share; expanded, the damage and crit before it
+            HealLevel.Slide(_healKey!, m.HealShare);
+            // the small figure at the bar's end: the share; expanded, the damage and crit before it (its width measured once a form)
             bool wide = c.Expanded && c.E.HasDamage;
-            Small.Text = wide && m.Damage.Length > 0 ? m.Damage + (m.Crit.Length > 0 ? "  " + m.Crit : "") + "  " + m.ShareText : m.ShareText;
-            Small.MinWidth = Math.Ceiling(TextW(wide ? "888.88M  88%  100.0%" : "100.0%", Sans, 9.5, FontWeights.SemiBold) + 2);
+            if (!_smallOn || wide != _smallWide || m.ShareText != _smallShare || (wide && (m.Damage != _smallDmg || m.Crit != _smallCrit)))
+            {
+                if (!_smallOn || wide != _smallWide) Small.MinWidth = wide ? SmallWide : SmallShare;
+                _smallOn = true; _smallWide = wide; _smallShare = m.ShareText; _smallDmg = m.Damage; _smallCrit = m.Crit;
+                Small.Text = wide && m.Damage.Length > 0 ? m.Damage + (m.Crit.Length > 0 ? "  " + m.Crit : "") + "  " + m.ShareText : m.ShareText;
+            }
         }
+
+        static readonly Brush NameYou = Br(0xFFF1C2), CpWord = Br(0xFFFFFF, .48), DeathRed = Br(0xE5322A);
+        static double SmallWide => _smallWideW ??= Math.Ceiling(TextW("888.88M  88%  100.0%", Sans, 9.5, FontWeights.SemiBold) + 2);
+        static double SmallShare => _smallShareW ??= Math.Ceiling(TextW("100.0%", Sans, 9.5, FontWeights.SemiBold) + 2);
+        static double? _smallWideW, _smallShareW;
 
         protected virtual Brush HealInk => Green;
 
@@ -232,25 +262,40 @@ static class VhsRows
             Level.Fill.Children.Add(new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Right, Background = Br(0xFFFFFF, .9) });
         }
 
+        int _youAt = -1, _cpOnlyAt = -1;
+        System.Windows.Documents.Run? _figRun;
+
         public override void Set(MeterMember m, MeterContext c, bool fresh)
         {
             base.Set(m, c, fresh);
             bool you = m.You;
             _rank.Text = m.RankText("00");
-            _rankBox.Background = you ? White : Br(0xFFFFFF, .1);
-            _rankBox.BorderBrush = you ? White : Br(0xFFFFFF, .4);
-            _rank.Foreground = you ? Black : White;
-            _band.Visibility = you ? Visibility.Visible : Visibility.Collapsed;
-            // before any damage the figure is the CP: one line, "CP" small after it, the bar's line folded away
+            if ((you ? 1 : 0) != _youAt)
+            {
+                _youAt = you ? 1 : 0;
+                _rankBox.Background = you ? White : RankFill;
+                _rankBox.BorderBrush = you ? White : RankRim;
+                _rank.Foreground = you ? Black : White;
+                _band.Visibility = you ? Visibility.Visible : Visibility.Collapsed;
+            }
+            // before any damage the figure is the CP: one line, "CP" small after it, the bar's line folded away (its runs made
+            // again only when that changes, the figure set in place)
             bool cpOnly = m.CpOnly;
-            _fig.Inlines.Clear();
-            _fig.Inlines.Add(Rn(m.Figure, cpOnly ? Dim : White));
-            if (cpOnly) _fig.Inlines.Add(Rn(" " + L.T("CP"), Br(0xFFFFFF, .48), 9.5, FontWeights.SemiBold));
+            if ((cpOnly ? 1 : 0) != _cpOnlyAt || _figRun == null)
+            {
+                _cpOnlyAt = cpOnly ? 1 : 0;
+                _fig.Inlines.Clear();
+                _fig.Inlines.Add(_figRun = Rn(m.Figure, cpOnly ? Dim : White));
+                if (cpOnly) _fig.Inlines.Add(Rn(" " + L.T("CP"), CpWord2, 9.5, FontWeights.SemiBold));
+            }
+            else _figRun.Text = m.Figure;
             Box.RowDefinitions[1].Height = new GridLength(cpOnly ? 0 : 2);
             Box.RowDefinitions[2].Height = new GridLength(cpOnly ? 0 : BarH);
             Box.Height = cpOnly ? Line1 : Line1 + 2 + BarH;
             Small.Visibility = cpOnly ? Visibility.Collapsed : Visibility.Visible;
         }
+
+        static readonly Brush RankFill = Br(0xFFFFFF, .1), RankRim = Br(0xFFFFFF, .4), CpWord2 = Br(0xFFFFFF, .48);
     }
 
     /// <summary>Deck's row: the bar the row's width with the rank, name and share on it, the DPS in a counter window at its end.</summary>
@@ -315,13 +360,21 @@ static class VhsRows
             base.Set(m, c, fresh);
             bool you = m.You;
             _rank.Text = m.RankText();
-            _chip.Background = you ? White : Br(0x000000, .78);
-            _chip.BorderBrush = you ? null : Br(0xFFFFFF, .25); _chip.BorderThickness = new Thickness(you ? 0 : 1);
-            _rank.Foreground = you ? Black : White;
+            int look = (you ? 1 : 0) | (m.TopDps ? 2 : 0);
+            if (look != _lookAt)
+            {
+                _lookAt = look;
+                _chip.Background = you ? White : ChipFill;
+                _chip.BorderBrush = you ? null : ChipRim; _chip.BorderThickness = new Thickness(you ? 0 : 1);
+                _rank.Foreground = you ? Black : White;
+                _counter.BorderBrush = m.TopDps ? CounterTop : you ? CounterYou : CounterRim;
+            }
             _fig.Text = m.Figure;
             _fig.Foreground = m.CpOnly ? Dim : White;
-            _counter.BorderBrush = m.TopDps ? Br(YellowC, .85) : you ? Br(0xFFFFFF, .5) : Br(0xFFFFFF, .16);
         }
+
+        int _lookAt = -1;
+        static readonly Brush ChipFill = Br(0x000000, .78), ChipRim = Br(0xFFFFFF, .25), CounterTop = Br(YellowC, .85), CounterYou = Br(0xFFFFFF, .5), CounterRim = Br(0xFFFFFF, .16);
     }
 
     /// <summary>The foot: a rule, "TOTAL 766.26M" and "GROUP 999K" (alone: your best or peak), AVG stamped once the fight is held.</summary>
