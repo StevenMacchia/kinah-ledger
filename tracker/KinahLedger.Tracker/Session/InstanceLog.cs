@@ -977,6 +977,7 @@ public sealed class InstanceLog
             // its table was read: its slots stand; the game's payout is its Kinah
             bool takeKinah = r.GameKinahCounted && r.GameKinah > 0 && (r.KinahNotRead || r.Kinah != r.GameKinah);
             string was = r.KinahNotRead ? "not read" : r.Kinah.ToString("N0");
+            BoundByGameLocked(r);
             if (takeKinah)
             {
                 r.ChatKinahSetAside = Math.Max(0, r.ChatKinahSetAside - (r.GameKinah - (r.KinahNotRead ? 0 : r.Kinah)));
@@ -991,6 +992,39 @@ public sealed class InstanceLog
         r.PartlyRead = true;
         CrashLog.Note($"{r.Label}: no reward table read; its rewards from the game's own item data ({when}): {PiecesNote(r)}, {r.Kinah:N0} Kinah{(r.GameKinahCounted ? "" : " (Kinah not counted then)")}; partly read (gear the game breaks down at once shows only on the table)"
             + (r.GameUnknown.Count > 0 ? $"; {r.GameUnknown.Count} not known: {string.Join("; ", r.GameUnknown.Take(4))}" : ""));
+    }
+
+    /// <summary>
+    /// Bound or not, by the game's own item data: the table's picture shows a bound item and its tradable twin with the same
+    /// icon, so a slot's bound flag is a guess (a chat line, a nearby "(Bound)"), while the game names the very id it gave,
+    /// and the two copies have ids of their own. A table slot the game gave as the other copy moves to that copy's id, as many
+    /// as the game gave. Tav, 2026-12-14 02:21, Urugugu Canyon: a Wrathful Will (610511014, sells) kept as bound
+    /// (630511014), so it added nothing, while the same run's Wrathful Mind was counted right.
+    /// </summary>
+    void BoundByGameLocked(InstanceRun r)
+    {
+        if (_dict is not { } d || r.GameItems.Count + r.GameBoundItems.Count == 0) return;
+        static string Base(string n) => System.Text.RegularExpressions.Regex.Replace(n, @"\s*\(bound\)\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        var moves = new List<string>();
+        foreach (var (from, to, gameFrom, game, toBound) in new[] { (r.BoundItems, r.Items, r.GameBoundItems, r.GameItems, false), (r.Items, r.BoundItems, r.GameItems, r.GameBoundItems, true) })
+            foreach (var id in from.Keys.ToList())
+            {
+                if (d.Get(id) is not { } info || d.IsGear(id)) continue;
+                int had = from[id];
+                // as many as the game gave of this very id were right; only the rest can be the other copy
+                int extra = had - gameFrom.GetValueOrDefault(id);
+                if (extra <= 0) continue;
+                var name = Base(info.Name);
+                var twin = game.Where(g => g.Key != id && g.Value > 0 && d.Get(g.Key) is { } t && string.Equals(Base(t.Name), name, StringComparison.OrdinalIgnoreCase))
+                    .Select(g => (Id: g.Key, Count: g.Value - to.GetValueOrDefault(g.Key))).Where(g => g.Count > 0).FirstOrDefault();
+                if (twin.Id == 0) continue;
+                int n = Math.Min(extra, twin.Count);
+                if ((from[id] = had - n) == 0) from.Remove(id);
+                to[twin.Id] = to.GetValueOrDefault(twin.Id) + n;
+                r.Bound += toBound ? n : -n;
+                moves.Add($"{name} x{n:N0} {(toBound ? "bound" : "not bound")}");
+            }
+        if (moves.Count > 0) CrashLog.Note($"{r.Label}: bound or not by the game's own item data: {string.Join("; ", moves)}");
     }
 
     /// <summary>

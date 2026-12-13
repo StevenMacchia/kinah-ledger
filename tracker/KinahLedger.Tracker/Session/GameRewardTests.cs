@@ -109,6 +109,29 @@ public static class GameRewardTests
             jl.Zone("Eastern Cantas Valley", jp.AddSeconds(20 + InstanceLog.RewardGraceSeconds + 1));
             var jr = Since(jl, j0.AddMinutes(-1));
             Check("after its rewards and leaving, a later update is not the run's", $"{tookBox}; {Pieces(jr)}", "False; Black Claw Orb x3, Earth Helm x1, Enhance Stone x6000");
+
+            // 6. Tav, 2026-12-14 02:21 Urugugu Canyon: the table's Wrathful Will slot kept as bound (its icon is the bound
+            // copy's too, and a "(Bound)" line was near), while the game gave the tradable Wrathful Will (610511014); the same
+            // table's Wrathful Mind was right. The game's id decides bound or not, whichever came first
+            foreach (bool gameFirst in new[] { true, false })
+            {
+                var k0 = f0.AddHours(gameFirst ? 4 : 5);
+                var kl = new InstanceLog(); kl.UseNames(items);
+                kl.Zone("Urugugu Canyon", k0); kl.StartLine(k0.AddSeconds(3));
+                var kp = k0.AddSeconds(330);
+                var game = new[] { Listed("Wrathful Will", 1), Listed("Wrathful Mind", 1), Listed("Refining Stone", 8), Listed("Refining Stone (Bound)", 6) };
+                if (gameFirst) kl.GameLoot(kp, game);
+                kl.RewardTable(kp.AddSeconds(2), new GameEvent[]
+                {
+                    new ItemAcquired(kp.AddSeconds(2), items.IdOf("Wrathful Will (Bound)"), 1, true), new ItemAcquired(kp.AddSeconds(2), items.IdOf("Wrathful Mind"), 1, false),
+                    new ItemAcquired(kp.AddSeconds(2), items.IdOf("Refining Stone"), 8, false), new ItemAcquired(kp.AddSeconds(2), items.IdOf("Refining Stone"), 6, false),
+                }, 0);
+                if (!gameFirst) kl.GameLoot(kp.AddSeconds(3), game);
+                var kr = Closed(kl, k0.AddSeconds(500), k0);
+                string Side(Dictionary<long, int>? d) => d == null ? "" : string.Join(", ", d.OrderBy(kv => items.NameOf(kv.Key)).Select(kv => $"{items.NameOf(kv.Key)} x{kv.Value}"));
+                Check($"a table slot's bound flag by the game's id ({(gameFirst ? "game first" : "table first")}): sells", Side(kr?.Items), "Refining Stone x8, Wrathful Mind x1, Wrathful Will x1");
+                Check("...and what the game gave as bound is bound", $"{Side(kr?.BoundItems)}; {kr?.Bound} bound", "Refining Stone (Bound) x6; 6 bound");
+            }
         }
         finally { CrashLog.DirOverride = keepDir; try { Directory.Delete(dir, true); } catch (Exception) { } }
         return ok;
