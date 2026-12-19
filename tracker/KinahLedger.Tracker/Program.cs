@@ -3789,6 +3789,12 @@ options: --process aion[,other]");
             Check("the 2026-11-25 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
         }
         {
+            // the 2026-12-16 patch names (data/extra-items.json): each resolves from its name, to its own name
+            string[] names = { "Festive Bell (Event)", "Snowflake Crystal (Event)", "Transfer Stone (Heroic) (Bound)", "Oath Coin: Season 2", "Daeva Pass Shop Coin: Season 2", "Ancient Treasure Selection Chest (Bound)", "Ancient Spirit Armor Selection Chest I (Bound)", "Ancient Spirit Weapon Selection Chest (Bound)", "Hidden Radiant Snowflake Key (Event)", "Key: Hidden Cube (Bound)", "Small Odyle Energy of Gratitude (Bound)", "Wrath Materials Selection Chest (Bound)", "Devotion Rune Chest (Bound)", "Exciting First Step Coin", "Slow But Steady Coin", "Taking Flight Coin", "Fighting Spirit Belt Enhance Scroll (Bound)", "Happy Holidays Firecrackers (Bound)", "Mysterious Crystal (Bound)", "Mysterious Odyle Bundle (Bound)", "Emote: Jingle Bells (Bound)", "Emote: Sparkling Winter Night (Bound)", "Holiday Gift Pouch Wings (Bound)", "Festive Ribbon Wings (Bound)", "Wool Felt Reindeer Wings (Bound)", "Sweet Dreamy Cloud Wings (Bound)", "Appearance Change Voucher (Bound)", "Sync Stone (Bound)" };
+            var got = names.Select(n => items.NameOf(items.IdOf(n))).ToArray();
+            Check("the 2026-12-16 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
+        }
+        {
             // the Daeva Pass window over the chat, its title read only after the chat settled (reads.log 2026-11-11 15:13:05 to
             // 15:13:06.8; Steven: "daeva pass reward counted towards my gathered loot in the bag"): its own words in the chat's
             // place open it, so the settle's Battle Enhance Scroll and Odyle Energy are the pass's
