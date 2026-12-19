@@ -3789,6 +3789,12 @@ options: --process aion[,other]");
             Check("the 2026-11-25 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
         }
         {
+            // the 2026-12-16 patch names (data/extra-items.json): each resolves from its name, to its own name
+            string[] names = { "Festive Bell (Event)", "Snowflake Crystal (Event)", "Transfer Stone (Heroic) (Bound)", "Oath Coin: Season 2", "Daeva Pass Shop Coin: Season 2", "Ancient Treasure Selection Chest (Bound)", "Ancient Spirit Armor Selection Chest I (Bound)", "Ancient Spirit Weapon Selection Chest (Bound)", "Hidden Radiant Snowflake Key (Event)", "Key: Hidden Cube (Bound)", "Small Odyle Energy of Gratitude (Bound)", "Wrath Materials Selection Chest (Bound)", "Devotion Rune Chest (Bound)", "Exciting First Step Coin", "Slow But Steady Coin", "Taking Flight Coin", "Fighting Spirit Belt Enhance Scroll (Bound)", "Happy Holidays Firecrackers (Bound)", "Mysterious Crystal (Bound)", "Mysterious Odyle Bundle (Bound)", "Emote: Jingle Bells (Bound)", "Emote: Sparkling Winter Night (Bound)", "Holiday Gift Pouch Wings (Bound)", "Festive Ribbon Wings (Bound)", "Wool Felt Reindeer Wings (Bound)", "Sweet Dreamy Cloud Wings (Bound)", "Appearance Change Voucher (Bound)", "Sync Stone (Bound)" };
+            var got = names.Select(n => items.NameOf(items.IdOf(n))).ToArray();
+            Check("the 2026-12-16 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
+        }
+        {
             // Season 2 (2026-12-16): its new rewards resolve to their own names, and an item the game renamed ("was") is the
             // same item under either name, with the id it had before (so runs saved before the rename still name it)
             string[] s2 = { "Marchutan Fragment: Cradle of Nihility (Bound)", "Substance Change Voucher: Submerged Life Temple (Bound)", "Ancient Treasure Selection Chest (Bound)",
