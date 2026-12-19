@@ -480,6 +480,9 @@ public sealed class InstanceLog
                 _cur = new InstanceRun { Zone = name, Kind = ZoneLocator.KindOf(name) ?? kind, Event = ev, Family = kind == "Event" ? ZoneLocator.FamilyOf(name) : "", Start = now };
                 if (_transcendAt is DateTime ta && (now - ta).TotalMinutes <= 5 && _cur.Kind == "Expedition" && (_transcendZone == null || string.Equals(_transcendZone, name, StringComparison.OrdinalIgnoreCase)))
                 { _cur.Kind = Transcendence; CrashLog.Note($"{_cur.Label}: a Transcendence ({(_transcendZone != null ? "the game's own mark" : "its stage was set")} {ta.ToLocalTime():HH:mm:ss})"); }
+                // a place that is only ever a Transcendence (Submerged Life Temple): one, whether or not its stage was seen
+                else if (_cur.Kind == "Expedition" && TranscendenceOnly.Contains(name))
+                { _cur.Kind = Transcendence; CrashLog.Note($"{_cur.Label}: a Transcendence (the place has no other kind)"); }
                 _transcendAt = null; _transcendZone = null;
                 _byMinimap = true;
                 // the chat or the header saw it first: the run starts there (an event's lobby fills before the minimap changes)
@@ -1357,6 +1360,13 @@ public sealed class InstanceLog
         }
     }
     public const string Transcendence = "Transcendence";
+
+    /// <summary>
+    /// Places that are a Transcendence and nothing else, no expedition modes (Season 2, 2026-12-16: Submerged Life Temple,
+    /// Stages 1 to 3): a run there is a Transcendence from the start, even with no stage line or mark seen. Listed as an
+    /// expedition in data/instances.txt (its kinds have no Transcendence), like Shattered Arkanis and Deus Research Base.
+    /// </summary>
+    public static readonly HashSet<string> TranscendenceOnly = new(StringComparer.OrdinalIgnoreCase) { "Submerged Life Temple" };
 
     /// <summary>
     /// Runs counted from the reward picture alone: expeditions and Transcendence (the reward table) and events (their reward

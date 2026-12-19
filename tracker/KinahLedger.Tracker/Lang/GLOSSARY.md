@@ -61,6 +61,7 @@ The tables in `Lang/ko/*.json` and `Lang/zh-TW/*.json` map the English text exac
 | Elyos / Asmodians / Balaur (factions) | 천족 / 마족 / 용족 | 天族 / 魔族 / 龍族 |
 | Gladiator, Templar, Assassin, Ranger | 검성, 수호성, 살성, 궁성 | 劍星, 守護星, 殺星, 弓星 |
 | Sorcerer, Spiritmaster, Cleric, Chanter | 마도성, 정령성, 치유성, 호법성 | 魔道星, 精靈星, 治癒星, 護法星 |
+| Brawler (Season 2) | 권성 | 拳星 |
 
 Never translate: game names (skills, bosses, instances, zones, modes like Conquest, items; the global servers' client writes them in English and the tracker reads them so; classes and factions are the exception, with the game's official Korean and Taiwanese names above). Item grades are the game's own words by tier (the global Legend is the KR/TW 전승/傳承 tier, Unique 유일/獨特, Epic 영웅/英雄; checked 2026-11-17 against the KR and TW clients' item data on gamewith.ai), so a translation is never 전설/傳說, 唯一 or 史詩, the app's name, key names (Ctrl, Alt), units the game writes in English, "DPS", "HPS", "PB".
 

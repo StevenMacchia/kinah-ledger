@@ -46,7 +46,7 @@ function parse(html) {
 async function get(page) {
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await fetch('https://metabot.gg/en/aion-2/skills/' + page, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const r = await fetch('https://metabot.gg/en/aion-2/skills/' + page, { headers: { 'User-Agent': 'KinahLedger/1.0.78' } });
       if (r.ok) return await r.text();
       if (r.status === 404) return null;
     } catch (e) { /* retry */ }

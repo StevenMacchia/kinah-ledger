@@ -3789,6 +3789,19 @@ options: --process aion[,other]");
             Check("the 2026-11-25 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
         }
         {
+            // Season 2 (2026-12-16): its new rewards resolve to their own names, and an item the game renamed ("was") is the
+            // same item under either name, with the id it had before (so runs saved before the rename still name it)
+            string[] s2 = { "Marchutan Fragment: Cradle of Nihility (Bound)", "Substance Change Voucher: Submerged Life Temple (Bound)", "Ancient Treasure Selection Chest (Bound)",
+                "Small Odyle Energy of Gratitude (Bound)", "Arcana: Scales of Punishment (Bound)", "Wrathful Curse (Bound)", "Rampaging Fearsome Mind (Bound)", "Ancient Spirit Breastplate", "Afflicted Bakarma Gauntlet" };
+            Check("Season 2's rewards resolve to their own names", string.Join(" | ", s2.Select(n => items.NameOf(items.IdOf(n)))), string.Join(" | ", s2));
+            long now = items.IdOf("Substance Change Voucher: Cradle of Nihility (Bound)"), before = items.IdOf("Gear Change Voucher: Cradle of Nihility (Bound)");
+            Check("a renamed reward: the new name and the old one are one item, named the new way",
+                $"{now == before} {items.NameOf(before)} {items.Get(now)?.Tradable}",
+                "True Substance Change Voucher: Cradle of Nihility (Bound) False");
+            // a new Arcana card comes from using its "Arcana:" item, never a pickup of its own
+            Check("a Season 2 Arcana card comes from using its Arcana item", items.UsedFrom("Scales of Indomitability") ?? "none", "Arcana: Scales of Indomitability (Bound)");
+        }
+        {
             // the Daeva Pass window over the chat, its title read only after the chat settled (reads.log 2026-11-11 15:13:05 to
             // 15:13:06.8; Steven: "daeva pass reward counted towards my gathered loot in the bag"): its own words in the chat's
             // place open it, so the settle's Battle Enhance Scroll and Odyle Energy are the pass's
@@ -5171,6 +5184,22 @@ options: --process aion[,other]");
                     markC.Engine.SetZone("Shattered Floating Temple"); markC.Instances.Zone("Shattered Floating Temple", mark0.AddSeconds(20));
                     markC.ProcessChat(new List<string> { "[x] a", "Shattered Arkanis Stage 4 1 achieved." }, mark0.AddSeconds(600));
                     Check("...a stage's clear in the chat makes the open run one too", $"{markC.Instances.Open} {markC.Instances.CurrentKind}", "Shattered Arkanis Transcendence");
+                    // Season 2 (2026-12-16): Submerged Life Temple is a Transcendence only (Stages 1-3): one with no stage line or mark
+                    var markN = new TrackerSession(null, new Settings(), items, "Test");
+                    markN.ProcessChat(new List<string> { "[x] a" }, mark0);
+                    markN.Engine.SetZone("Submerged Life Temple"); markN.Instances.Zone("Submerged Life Temple", mark0.AddSeconds(20));
+                    Check("Submerged Life Temple is a Transcendence with no stage line", $"{markN.Instances.Open} {markN.Instances.CurrentKind}", "Submerged Life Temple Transcendence");
+                    // ...and Cradle of Nihility, the new expedition, an expedition
+                    var markE = new TrackerSession(null, new Settings(), items, "Test");
+                    markE.ProcessChat(new List<string> { "[x] a" }, mark0);
+                    markE.Engine.SetZone("Cradle of Nihility"); markE.Instances.Zone("Cradle of Nihility", mark0.AddSeconds(20));
+                    Check("Cradle of Nihility is an expedition", $"{markE.Instances.Open} {markE.Instances.CurrentKind}", "Cradle of Nihility Expedition");
+                    // Deus Research Base at Season 2's Stage 2 (it has Stages 1-2 now): set in town, the next run a Transcendence
+                    var markD = new TrackerSession(null, new Settings(), items, "Test");
+                    markD.ProcessChat(new List<string> { "[x] a" }, mark0);
+                    markD.ProcessChat(new List<string> { "[x] a", "Joined Deus Research Base Dungeon room.", "Set to Stage 2." }, mark0.AddSeconds(1));
+                    markD.Engine.SetZone("Aerial Research Center Ruins"); markD.Instances.Zone("Aerial Research Center Ruins", mark0.AddSeconds(30));
+                    Check("Deus Research Base at Stage 2 is a Transcendence", $"{markD.Instances.Open} {markD.Instances.CurrentKind}", "Deus Research Base Transcendence");
                 }
                 // a table still fading in: two early reads (the wrong icons at 80 to 112, no counts) then two clean ones. Not settled
                 // until the clean pair; only sure reads vote, so the two early ones can't outvote the clean ones

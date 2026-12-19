@@ -167,8 +167,21 @@ async function resolve(row) {
   if (!p) return ask('no MetaBot item page');
   if (!sameName(p.name, name)) return ask(`MetaBot's item page is named "${p.name}"`);
   if (knownAs(p.name)) return skipped.push({ ...row, why: `already in ${knownAs(p.name).join(', ')} as "${p.name}"` });
-  const grade = p.field('Grade'), category = p.field('Category'), trading = p.field('Trading');
+  let grade = p.field('Grade'), category = p.field('Category'), trading = p.field('Trading');
+  // MetaBot's item page since Dec 2026 has no card: the name twice in the head, then the grade and the category
+  // ("|Marchutan Fragment: ... (Bound)|Marchutan Fragment: ... (Bound)|Unique|Special Substance Morph Material|"), and the
+  // trading rule in its FAQ ("Trade status of <name> in the game data: Not tradable.")
+  if (!grade || !category) {
+    const esc = p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const head = p.text.match(new RegExp(`\\|${esc}\\|(?:\\s*\\|)*${esc}\\|([A-Za-z]+)\\|([^|]+)\\|`));
+    if (head) { grade = head[1].trim(); category = head[2].trim(); }
+  }
+  if (!trading) {
+    const t = p.text.match(/Trade status of [^|]*? in the game data: (Tradable|Not tradable)\./);
+    if (t) trading = t[1];
+  }
   if (!grade || !category) return ask(`the item page has no Grade/Category card (title "${p.name}")`);
+  if (!trading) return ask(`the item page says nothing of trading (title "${p.name}")`);
   const skin = p.name.match(/^(.+?) \(Skin: ([^)]+)\)( \(Bound\))?$/);
   if (skin) {
     drafts['skins.json'].push({ id: null, name: p.name, set: skin[1], slot: skin[2], grade, tradable: trading !== 'Not tradable', url: p.url, set_url: `${MB}/skins/sets/${slugOf(skin[1])}` });

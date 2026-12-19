@@ -78,6 +78,7 @@ public static class ThemeText
     {
         "gladiator" => L.T("Gladiator"), "templar" => L.T("Templar"), "assassin" => L.T("Assassin"), "ranger" => L.T("Ranger"),
         "sorcerer" => L.T("Sorcerer"), "spiritmaster" => L.T("Spiritmaster"), "cleric" => L.T("Cleric"), "chanter" => L.T("Chanter"),
+        "brawler" => L.T("Brawler"),
         _ => ClassArt.IsPvp(cls) ? "" : cls ?? "",
     };
 

@@ -5,7 +5,7 @@ using System.Windows.Media;
 namespace KinahLedger.Ui;
 
 /// <summary>
-/// The game's eight classes as the Parser draws them (Steven, 2026-11-14: "make sure you know and show the icon for what
+/// The game's nine classes (the Brawler since Season 2, 2026-12-16) as the Parser draws them (Steven, 2026-11-14: "make sure you know and show the icon for what
 /// class they are in the game, its super important. Color coordinate it"): the game's own class emblem (Art/class-*.png,
 /// 64 px copies of the site's /img/mb/classes art, MetaBot's copies of the game's) on a ring in the class's colour, and one
 /// colour per class for its meter bar, the same in the Parser tab, its overlay and the list: the game's own colour for the
@@ -14,16 +14,16 @@ namespace KinahLedger.Ui;
 public static class ClassArt
 {
     /// <summary>The classes, by the key their art and colour go under.</summary>
-    public static readonly string[] Keys = { "gladiator", "templar", "assassin", "ranger", "sorcerer", "spiritmaster", "cleric", "chanter" };
+    public static readonly string[] Keys = { "gladiator", "templar", "assassin", "ranger", "sorcerer", "spiritmaster", "cleric", "chanter", "brawler" };
 
-    /// <summary>"Spirit Master", "spiritmaster", " Gladiator " are spiritmaster and gladiator; "" when the class isn't one of the eight.</summary>
+    /// <summary>"Spirit Master", "spiritmaster", " Gladiator " are spiritmaster and gladiator; "" when the class isn't one of the nine.</summary>
     public static string Key(string? cls)
     {
         var k = (cls ?? "").Replace(" ", "").Replace("-", "").Trim().ToLowerInvariant();
         return Keys.Contains(k) ? k : "";
     }
 
-    /// <summary>The class's colour, the game's own (its party list's): Gladiator light blue, Templar blue, Assassin green, Ranger teal, Sorcerer purple, Spiritmaster magenta, Cleric gold, Chanter orange.</summary>
+    /// <summary>The class's colour, the game's own (its party list's): Gladiator light blue, Templar blue, Assassin green, Ranger teal, Sorcerer purple, Spiritmaster magenta, Cleric gold, Chanter orange; the Brawler raspberry (ours until the game's is seen).</summary>
     public static Color ColorOf(string? cls) => cls == PvpKill ? Color.FromRgb(0xE8, 0x6A, 0x5E) : cls == PvpAssist ? Color.FromRgb(0xE0, 0xA8, 0x4E) : cls == PvpDeath ? Color.FromRgb(0x9A, 0x7C, 0xC8) : Key(cls) switch
     {
         // the glyph colours of the game's own party list (Ocr/PartyFrame.Refs), so the Parser's colours are the game's
@@ -35,6 +35,9 @@ public static class ClassArt
         "spiritmaster" => Color.FromRgb(0xB7, 0x66, 0xB7),  // magenta
         "cleric" => Color.FromRgb(0xCC, 0xB9, 0x72),        // gold
         "chanter" => Color.FromRgb(0xCC, 0x99, 0x5C),       // orange
+        // the Brawler (Season 2): not the game's yet, no picture of its party-list glyph so far; a raspberry no other class is
+        // near, to change to the glyph's colour once a party list shows one (Ocr/PartyFrame.Refs has no Brawler either)
+        "brawler" => Color.FromRgb(0xD0, 0x50, 0x78),       // raspberry
         _ => Color.FromRgb(0x86, 0x8D, 0xA1),               // unknown: the quiet grey
     };
 
@@ -57,7 +60,7 @@ public static class ClassArt
         return b;
     }
 
-    /// <summary>The class's emblem, loaded once; null for a class that isn't one of the eight.</summary>
+    /// <summary>The class's emblem, loaded once; null for a class that isn't one of the nine.</summary>
     public static ImageSource? Image(string? cls) => Key(cls) is { Length: > 0 } k ? GameArt.Image("class-" + k) : null;
 
     /// <summary>
@@ -100,7 +103,7 @@ public static class ClassArt
         return s;
     }
 
-    /// <summary>"Spiritmaster" from any spelling; the text as given when it isn't one of the eight.</summary>
+    /// <summary>"Spiritmaster" from any spelling; the text as given when it isn't one of the nine.</summary>
     public static string Title(string cls) => Key(cls) is { Length: > 0 } k ? char.ToUpperInvariant(k[0]) + k[1..] : cls.Trim();
 
     /// <summary>

@@ -161,13 +161,24 @@ public sealed class BossBook
     /// </summary>
     static readonly Dictionary<string, int> StageCodes = new(StringComparer.Ordinal) { ["06"] = 3, ["09"] = 4 };
 
-    /// <summary>A map event's code of a Transcendence (its "G"), and its stage when the number is a proven one (else 0).</summary>
-    public (bool Transcendence, int Stage) GradeOf(string code)
+    /// <summary>
+    /// Season 2 (the game's 2026-12-16 patch) cut Deus Research Base and Shattered Arkanis from Stages 1-4 to Stages 1-2 and
+    /// added Submerged Life Temple (Stages 1-3). The numbers in <see cref="StageCodes"/> were proven on Season 1's stages,
+    /// so from this day a code's number names no stage (a Stage 4 that no longer exists): the chat's stage line decides.
+    /// </summary>
+    public static readonly DateTime Season2 = new(2026, 12, 16, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// A map event's code of a Transcendence (its "G"), and its stage when the number is a proven one (else 0).
+    /// <paramref name="at"/>: when it came (UTC); from <see cref="Season2"/> on the number names no stage.
+    /// </summary>
+    public (bool Transcendence, int Stage) GradeOf(string code, DateTime? at = null)
     {
         var c = code.Trim();
         if (StemOf(c) is not { } stem) return (false, 0);
         var parts = c[(stem.Length + 1)..].Split('_');
         if (!IsTranscendenceWord(parts[0])) return (false, 0);
+        if (at is { } t && (t.Kind == DateTimeKind.Local ? t.ToUniversalTime() : t) >= Season2) return (true, 0);
         return (true, parts.Length > 1 ? StageCodes.GetValueOrDefault(parts[1]) : 0);
     }
 

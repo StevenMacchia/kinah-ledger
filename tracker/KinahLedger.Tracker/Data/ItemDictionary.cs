@@ -594,10 +594,16 @@ public sealed class ItemDictionary
                     _fromName[Norm(name)] = from;
                 }
                 if (!Free(Norm(name))) continue;
+                // the names the game gave the item before it renamed it ("was": Season 2, 2026-12-16, made every "Gear Change
+                // Voucher" a "Substance Change Voucher"): still the item, so an older read or record finds it
+                var was = new List<string>();
+                if (e.TryGetProperty("was", out var we) && we.ValueKind == JsonValueKind.Array)
+                    foreach (var w in we.EnumerateArray()) if (w.ValueKind == JsonValueKind.String && w.GetString()!.Trim() is { Length: > 0 } ws) was.Add(ws);
                 // the game's own id when the entry has one (the item's updates in the traffic carry it: Poko's Skin Bundle
-                // (Bound) is 533700110, 2026-11-14), else one made from the name
+                // (Bound) is 533700110, 2026-11-14), else one made from the name: its first name, so a renamed item keeps the
+                // id the runs and days saved before the rename hold
                 long id = e.TryGetProperty("id", out var ide) && ide.ValueKind == JsonValueKind.Number && ide.TryGetInt64(out var real) && real > 0 && !_byId.ContainsKey(real)
-                    ? real : -(long)(Fnv("extra:" + Norm(name)) & 0x7FFFFFFF) - 1;
+                    ? real : -(long)(Fnv("extra:" + Norm(was.Count > 0 ? was[0] : name)) & 0x7FFFFFFF) - 1;
                 bool tradable = !(e.TryGetProperty("tradable", out var t) && t.ValueKind == JsonValueKind.False);
                 var cat = Str(e, "category"); if (cat.Length == 0) cat = "Currency";
                 _byId[id] = new ItemInfo(id, name, Str(e, "grade"), tradable, Str(e, "icon"), cat);
@@ -609,8 +615,12 @@ public sealed class ItemDictionary
                     foreach (var p in gr.EnumerateObject())
                         if (p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetInt64(out var gx) && gx > 0 && !_byId.ContainsKey(gx))
                             _byId[gx] = new ItemInfo(gx, name, p.Name, tradable, Str(e, "icon"), cat);
-                var plain = System.Text.RegularExpressions.Regex.Replace(name, @"\s*\(bound\)\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-                if (plain != name && Free(Norm(plain))) _byName[Norm(plain)] = id;
+                foreach (var n in was.Prepend(name))
+                {
+                    if (n != name && Free(Norm(n))) _byName[Norm(n)] = id;
+                    var plain = System.Text.RegularExpressions.Regex.Replace(n, @"\s*\(bound\)\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+                    if (plain != n && Free(Norm(plain))) _byName[Norm(plain)] = id;
+                }
             }
         }
         catch (Exception) { /* without the extras, those slots stay unnamed */ }

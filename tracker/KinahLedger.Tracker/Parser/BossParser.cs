@@ -450,6 +450,8 @@ public sealed class BossParser
             case InstanceEntered ie:
             {
                 var kind = ie.Kind != ContentKind.Other ? ie.Kind : _book.KindOf(ie.Name);
+                // a place that is only ever a Transcendence (Submerged Life Temple, Season 2): never filed as an expedition
+                if (kind == ContentKind.Expedition && global::KinahLedger.Session.InstanceLog.TranscendenceOnly.Contains(BossBook.Strip(ie.Name))) kind = ContentKind.Transcendence;
                 // an instance the game's messages can't place (no kind, no name, or a mode word for one): its map events'
                 // code (MapEvent) or the screen's place (ScreenPlace) names it
                 if (BossBook.IsModeWord(ie.Name)) ie = ie with { Name = "" };
@@ -1818,7 +1820,7 @@ public sealed class BossParser
                 }
                 return;
             }
-            var (transcend, stage) = _book.GradeOf(code);
+            var (transcend, stage) = _book.GradeOf(code, at);
             if (_instanceFromGame)
             {
                 // the place is named already: its own map events still say a Transcendence, and its boss room opening again
