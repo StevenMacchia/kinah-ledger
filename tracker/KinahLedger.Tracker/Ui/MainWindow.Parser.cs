@@ -38,6 +38,8 @@ public partial class MainWindow
     Encounter? _parserJustEnded;
     /// <summary>The parser's late healing when the held result was last read (Parser/BossParser.cs LateHeals).</summary>
     long _parserLateHeals;
+    /// <summary>The parser's late group count when the held result was last read (Parser/BossParser.cs Restated).</summary>
+    int _parserRestated;
     DateTime _parserEndedAt = DateTime.MinValue;
     string _parserLastLiveId = "";
     const double OverlayResultSeconds = 15;
@@ -420,9 +422,10 @@ public partial class MainWindow
         }
         if (live != null) { _parserLastLiveId = live.Id; _parserJustEnded = null; }
         // a heal of the pull's last moment can come after its kill: the held result takes it (the pull's own record, re-read)
-        if (live == null && _parserJustEnded != null && ParserFights is { } pf && pf.LateHeals != _parserLateHeals)
+        // and the group's names, when the game names the group only after the pull (a tracker started inside the dungeon)
+        if (live == null && _parserJustEnded != null && ParserFights is { } pf && (pf.LateHeals != _parserLateHeals || pf.Restated != _parserRestated))
         {
-            _parserLateHeals = pf.LateHeals;
+            _parserLateHeals = pf.LateHeals; _parserRestated = pf.Restated;
             if (pf.EndedNow(_parserJustEnded.Id) is { } fresh) _parserJustEnded = fresh;
         }
         var show = live ?? ((now - _parserEndedAt).TotalSeconds <= OverlayResultSeconds ? _parserJustEnded : null);
@@ -1348,7 +1351,7 @@ public partial class MainWindow
         {
             _hud = hud; _demo = false; ParserSourceForTest = parser; ParserOverlayForceForTest = false;
             _parserPrefs.AlwaysOn = false; _parserPrefs.Overlay = true; _parserPrefs.InKinah = true; _parserPrefs.Separate = false;
-            _parserLastLiveId = ""; _parserJustEnded = null; _parserLateHeals = parser.LateHeals;
+            _parserLastLiveId = ""; _parserJustEnded = null; _parserLateHeals = parser.LateHeals; _parserRestated = parser.Restated;
             var hudPreview0 = _hudPreview; bool hudOn0 = _prefs.Hud;
             _hudPreview = null; _prefs.Hud = true;
             try

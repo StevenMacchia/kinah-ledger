@@ -67,7 +67,8 @@ public sealed class BossParser
 
     void Finish(List<Encounter> done, DateTime? at)
     {
-        if (done.Count > 0) lock (_gate) _lastEnded = done[^1];
+        // a pull kept again (its group came late: GroupAfterPulls) never takes the place of one that ended after it
+        if (done.Count > 0) lock (_gate) if (_lastEnded == null || done[^1].Id == _lastEnded.Id || (done[^1].End ?? done[^1].LastAt) >= (_lastEnded.End ?? _lastEnded.LastAt)) _lastEnded = done[^1];
         foreach (var e in done) Ended?.Invoke(e);
         try { Changed?.Invoke(at); } catch (Exception ex) { CrashLog.Write("parser changed", ex); }
     }
@@ -577,7 +578,8 @@ public sealed class BossParser
                     else NewCopy(done, re.Others.Count > 0 ? "another group" : "a group where you were on your own");
                 }
                 _group = gc.Members.Where(m => m.Name.Trim().Length > 0 || m.You).ToList();
-                foreach (var e in Records()) { MergeGroup(e, _group, gc.At); ApplyClasses(e); }
+                foreach (var e in Records()) { MergeGroup(e, _group, gc.At); ApplyClasses(e); if (Kept(_kind)) SummonsHome(e, _group, live: true); }
+                GroupAfterPulls(done);
                 break;
             case DamageDealt dd:
             {
@@ -1015,12 +1017,26 @@ public sealed class BossParser
             string cls = f.Class.Length > 0 ? f.Class : ClassBySkills(f);
             if (cls.Length == 0) continue;
             var free = _screenNow.Where(s => s.Class.Equals(cls, StringComparison.OrdinalIgnoreCase)
-                && !e.Roster.Any(r => !r.Other && r.Name.Length > 0 && NameKey(r.Name) == NameKey(s.Name))).Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                && !e.Roster.Any(r => !r.Other && r.Name.Length > 0 && SameName(r.Name, s.Name))).Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (free.Count != 1) continue;
             f.Name = free[0];
             if (f.Class.Length == 0) f.SetClass(cls);
             Log($"a member the game never named ({cls}, its hits only): {f.Name}, the party list's only {cls} not on the meter");
         }
+    }
+
+    /// <summary>
+    /// One name as the party list on screen read it twice (Steven, 2026-12-20 12:29: "Sgysn" read as "gysn" with its first
+    /// letter under the list's edge, and "gysn" given to a summon's row as a second Cleric): the same key, one the other with
+    /// a letter or two cut at either end (3 letters left at least), or one letter apart (5 letters or more).
+    /// </summary>
+    public static bool SameName(string a, string b)
+    {
+        string x = NameKey(a), y = NameKey(b);
+        if (x == y) return x.Length > 0;
+        if (x.Length > y.Length) (x, y) = (y, x);
+        if (x.Length >= 3 && y.Length - x.Length <= 2 && (y.StartsWith(x, StringComparison.Ordinal) || y.EndsWith(x, StringComparison.Ordinal))) return true;
+        return x.Length >= 5 && Data.NameMatch.Distance(x, y, 1) <= 1;
     }
 
     /// <summary>The class most of a fighter's damage comes from by its skills' family, "" when none or under 75% of it.</summary>
@@ -1651,7 +1667,12 @@ public sealed class BossParser
         if (!worth) return;
         if (_run != null) _run.Splits.Add(Split.From(e, e.End.Value, live: false));
         // a world boss's pull is kept in every mode: out of a dungeon no run holds it, and the open world's fight is never kept
-        if ((_mode == ParserMode.Bosses || e.WorldBoss) && !e.Wave) done.Add(Copy(e));
+        if ((_mode == ParserMode.Bosses || e.WorldBoss) && !e.Wave)
+        {
+            done.Add(Copy(e));
+            // kept before the game named the group (a tracker started inside the dungeon): its names come when the group does
+            if (Kept(_kind) && e.Roster.Any(f => !f.You && !f.Other && f.FromDamage)) _nameless.Add(Copy(e));
+        }
     }
 
     /// <summary>A run's end: cleared when its final boss died, else left.</summary>
@@ -2013,7 +2034,113 @@ public sealed class BossParser
     bool HeldOrNotBoss(long target) => target != 0 && (_held.ContainsKey(target) || _notBoss.Contains(target));
 
     /// <summary>A new copy (or no copy): nothing held, no trash known, no kills.</summary>
-    void ForgetCopy() { _held.Clear(); _notBoss.Clear(); _copyBossHp.Clear(); _hpTop.Clear(); _maxUnsaid.Clear(); _clearedAt = null; _lastPullEnd = null; _roomOverAt = null; }
+    void ForgetCopy() { _held.Clear(); _notBoss.Clear(); _copyBossHp.Clear(); _hpTop.Clear(); _maxUnsaid.Clear(); _nameless.Clear(); _restatedIds.Clear(); _clearedAt = null; _lastPullEnd = null; _roomOverAt = null; }
+
+    // ---- the group named after a pull was kept (1.0.81) ----
+    // Steven, 2026-12-20 12:26: the tracker restarted inside Submerged Life Temple, Deep Sea Pydeon pulled 18 s later, and the
+    // game named the group only after the kill (12:30:08 to 12:31:10, one member at a time). The pull was kept as the hits
+    // gave it: two members "Unnamed" (two Spiritmasters, so the party list on screen couldn't tell them apart), and six small
+    // rows of their summons (a Cleric's servants, a Spiritmaster's spirit), which the game credits to their owner once the
+    // group is known. When the group comes, the pulls of this copy kept without it take its names by the game's id, each
+    // summon goes to its owner (the one member of its skills' class), a summon whose owner can't be told (two of that class)
+    // to no one, and the pull is kept again with them; the result on the meter takes them at once.
+
+    /// <summary>This copy's pulls kept before the group was known (copies of what was saved), until the group settles them.</summary>
+    readonly List<Encounter> _nameless = new();
+    /// <summary>Goes up each time a kept pull took names or summons late: the meter re-reads the result it holds (<see cref="EndedNow"/>).</summary>
+    public int Restated { get; private set; }
+    /// <summary>A row under this share of a record's damage, outside the group, is a summon or an outsider, never a member.</summary>
+    public const double SummonShare = 0.03;
+
+    /// <summary>The group onto this copy's pulls kept without it: named, summons home, kept again once nothing is left to wait for.</summary>
+    void GroupAfterPulls(List<Encounter> done)
+    {
+        if (_nameless.Count == 0 || _group.Count(m => !m.You) == 0) return;
+        foreach (var e in _nameless.ToList())
+        {
+            int before = e.Roster.Count(f => f.Name.Length > 0);
+            var rows = e.Roster.Count;
+            MergeGroup(e, _group, null);
+            ApplyClasses(e);
+            bool waiting = SummonsHome(e, _group, live: false);
+            foreach (var f in e.Roster) if (!f.Other && f.Class.Length == 0 && ClassBySkills(f) is { Length: > 0 } byS) f.SetClass(byS);
+            bool changed = e.Roster.Count != rows || e.Roster.Count(f => f.Name.Length > 0) != before;
+            bool settled = !waiting && !e.Roster.Any(f => !f.You && !f.Other && f.FromDamage);
+            if (changed)
+            {
+                Log($"{e.Boss}: the group came after its pull: {string.Join(", ", e.Roster.Where(f => !f.Other).Select(f => f.Name.Length > 0 ? f.Name : "?"))}{(settled ? "" : " (more to come)")}");
+                if (_endedPull is { } ep && ep.Copies.Count > 0 && ep.Copies[0].Id == e.Id) ep.Copies[0] = Copy(e);
+                if (_lastEnded?.Id == e.Id) _lastEnded = Copy(e);
+                Restated++;
+            }
+            if (changed) _restatedIds.Add(e.Id);
+            // kept again once settled (a fight kept twice counts once, the later copy: EncounterStore.All)
+            if (settled) { _nameless.Remove(e); if (_restatedIds.Remove(e.Id)) done.Add(Copy(e)); }
+        }
+    }
+    /// <summary>The pulls of <see cref="_nameless"/> that took names or summons since they were kept.</summary>
+    readonly HashSet<string> _restatedIds = new();
+
+    /// <summary>
+    /// A record's rows outside the group that are too small to be a member (<see cref="SummonShare"/>): each to the one member
+    /// of its skills' class, or to no one (two of that class, or none: an outsider's); true while one must wait for the group
+    /// (a big row of its class not in it yet, or the party list on screen has more of that class than the group).
+    /// </summary>
+    bool SummonsHome(Encounter e, List<GroupMember> group, bool live)
+    {
+        bool InGroup(Fighter f) => f.You || (f.Id != 0 && group.Any(m => m.Id == f.Id));
+        static string MemberClass(Fighter f) => f.Class.Length > 0 ? f.Class : ClassBySkills(f);
+        long total = e.Roster.Where(f => !f.Other).Sum(f => f.Damage);
+        if (total <= 0) return false;
+        bool waiting = false;
+        foreach (var s in e.Roster.Where(f => !f.Other && !InGroup(f) && f.FromDamage && f.Damage < SummonShare * total).ToList())
+        {
+            string cls = ClassBySkills(s);
+            if (cls.Length == 0 && s.Class.Length > 0) cls = s.Class;
+            bool Of(string c) => c.Equals(cls, StringComparison.OrdinalIgnoreCase);
+            // a member of its class may still be on their way into the group: wait for them
+            if (cls.Length > 0 && (e.Roster.Any(f => !f.Other && !InGroup(f) && f.Damage >= SummonShare * total && Of(MemberClass(f)))
+                || _screenNow.Count(x => Of(x.Class)) > e.Roster.Count(f => !f.Other && !f.You && InGroup(f) && Of(MemberClass(f)))))
+            { waiting = true; continue; }
+            if (live && cls.Length == 0) continue;
+            var owners = cls.Length == 0 ? new List<Fighter>() : e.Roster.Where(f => !f.Other && InGroup(f) && Of(MemberClass(f))).ToList();
+            if (owners.Count == 1) FoldSummon(e, s, owners[0]);
+            else
+            {
+                e.Roster.Remove(s);
+                int why = cls.Length > 0 ? 6 : 4;
+                e.Uncredited += s.Damage; e.UncreditedBoss += s.BossDamage;
+                e.UncreditedWhy[why] = e.UncreditedWhy.GetValueOrDefault(why) + s.Damage;
+            }
+            Log($"{(e.Boss.Length > 0 ? e.Boss : "the meter")}: a row of {s.Damage:N0} outside the group ({(cls.Length > 0 ? cls + " skills" : "no class")}): {(owners.Count == 1 ? $"a summon of {owners[0].Name}'s" : "no one's")}");
+        }
+        return waiting;
+    }
+
+    /// <summary>A summon's row into its owner's: damage, its seconds and abilities, healing.</summary>
+    static void FoldSummon(Encounter e, Fighter s, Fighter owner)
+    {
+        e.Roster.Remove(s);
+        owner.Damage += s.Damage; owner.BossDamage += s.BossDamage;
+        static List<long>? Sum(List<long>? a, List<long>? b)
+        {
+            if (b == null) return a;
+            a ??= new();
+            for (int i = 0; i < b.Count; i++) { while (a.Count <= i) a.Add(0); a[i] += b[i]; }
+            return a;
+        }
+        owner.PerSecond = Sum(owner.PerSecond, s.PerSecond);
+        owner.BossPerSecond = Sum(owner.BossPerSecond, s.BossPerSecond);
+        owner.HealPerSecond = Sum(owner.HealPerSecond, s.HealPerSecond);
+        owner.Healing += s.Healing; owner.HealingEffective += s.HealingEffective; owner.HealingEstimated += s.HealingEstimated;
+        foreach (var a in s.Abilities)
+        {
+            var ga = owner.Ability(a.Skill);
+            ga.Damage += a.Damage; ga.Hits += a.Hits; ga.Uncounted += a.Uncounted;
+            ga.BossDamage += a.BossDamage; ga.BossHits += a.BossHits; ga.BossUncounted += a.BossUncounted;
+            if (a.Max is { } m && (ga.Max ?? 0) < m) ga.Max = m;
+        }
+    }
 
     // ---- a boss whose HP comes with a max of 1 (1.0.81) ----
     // Steven, 2026-12-20 (1.0.78's logs of 2026-12-20 01:08 to 01:23, Cradle of Nihility on Hard): the second and third bosses'
