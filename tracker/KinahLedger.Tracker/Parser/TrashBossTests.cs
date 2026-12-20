@@ -259,5 +259,38 @@ static class TrashBossTests
             check(kept.Count == 1 && kept[0].Boss == "Silver Blade Rotan" && p.Live is { Boss: "Red Spark Ignus" },
                 $"a boss the game names and the list has is a pull at once, never held ({p.Live?.Boss})");
         }
+
+        // Cradle of Nihility on Hard, 2026-12-20 06:09 UTC (1.0.81): the first boss's HP came with its max (62.7M), the next ones'
+        // with a max of 1 under HP of 62.7M and 77M; on 1.0.78-1.0.80 the hold took them for 1 HP and so for trash, and only
+        // Multiverse Veltiras was kept. Ids, HP and times are the recording's own.
+        {
+            var (p, kept) = New();
+            var t = new DateTime(2026, 12, 20, 6, 8, 28, DateTimeKind.Utc);
+            p.Take(new InstanceEntered(t, ContentKind.Expedition, "Cradle of Nihility", 2));
+            p.Take(new GroupChanged(t, new[] { Tilly, Swoly }));
+            // a pull, its HP said with the max given (0 for a max of 1 throughout), hit down to hpLeft, then its end
+            void Pull(DateTime at, long id, long hp0, long max, int seconds, long hpLeft, BossOutcome end)
+            {
+                p.Take(new BossEngaged(at, "", id));
+                p.Take(new BossHealth(at, id, hp0, max));
+                long step = (hp0 - hpLeft) / (seconds + 1), hp = hp0;
+                for (int s = 0; s <= seconds; s++) { hp = s == seconds ? hpLeft : hp - step; Hit(p, at.AddSeconds(s), s % 2 == 0 ? Tilly : Swoly, id, step, hp, max); }
+                p.Take(new BossEnded(at.AddSeconds(seconds), id, end));
+            }
+            Pull(t.AddSeconds(76), 141221, 62_700_000, 62_700_000, 137, 0, BossOutcome.Kill);                  // 06:09:44 Veltiras
+            // trash the game marks a boss, its HP also with a max of 1: still trash, never a pull
+            p.Take(new BossEngaged(t.AddSeconds(240), "", 90001));
+            for (int s = 0; s < 4; s++) Hit(p, t.AddSeconds(240 + s), Swoly, 90001, 100_000, 600_000 - 100_000 * (s + 1), 1);
+            p.Tick(t.AddSeconds(250));
+            check(kept.Count == 1 && p.Live?.BossId != 90001,
+                $"Cradle of Nihility 2026-12-20: an enemy of 600K marked a boss whose HP comes with a max of 1 is still trash ({kept.Count} kept, live {p.Live?.Boss})");
+            Pull(t.AddSeconds(357), 102549, 62_689_090, 1, 99, 30_000_000, BossOutcome.Wipe);                  // 06:14:25 Valkan wipe
+            Pull(t.AddSeconds(462), 102549, 62_700_000, 1, 164, 0, BossOutcome.Kill);                         // 06:16:10 Valkan kill
+            Pull(t.AddSeconds(664), 128628, 77_052_953, 1, 239, 0, BossOutcome.Kill);                         // 06:19:32 Bakarma
+            var got = kept.Select(e => $"{e.Boss} {e.Outcome} {e.BossMaxHp / 1_000_000.0:0.#}M").ToList();
+            check(kept.Select(e => (e.Boss, e.Outcome)).SequenceEqual(new[] { ("Multiverse Veltiras", "kill"), ("Solemn Valkan", "wipe"), ("Solemn Valkan", "kill"), ("Afflicted Bakarma", "kill") })
+                && kept[1].BossMaxHp >= 62_000_000 && kept[3].BossMaxHp == 77_052_953,
+                $"...the bosses whose HP comes with a max of 1 are pulls, named by the list, with their real HP (were trash: only Veltiras kept): {string.Join(", ", got)}");
+        }
     }
 }

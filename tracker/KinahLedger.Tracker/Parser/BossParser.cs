@@ -445,6 +445,7 @@ public sealed class BossParser
     void TakeLocked(BossEvent ev, List<Encounter> done)
     {
         ClassOf = _screenClass.Count > 0 || _youClass.Length > 0 ? ApplyClass : null;
+        if (ev is BossHealth said) ev = SaneHealth(said);
         switch (ev)
         {
             case InstanceEntered ie:
@@ -2012,7 +2013,31 @@ public sealed class BossParser
     bool HeldOrNotBoss(long target) => target != 0 && (_held.ContainsKey(target) || _notBoss.Contains(target));
 
     /// <summary>A new copy (or no copy): nothing held, no trash known, no kills.</summary>
-    void ForgetCopy() { _held.Clear(); _notBoss.Clear(); _copyBossHp.Clear(); _clearedAt = null; _lastPullEnd = null; _roomOverAt = null; }
+    void ForgetCopy() { _held.Clear(); _notBoss.Clear(); _copyBossHp.Clear(); _hpTop.Clear(); _maxUnsaid.Clear(); _clearedAt = null; _lastPullEnd = null; _roomOverAt = null; }
+
+    // ---- a boss whose HP comes with a max of 1 (1.0.81) ----
+    // Steven, 2026-12-20 (1.0.78's logs of 2026-12-20 01:08 to 01:23, Cradle of Nihility on Hard): the second and third bosses'
+    // HP came as 62,689,090 of 1, then 62,688,132 of 1 and so on to the kill, while the first boss's came of 62,700,000. Taken
+    // as said, a max of 1 made each "an enemy the game marks a boss (1 HP, the smallest boss here 62,700,000): trash, not a
+    // pull" (the 1.0.70 hold), so the run kept its first boss only, and the boss list's names slid onto the wrong pulls
+    // (Submerged Life Temple at 00:36 the same night: its second boss lost, the third kept under the second's name). A max
+    // under the HP it comes with says nothing: the highest HP the boss had so far stands for it, for that boss from then on.
+
+    /// <summary>Each boss's highest HP said in this copy, by the game's id.</summary>
+    readonly Dictionary<long, long> _hpTop = new();
+    /// <summary>The bosses whose HP came with a max under it (in this copy): their max is their highest HP so far.</summary>
+    readonly HashSet<long> _maxUnsaid = new();
+
+    /// <summary>A boss's HP with a max that can be: as said, or (a max under the HP) its highest HP so far.</summary>
+    internal BossHealth SaneHealth(BossHealth bh)
+    {
+        if (bh.BossId == 0) return bh.Max > 0 && bh.Max < bh.Hp ? bh with { Max = bh.Hp } : bh;
+        long top = Math.Max(_hpTop.GetValueOrDefault(bh.BossId), bh.Hp);
+        _hpTop[bh.BossId] = top;
+        if (bh.Max > 0 && bh.Max < bh.Hp && _maxUnsaid.Add(bh.BossId))
+            Log($"a boss's HP came with a max of {bh.Max:N0} under its {bh.Hp:N0}: its highest HP stands for its max");
+        return _maxUnsaid.Contains(bh.BossId) ? bh with { Max = top } : bh;
+    }
 
     /// <summary>
     /// The copy's boss room went over right after a kill (its map event's end): the run is cleared, whatever the list calls its
