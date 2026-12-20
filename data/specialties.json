@@ -1,6 +1,6 @@
 {
  "source": "https://metabot.gg/en/aion-2/skills/<page>, section \"specializations\" (tools/specialty-fill.js)",
- "fetched": "2026-11-16",
+ "fetched": "2026-12-19",
  "skills": {
   "11010000": {
    "page": "rending-blow",
@@ -9,15 +9,15 @@
     { "n": 2, "text": "+200 Block while using skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11010020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11010030.webp" },
     { "n": 4, "text": "Deals up to 12% more damage when less targets are hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11010040.webp" },
-    { "n": 5, "text": "Restores 50 MP on landing a Critical Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11010050.webp" }
+    { "n": 5, "text": "-1s [Ruinous Blow] cooldown on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11010050.webp" }
    ] },
   "11020000": {
    "page": "keen-strike",
    "specs": [
     { "n": 1, "text": "+20% MP restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11020010.webp" },
     { "n": 2, "text": "Absorbs 100, 100% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11020020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11020030.webp" },
-    { "n": 4, "text": "-1s [Ruinous Blow] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11020040.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11020030.webp" },
+    { "n": 4, "text": "-1s [Aerial Snare] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11020040.webp" },
     { "n": 5, "text": "Adds [Reckless Strike] Chain Skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11020050.webp" }
    ] },
   "11050000": {
@@ -32,7 +32,7 @@
   "11080000": {
    "page": "blade-toss",
    "specs": [
-    { "n": 1, "text": "+20% [Blade Toss] Incoming Heal reduction", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/11080010.webp" },
+    { "n": 1, "text": "+25% [Blade Toss] Incoming Heal and HP Potion Recovery reduction, +12.5% [Blade Toss] HP absorption reduction", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/11080010.webp" },
     { "n": 2, "text": "[Blade Toss] inflicts Slow for 5s", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/11080020.webp" },
     { "n": 3, "text": "[Blade Toss] breaks Protective Shields", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/11080030.webp" },
     { "n": 4, "text": "[Blade Dance] has 30% chance to inflict Knockdown for 3s", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/11080040.webp" },
@@ -41,9 +41,9 @@
   "11100000": {
    "page": "ruinous-blow",
    "specs": [
-    { "n": 1, "text": "+20% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11100010.webp" },
+    { "n": 1, "text": "+20% skill speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11100010.webp" },
     { "n": 2, "text": "+12.5m Range", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11100020.webp" },
-    { "n": 3, "text": "+30% Skill Critical Hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11100030.webp" },
+    { "n": 3, "text": "+1 consecutive use", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11100030.webp" },
     { "n": 4, "text": "Extra damage on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11100040.webp" },
     { "n": 5, "text": "Ignores Block and Evasion and lands as Multi-Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11100050.webp" }
    ] },
@@ -52,9 +52,9 @@
    "specs": [
     { "n": 1, "text": "+1 consecutive use", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/11110010.webp" },
     { "n": 2, "text": "Changes to mobile skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/11110020.webp" },
-    { "n": 3, "text": "+20% Move Speed for 3s on Parry", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/11110030.webp" },
+    { "n": 3, "text": "Furor for 10s on Parry", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/11110030.webp" },
     { "n": 4, "text": "Restores 10% HP once on Parry", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/11110040.webp" },
-    { "n": 5, "text": "+1s Block duration" }
+    { "n": 5, "text": "+1 consecutive use" }
    ] },
   "11130000": {
    "page": "armor-of-balance",
@@ -69,18 +69,18 @@
    "page": "overhead-slam",
    "specs": [
     { "n": 1, "text": "Absorbs 70, 70% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11170010.webp" },
-    { "n": 2, "text": "Changes to AoE Skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11170020.webp" },
+    { "n": 2, "text": "Changes to AoE skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11170020.webp" },
     { "n": 3, "text": "Adds [Upward Strike] Chain Skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11170030.webp" },
-    { "n": 4, "text": "Critical Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11170040.webp" },
-    { "n": 5, "text": "Remove cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11170050.webp" }
+    { "n": 4, "text": "+30% skill Critical Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11170040.webp" },
+    { "n": 5, "text": "Extra damage on 2 stacks of Furor", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11170050.webp" }
    ] },
   "11190000": {
    "page": "leaping-slam",
    "specs": [
-    { "n": 1, "text": "Prepare for Battle effect on the caster for 3s", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11190010.webp" },
+    { "n": 1, "text": "-20% Impact-type Resist for 5s", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11190010.webp" },
     { "n": 2, "text": "50% chance to trigger [Ankle Slice] on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11190020.webp" },
     { "n": 3, "text": "Resets cooldown on defeating an enemy", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11190030.webp" },
-    { "n": 4, "text": "+20% PvE Damage Tolerance and +10 PvP Damage Tolerance for 3s", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11190040.webp" },
+    { "n": 4, "text": "+20% PvE Damage Tolerance and +10% PvP Damage Tolerance for 3s", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11190040.webp" },
     { "n": 5, "text": "Changes to AoE skill and pulls in enemies", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11190050.webp" }
    ] },
   "11200000": {
@@ -126,7 +126,7 @@
     { "n": 2, "text": "Restores 120 MP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11280020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/11280030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/11280040.webp" },
-    { "n": 5, "text": "-1s all skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11280050.webp" }
+    { "n": 5, "text": "-0.5s Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/11280050.webp" }
    ] },
   "11290000": {
    "page": "mocking-blade",
@@ -150,7 +150,7 @@
    "page": "lifestealing-blade",
    "specs": [
     { "n": 1, "text": "Up to +20% damage when more targets hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/11340010.webp" },
-    { "n": 2, "text": "Predation effect on party members for 20s", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/11340020.webp" },
+    { "n": 2, "text": "Predation effect on party members for 30s", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/11340020.webp" },
     { "n": 3, "text": "-30s cooldown", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/11340030.webp" },
     { "n": 4, "text": "+5% HP absorbed", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/11340040.webp" },
     { "n": 5, "text": "Predation extra damage lands as a Critical Hit" }
@@ -179,7 +179,7 @@
     { "n": 1, "text": "-15s [Rage Burst] cooldown", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/11390010.webp" },
     { "n": 2, "text": "+10% Attack reduction", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/11390020.webp" },
     { "n": 3, "text": "Critical Hit on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/11390030.webp" },
-    { "n": 4, "text": "+10% PvE Damage Boost increase and +5% PvP Damage Boost increase", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/11390040.webp" },
+    { "n": 4, "text": "Adds 10% PvE Damage Tolerance reduction and 5% PvP Damage Tolerance reduction to Wounded", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/11390040.webp" },
     { "n": 5, "text": "Ignores Block and Evasion" }
    ] },
   "11400000": {
@@ -188,7 +188,7 @@
     { "n": 1, "text": "+5% Double Chance for the duration", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/11400010.webp" },
     { "n": 2, "text": "Increases Move Speed by 20% for the duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/11400020.webp" },
     { "n": 3, "text": "x1.5 [Identify Weakness] effect for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/11400030.webp" },
-    { "n": 4, "text": "50% chance to reduce all skill cooldowns by 1s on Critical Hit for the duration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/11400040.webp" },
+    { "n": 4, "text": "50% chance to -1s [Lunge Stance] cooldown on Critical Hit for the duration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/11400040.webp" },
     { "n": 5, "text": "50% chance to deal extra damage on Critical Hit for the duration" }
    ] },
   "11410000": {
@@ -212,7 +212,7 @@
   "11450000": {
    "page": "fracturing-rush",
    "specs": [
-    { "n": 1, "text": "+2 max targets hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/11450010.webp" },
+    { "n": 1, "text": "Absorbs 100, 100% HP proportional to targets hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/11450010.webp" },
     { "n": 2, "text": "Adds [Destructive Rush] Chain Skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/11450020.webp" },
     { "n": 3, "text": "+20% Root Chance", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/11450030.webp" },
     { "n": 4, "text": "50% chance to inflict Airborne for 3s", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/11450040.webp" },
@@ -232,8 +232,8 @@
    "specs": [
     { "n": 1, "text": "+20% MP restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12010010.webp" },
     { "n": 2, "text": "Absorbs 100, 100% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12010020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12010030.webp" },
-    { "n": 4, "text": "-2s [Warding Strike] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12010040.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12010030.webp" },
+    { "n": 4, "text": "-1s [Warding Strike] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12010040.webp" },
     { "n": 5, "text": "Adds [Threatening Blow] Chain Skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12010050.webp" }
    ] },
   "12040000": {
@@ -243,7 +243,7 @@
     { "n": 2, "text": "[Punishing Strike] absorbs 300, 300% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12040020.webp" },
     { "n": 3, "text": "Deals up to 12% more damage when less targets are hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12040030.webp" },
     { "n": 4, "text": "-1s [Punishment] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12040040.webp" },
-    { "n": 5, "text": "[Punishing Strike] grants extra damage on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12040050.webp" }
+    { "n": 5, "text": "Extra damage on landing [Punishing Strike]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12040050.webp" }
    ] },
   "12070000": {
    "page": "doom-shield",
@@ -259,7 +259,7 @@
    "specs": [
     { "n": 1, "text": "Absorbs 1000, 1000% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12090010.webp" },
     { "n": 2, "text": "Inflicts Damage over Time to target on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12090020.webp" },
-    { "n": 3, "text": "+30% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12090030.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12090030.webp" },
     { "n": 4, "text": "Changes to mobile skill", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12090040.webp" },
     { "n": 5, "text": "Ignores Block and Evasion and lands as a Critical Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12090050.webp" }
    ] },
@@ -269,7 +269,7 @@
     { "n": 1, "text": "+1s Stun duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12100010.webp" },
     { "n": 2, "text": "Removes MP Cost and restores 200 MP on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12100020.webp" },
     { "n": 3, "text": "50% chance to trigger [Debilitating Smash] on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12100030.webp" },
-    { "n": 4, "text": "-2s cooldown", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12100040.webp" },
+    { "n": 4, "text": "+20% Stun Chance", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12100040.webp" },
     { "n": 5, "text": "AoE Stun", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12100050.webp" }
    ] },
   "12110000": {
@@ -277,9 +277,9 @@
    "specs": [
     { "n": 1, "text": "+1 consecutive use", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/12110010.webp" },
     { "n": 2, "text": "Changes to mobile skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/12110020.webp" },
-    { "n": 3, "text": "+20% Move Speed for 3s on Block", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/12110030.webp" },
-    { "n": 4, "text": "Restores 10% HP once on Block", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/12110040.webp" },
-    { "n": 5, "text": "+1 consecutive use" }
+    { "n": 3, "text": "Triggers [Judgment] for 5s and resets [Judgment] cooldown on Block", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/12110030.webp" },
+    { "n": 4, "text": "+1 consecutive use", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/12110040.webp" },
+    { "n": 5, "text": "Restores 10% HP once on Block" }
    ] },
   "12120000": {
    "page": "taunt",
@@ -324,7 +324,7 @@
     { "n": 2, "text": "20% of Max HP as Protective Shield for 10s on use", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/12220020.webp" },
     { "n": 3, "text": "-30s cooldown", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/12220030.webp" },
     { "n": 4, "text": "Up to +20% PvE Damage Tolerance and +10% PvP Damage Tolerance when more targets hit", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/12220040.webp" },
-    { "n": 5, "text": "+2 Hit Target Count" }
+    { "n": 5, "text": "+2 targets hit" }
    ] },
   "12230000": {
    "page": "noble-armor",
@@ -340,9 +340,9 @@
    "specs": [
     { "n": 1, "text": "Absorbs 100, 100% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12240010.webp" },
     { "n": 2, "text": "Deals extra damage on attacking a target afflicted with Impact-type status", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12240020.webp" },
-    { "n": 3, "text": "Extra damage on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12240030.webp" },
-    { "n": 4, "text": "Critical Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12240040.webp" },
-    { "n": 5, "text": "Remove cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12240050.webp" }
+    { "n": 3, "text": "Deals extra damage on consecutive use", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12240030.webp" },
+    { "n": 4, "text": "+30% skill Critical Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12240040.webp" },
+    { "n": 5, "text": "+2 consecutive use and grants Power of Judgment effect for 10s on 3 consecutive uses", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12240050.webp" }
    ] },
   "12250000": {
    "page": "comrade-in-arms",
@@ -367,18 +367,18 @@
    "specs": [
     { "n": 1, "text": "30% chance to inflict Stun for 3s", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12270010.webp" },
     { "n": 2, "text": "+3s Debilitate duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12270020.webp" },
-    { "n": 3, "text": "-60% Incoming Heal during Debilitate", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12270030.webp" },
+    { "n": 3, "text": "-75% Incoming Heal and HP Potion Recovery and -37.5% HP absorption during Debilitate", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12270030.webp" },
     { "n": 4, "text": "Ignores Block and Evasion and lands as Multi-Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12270040.webp" },
     { "n": 5, "text": "25% chance to reset cooldown on Block", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12270050.webp" }
    ] },
   "12300000": {
    "page": "annihilate",
    "specs": [
-    { "n": 1, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12300010.webp" },
+    { "n": 1, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12300010.webp" },
     { "n": 2, "text": "+20% Knockdown Chance", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12300020.webp" },
     { "n": 3, "text": "+100% damage to targets with Incapacitated Immunity", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12300030.webp" },
     { "n": 4, "text": "-10s cooldown", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12300040.webp" },
-    { "n": 5, "text": "Changes to AoE Skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12300050.webp" }
+    { "n": 5, "text": "Changes to AoE skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12300050.webp" }
    ] },
   "12310000": {
    "page": "empyrean-lords-punishment",
@@ -405,7 +405,7 @@
     { "n": 2, "text": "Restores 120 MP on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12340020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/12340030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/12340040.webp" },
-    { "n": 5, "text": "-1s to all skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12340050.webp" }
+    { "n": 5, "text": "-0.5s Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/12340050.webp" }
    ] },
   "12350000": {
    "page": "warding-strike",
@@ -432,7 +432,7 @@
     { "n": 1, "text": "-15s cooldown", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/12410010.webp" },
     { "n": 2, "text": "Inflict Exposed for 5s on hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/12410020.webp" },
     { "n": 3, "text": "Critical Hit on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/12410030.webp" },
-    { "n": 4, "text": "+30% damage on attacking a target inflicted with Impact-type status", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/12410040.webp" },
+    { "n": 4, "text": "+30% damage on attacking a target afflicted with Impact-type status", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/12410040.webp" },
     { "n": 5, "text": "+3% all skill cooldowns of the target on hit" }
    ] },
   "12430000": {
@@ -467,9 +467,9 @@
    "specs": [
     { "n": 1, "text": "+20% MP restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13010010.webp" },
     { "n": 2, "text": "Absorbs 70, 70% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13010020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13010030.webp" },
-    { "n": 4, "text": "-1s [Insignia Explosion] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13010040.webp" },
-    { "n": 5, "text": "Ignores Block and Evasion and lands as a Critical Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13010050.webp" }
+    { "n": 3, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13010030.webp" },
+    { "n": 4, "text": "+30% skill Critical Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13010040.webp" },
+    { "n": 5, "text": "Ignores Block and Evasion", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13010050.webp" }
    ] },
   "13020000": {
    "page": "throw-shadowblade",
@@ -477,7 +477,7 @@
     { "n": 1, "text": "Adds [Shadowblade Pursuit] Chain Skill", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13020010.webp" },
     { "n": 2, "text": "Resets cooldown on defeating an enemy", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13020020.webp" },
     { "n": 3, "text": "Critical Hit on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13020030.webp" },
-    { "n": 4, "text": "Changes to AoE Skill", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13020040.webp" },
+    { "n": 4, "text": "Changes to AoE skill", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13020040.webp" },
     { "n": 5, "text": "+30% Skill Speed" }
    ] },
   "13050000": {
@@ -485,14 +485,14 @@
    "specs": [
     { "n": 1, "text": "+2s Blind duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13050010.webp" },
     { "n": 2, "text": "+6m Range", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13050020.webp" },
-    { "n": 3, "text": "Up to +20% damage when more targets hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13050030.webp" },
+    { "n": 3, "text": "Up to +20% damage when more targets are hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13050030.webp" },
     { "n": 4, "text": "+1 consecutive use", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13050040.webp" },
     { "n": 5, "text": "50% chance to rotate and inflict Stun for 3s on hitting a target afflicted with Blind", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13050050.webp" }
    ] },
   "13060000": {
    "page": "ambush",
    "specs": [
-    { "n": 1, "text": "Engraves 2 Insignias for 10s on landing as a Back attack", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13060010.webp" },
+    { "n": 1, "text": "+20% additional Back Attack damage increase", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13060010.webp" },
     { "n": 2, "text": "Absorbs 300, 300% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13060020.webp" },
     { "n": 3, "text": "Breaks Protective Shields on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13060030.webp" },
     { "n": 4, "text": "50% chance to trigger [Whirlwind Slice] on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13060040.webp" },
@@ -505,41 +505,41 @@
     { "n": 2, "text": "+20% caster Critical Damage Boost for 10s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13070020.webp" },
     { "n": 3, "text": "50% chance to inflict Seal for 5s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13070030.webp" },
     { "n": 4, "text": "50% chance to inflict Root for 5s on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13070040.webp" },
-    { "n": 5, "text": "Changes to AoE Skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13070050.webp" }
+    { "n": 5, "text": "Changes to AoE skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13070050.webp" }
    ] },
   "13080000": {
    "page": "evasion-stance",
    "specs": [
     { "n": 1, "text": "+1 consecutive use", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13080010.webp" },
     { "n": 2, "text": "Changes to mobile skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13080020.webp" },
-    { "n": 3, "text": "+20% Move Speed for 3s on Evasion", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13080030.webp" },
-    { "n": 4, "text": "Restore 10% HP once after successfully evading", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13080040.webp" },
-    { "n": 5, "text": "+1s duration" }
+    { "n": 3, "text": "+10% Back Attack Damage Boost for 5s on Evasion", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13080030.webp" },
+    { "n": 4, "text": "Restores 5% HP once on Evasion", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13080040.webp" },
+    { "n": 5, "text": "+1 consecutive use" }
    ] },
   "13100000": {
    "page": "savage-roar",
    "specs": [
     { "n": 1, "text": "-20% MP consumed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13100010.webp" },
-    { "n": 2, "text": "+20% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13100020.webp" },
-    { "n": 3, "text": "Deals up to 12% more damage when less targets are hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13100030.webp" },
+    { "n": 2, "text": "+20% skill speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13100020.webp" },
+    { "n": 3, "text": "Obtains 1 extra insignia if [Savage Back Kick] target is a player", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13100030.webp" },
     { "n": 4, "text": "-1s [Shadowstrike] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13100040.webp" },
-    { "n": 5, "text": "Pulls nearby targets on using [Savage Smash]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13100050.webp" }
+    { "n": 5, "text": "Increases skill Accuracy by 300 and skill Critical Hit by 30%", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13100050.webp" }
    ] },
   "13130000": {
    "page": "insignia-explosion",
    "specs": [
     { "n": 1, "text": "Adds rotate effect", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13130010.webp" },
-    { "n": 2, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13130020.webp" },
-    { "n": 3, "text": "Keep 2 stacks of Insignias after [Insignia Explosion]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13130030.webp" },
+    { "n": 2, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13130020.webp" },
+    { "n": 3, "text": "Keeps 2 stacks of Insignias after [Insignia Explosion]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13130030.webp" },
     { "n": 4, "text": "+1s Stun duration", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13130040.webp" },
-    { "n": 5, "text": "-3s cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13130050.webp" }
+    { "n": 5, "text": "-2s cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13130050.webp" }
    ] },
   "13140000": {
    "page": "shadowstep",
    "specs": [
     { "n": 1, "text": "40% chance to rotate and inflict Stun for 3s on hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13140010.webp" },
-    { "n": 2, "text": "Engraves 5 Insignias for 10s on hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13140020.webp" },
-    { "n": 3, "text": "+200 Evasion for 10s on use", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13140030.webp" },
+    { "n": 2, "text": "Obtains 1 Insignia for 15s on skill use", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13140020.webp" },
+    { "n": 3, "text": "+200 Evasion for 3s on use", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13140030.webp" },
     { "n": 4, "text": "-15s cooldown", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13140040.webp" },
     { "n": 5, "text": "+2s Stealth duration" }
    ] },
@@ -555,7 +555,7 @@
   "13210000": {
    "page": "whirlwind-slice",
    "specs": [
-    { "n": 1, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13210010.webp" },
+    { "n": 1, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13210010.webp" },
     { "n": 2, "text": "Changes to AoE damage", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13210020.webp" },
     { "n": 3, "text": "+16m range", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13210030.webp" },
     { "n": 4, "text": "+20% Stun Chance", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13210040.webp" },
@@ -565,7 +565,7 @@
    "page": "shadow-fall",
    "specs": [
     { "n": 1, "text": "Absorbs 1000, 1000% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13220010.webp" },
-    { "n": 2, "text": "Engraves 3 Insignias for 10s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13220020.webp" },
+    { "n": 2, "text": "+10m range", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13220020.webp" },
     { "n": 3, "text": "-5s cooldown", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13220030.webp" },
     { "n": 4, "text": "+1s Knockdown duration", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13220040.webp" },
     { "n": 5, "text": "Can be used on targets afflicted with Blind", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13220050.webp" }
@@ -583,7 +583,7 @@
    "page": "smoke-bomb",
    "specs": [
     { "n": 1, "text": "+10m range", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13250010.webp" },
-    { "n": 2, "text": "Changes to AoE Skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13250020.webp" },
+    { "n": 2, "text": "Changes to AoE skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13250020.webp" },
     { "n": 3, "text": "Inflicts Slow for 5s on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13250030.webp" },
     { "n": 4, "text": "+1 consecutive use", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13250040.webp" },
     { "n": 5, "text": "Inflict Exposed for 5s on hit" }
@@ -600,7 +600,7 @@
   "13270000": {
    "page": "savage-fang",
    "specs": [
-    { "n": 1, "text": "Up to +20% damage when more targets hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13270010.webp" },
+    { "n": 1, "text": "Grants Bloodlust for 7s on use", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13270010.webp" },
     { "n": 2, "text": "+50 Stagger Gauge Damage", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13270020.webp" },
     { "n": 3, "text": "+10% PvE Damage Boost and +5% PvP Damage Boost for 10s on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13270030.webp" },
     { "n": 4, "text": "Critical Hit on hit", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13270040.webp" },
@@ -619,8 +619,8 @@
    "page": "triniels-dagger",
    "specs": [
     { "n": 1, "text": "Changes to mobile skill", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13300010.webp" },
-    { "n": 2, "text": "-10% all skill cooldowns on hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13300020.webp" },
-    { "n": 3, "text": "Resets cooldown on defeating an enemy with [Triniel's Dagger]", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13300030.webp" },
+    { "n": 2, "text": "+20% additional Back Attack damage increase", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13300020.webp" },
+    { "n": 3, "text": "-15s cooldown", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13300030.webp" },
     { "n": 4, "text": "+3% all skill cooldowns", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13300040.webp" },
     { "n": 5, "text": "+10% Back Attack Damage Boost for 5s on hit" }
    ] },
@@ -631,7 +631,7 @@
     { "n": 2, "text": "+20% Critical Damage Boost for the duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13310020.webp" },
     { "n": 3, "text": "x1.5 [Exploit Weakness] effect for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13310030.webp" },
     { "n": 4, "text": "50% chance to deal extra damage on Critical Hit for the duration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13310040.webp" },
-    { "n": 5, "text": "-1s [Illusive Clone] cooldown on Back Critical for the duration" }
+    { "n": 5, "text": "-30s cooldown" }
    ] },
   "13340000": {
    "page": "storm-rampage",
@@ -640,16 +640,16 @@
     { "n": 2, "text": "Restores 120 MP on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13340020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13340030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13340040.webp" },
-    { "n": 5, "text": "-1s all skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13340050.webp" }
+    { "n": 5, "text": "-0.5s all Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13340050.webp" }
    ] },
   "13350000": {
    "page": "heart-gore",
    "specs": [
     { "n": 1, "text": "Absorbs 70, 70% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13350010.webp" },
-    { "n": 2, "text": "Engraves 1 Insignia for 10s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13350020.webp" },
-    { "n": 3, "text": "Up to +20% Critical Hit when less targets hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13350030.webp" },
+    { "n": 2, "text": "+30% damage on landing a Back Attack", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13350020.webp" },
+    { "n": 3, "text": "Critical Hit on targets inflicted with Impact-type status", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/13350030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/13350040.webp" },
-    { "n": 5, "text": "Resets [Heart Gore] cooldown on landing a Critical Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13350050.webp" }
+    { "n": 5, "text": "+2 consecutive uses", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/13350050.webp" }
    ] },
   "13360000": {
    "page": "infiltrate",
@@ -665,14 +665,14 @@
    "specs": [
     { "n": 1, "text": "25% chance of Projectile Immunity for the duration", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13370010.webp" },
     { "n": 2, "text": "+30% Move Speed for the duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13370020.webp" },
-    { "n": 3, "text": "50% chance to reduce all skill cooldowns by 1s on Evasion for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13370030.webp" },
-    { "n": 4, "text": "+100 Evasion increase", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13370040.webp" },
+    { "n": 3, "text": "50% chance to -1s [Evasion Contract] cooldown on Evasion for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13370030.webp" },
+    { "n": 4, "text": "+100 Critical Hit Resist and +100 Evasion increase", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13370040.webp" },
     { "n": 5, "text": "Removes and grants immunity to Damage over Time effects" }
    ] },
   "13390000": {
    "page": "swift-contract",
    "specs": [
-    { "n": 1, "text": "-20% MP Cost for the duration", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13390010.webp" },
+    { "n": 1, "text": "+10% Weapon Damage Boost for the duration", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/13390010.webp" },
     { "n": 2, "text": "x1.5 [Rear Smite] effect for the duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/13390020.webp" },
     { "n": 3, "text": "x1.5 [Assault Stance] effect for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/13390030.webp" },
     { "n": 4, "text": "+10% additional Combat Speed", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/13390040.webp" },
@@ -694,14 +694,14 @@
     { "n": 2, "text": "+30% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14010020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14010030.webp" },
     { "n": 4, "text": "Ignores Block and Evasion and lands as Multi-Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14010040.webp" },
-    { "n": 5, "text": "[Deadshot] grants extra damage on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14010050.webp" }
+    { "n": 5, "text": "Extra damage on landing [Deadshot]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14010050.webp" }
    ] },
   "14020000": {
    "page": "snipe",
    "specs": [
     { "n": 1, "text": "+20% MP restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14020010.webp" },
     { "n": 2, "text": "Absorbs 70, 70% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14020020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14020030.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14020030.webp" },
     { "n": 4, "text": "-1s [Deadshot] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14020040.webp" },
     { "n": 5, "text": "Adds [Tempest Arrow] Chain Skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14020050.webp" }
    ] },
@@ -710,7 +710,7 @@
    "specs": [
     { "n": 1, "text": "Absorbs 300, 300% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14050010.webp" },
     { "n": 2, "text": "+2s Bleed duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14050020.webp" },
-    { "n": 3, "text": "+20% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14050030.webp" },
+    { "n": 3, "text": "+20% skill speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14050030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14050040.webp" },
     { "n": 5, "text": "Activates [Drill Dart] 1 extra time", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14050050.webp" }
    ] },
@@ -718,7 +718,7 @@
    "page": "griffon-arrow",
    "specs": [
     { "n": 1, "text": "Changes to mobile skill", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/14060010.webp" },
-    { "n": 2, "text": "+5s Damage over Time duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14060020.webp" },
+    { "n": 2, "text": "+10s Damage over Time duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14060020.webp" },
     { "n": 3, "text": "Enhanced Crimson Flames - Extra damage when hit while afflicted with Crimson Flames", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/14060030.webp" },
     { "n": 4, "text": "-50% Damage over Time intervals", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/14060040.webp" },
     { "n": 5, "text": "+20% extra damage to targets afflicted with Crimson Flames" }
@@ -726,9 +726,9 @@
   "14070000": {
    "page": "suppressing-arrow",
    "specs": [
-    { "n": 1, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14070010.webp" },
+    { "n": 1, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14070010.webp" },
     { "n": 2, "text": "+1s Stun duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14070020.webp" },
-    { "n": 3, "text": "+20% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14070030.webp" },
+    { "n": 3, "text": "+20% skill speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14070030.webp" },
     { "n": 4, "text": "+20% Stun Chance", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14070040.webp" },
     { "n": 5, "text": "25% chance to reset cooldown on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14070050.webp" }
    ] },
@@ -736,15 +736,15 @@
    "page": "burst-arrow",
    "specs": [
     { "n": 1, "text": "Absorbs 1000, 1000% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14080010.webp" },
-    { "n": 2, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14080020.webp" },
+    { "n": 2, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14080020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14080030.webp" },
-    { "n": 4, "text": "Up to +20% damage when less targets hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14080040.webp" },
-    { "n": 5, "text": "25% chance to reset cooldown on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14080050.webp" }
+    { "n": 4, "text": "Extra damage on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14080040.webp" },
+    { "n": 5, "text": "+2s Inspiration duration", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14080050.webp" }
    ] },
   "14090000": {
    "page": "marking-shot",
    "specs": [
-    { "n": 1, "text": "+5% Perfect Chance for the duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14090010.webp" },
+    { "n": 1, "text": "+10% Perfect Chance for the duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14090010.webp" },
     { "n": 2, "text": "30% chance to inflict Knock Back on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14090020.webp" },
     { "n": 3, "text": "+5s duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14090030.webp" },
     { "n": 4, "text": "+1 consecutive use", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14090040.webp" },
@@ -763,16 +763,16 @@
    "page": "ambush-kick",
    "specs": [
     { "n": 1, "text": "+5m Range", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/14120010.webp" },
-    { "n": 2, "text": "10% Max HP Protective Shield for 5s on hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14120020.webp" },
+    { "n": 2, "text": "Enter Stealth for 1s on use", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14120020.webp" },
     { "n": 3, "text": "50% chance to inflict Stun for 3s on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/14120030.webp" },
     { "n": 4, "text": "+50% Stun Chance", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/14120040.webp" },
-    { "n": 5, "text": "Increases Protective Shield generated to 20% of Max HP" }
+    { "n": 5, "text": "+1s Stealth duration" }
    ] },
   "14130000": {
    "page": "snare-shot",
    "specs": [
     { "n": 1, "text": "+20% Move Speed reduction", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14130010.webp" },
-    { "n": 2, "text": "+20% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14130020.webp" },
+    { "n": 2, "text": "+20% skill speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14130020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14130030.webp" },
     { "n": 4, "text": "Adds [Shackling Arrow] Chain Skill", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14130040.webp" },
     { "n": 5, "text": "+2s Slow and Root duration", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14130050.webp" }
@@ -781,7 +781,7 @@
    "page": "illusory-arrow",
    "specs": [
     { "n": 1, "text": "+1s Blind duration", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/14150010.webp" },
-    { "n": 2, "text": "Changes to AoE Skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14150020.webp" },
+    { "n": 2, "text": "Changes to AoE skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14150020.webp" },
     { "n": 3, "text": "Inflicts Slow for 5s on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/14150030.webp" },
     { "n": 4, "text": "+1 consecutive use", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/14150040.webp" },
     { "n": 5, "text": "Inflict Exposed for 5s on hit" }
@@ -800,7 +800,7 @@
    "specs": [
     { "n": 1, "text": "Pulls enemies on explosion", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14170010.webp" },
     { "n": 2, "text": "+1s Stun duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14170020.webp" },
-    { "n": 3, "text": "Extra damage after 3s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14170030.webp" },
+    { "n": 3, "text": "Breaks Protective Shields on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14170030.webp" },
     { "n": 4, "text": "+20% Stun Chance", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14170040.webp" },
     { "n": 5, "text": "+1 consecutive use", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14170050.webp" }
    ] },
@@ -854,18 +854,18 @@
    "specs": [
     { "n": 1, "text": "+10% Perfect Chance for the duration", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/14310010.webp" },
     { "n": 2, "text": "x1.5 [Focused Eye] effect for the duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14310020.webp" },
-    { "n": 3, "text": "x1.5 [Hunter's Soul] effect for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/14310030.webp" },
-    { "n": 4, "text": "50% chance to reduce all skill cooldowns by 1s on Critical Hit for the duration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/14310040.webp" },
+    { "n": 3, "text": "Multiplies [Hunter's Resolve] skill effects by 1.5 for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/14310030.webp" },
+    { "n": 4, "text": "50% chance to reduce cooldown by 1s on Critical Hit for the duration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/14310040.webp" },
     { "n": 5, "text": "+10% Weapon Damage Boost for duration" }
    ] },
   "14330000": {
    "page": "arrow-scattershot",
    "specs": [
-    { "n": 1, "text": "Absorbs 500, 500% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14330010.webp" },
+    { "n": 1, "text": "Absorbs 150, 150% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14330010.webp" },
     { "n": 2, "text": "Restores 120 MP on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14330020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14330030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14330040.webp" },
-    { "n": 5, "text": "-1s all cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14330050.webp" }
+    { "n": 5, "text": "-0.5s Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14330050.webp" }
    ] },
   "14340000": {
    "page": "tempest-shot",
@@ -874,7 +874,7 @@
     { "n": 2, "text": "+10% skill Critical Hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14340020.webp" },
     { "n": 3, "text": "Deals up to 12% more damage when less targets are hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/14340030.webp" },
     { "n": 4, "text": "5% chance to inflict Knock Back on Critical Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/14340040.webp" },
-    { "n": 5, "text": "+20% Skill Speed", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14340050.webp" }
+    { "n": 5, "text": "+20% skill speed", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/14340050.webp" }
    ] },
   "14350000": {
    "page": "mother-natures-breath",
@@ -883,16 +883,16 @@
     { "n": 2, "text": "x1.5 [Vigilant Eye] effect for the duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14350020.webp" },
     { "n": 3, "text": "x1.5 [Unyielding Resolve] effect for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/14350030.webp" },
     { "n": 4, "text": "+20% PvE Damage Tolerance increase and +10% PvP Damage Tolerance increase", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/14350040.webp" },
-    { "n": 5, "text": "+25% activation chance for Mother Nature's Embrace" }
+    { "n": 5, "text": "Mother Nature's Embrace effect always activates" }
    ] },
   "14360000": {
    "page": "explosive-arrow",
    "specs": [
-    { "n": 1, "text": "-15s cooldown", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/14360010.webp" },
-    { "n": 2, "text": "+10% additional damage to targets afflicted with Slow or Root", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14360020.webp" },
+    { "n": 1, "text": "-20s cooldown", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/14360010.webp" },
+    { "n": 2, "text": "+50% additional damage while Inspiration is active", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/14360020.webp" },
     { "n": 3, "text": "Critical Hit on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/14360030.webp" },
-    { "n": 4, "text": "+20% additional damage to targets afflicted with Slow or Root", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/14360040.webp" },
-    { "n": 5, "text": "-50% cooldown for [Explosive Arrow] when hitting targets afflicted with Slow or Root" }
+    { "n": 4, "text": "-50% [Explosive Arrow] cooldown on hit while Inspiration is active", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/14360040.webp" },
+    { "n": 5, "text": "+125% additional damage while Inspiration is active" }
    ] },
   "14380000": {
    "page": "supporting-fire",
@@ -919,14 +919,14 @@
     { "n": 2, "text": "Restores 120 MP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15010020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15010030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15010040.webp" },
-    { "n": 5, "text": "-1s all skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15010050.webp" }
+    { "n": 5, "text": "-0.5s Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15010050.webp" }
    ] },
   "15040000": {
    "page": "firestorm",
    "specs": [
     { "n": 1, "text": "-50% MP Cost", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15040010.webp" },
-    { "n": 2, "text": "+20% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15040020.webp" },
-    { "n": 3, "text": "-60% Incoming Heal for 5s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15040030.webp" },
+    { "n": 2, "text": "+20% skill speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15040020.webp" },
+    { "n": 3, "text": "-75% Incoming Heal and HP Potion Recovery, -37.5% HP absorption for 5s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15040030.webp" },
     { "n": 4, "text": "-2s [Hellfire] cooldown per fireball", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15040040.webp" },
     { "n": 5, "text": "+15% damage per fireball, up to +75%", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15040050.webp" }
    ] },
@@ -952,7 +952,7 @@
    "page": "ice-chain",
    "specs": [
     { "n": 1, "text": "-20% MP Cost", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15090010.webp" },
-    { "n": 2, "text": "+20% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15090020.webp" },
+    { "n": 2, "text": "+20% skill speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15090020.webp" },
     { "n": 3, "text": "Up to +12% damage when less targets are hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15090030.webp" },
     { "n": 4, "text": "-1s [Winter's Shackles] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15090040.webp" },
     { "n": 5, "text": "5% chance to inflict Frost for 2s on landing [Cold Wave]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15090050.webp" }
@@ -962,7 +962,7 @@
    "specs": [
     { "n": 1, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15110010.webp" },
     { "n": 2, "text": "30% chance to inflict Frost for 3s on landing [Winter's Shackles]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15110020.webp" },
-    { "n": 3, "text": "+20% PvE Damage Boost and +10% PvP Damage Boost for 5s on landing [Winter's Shackles]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15110030.webp" },
+    { "n": 3, "text": "Grants Winter's Fragments to the caster for 10s on landing [Winter's Shackles]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15110030.webp" },
     { "n": 4, "text": "Adds [Winter's Illusion] Chain Skill", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15110040.webp" },
     { "n": 5, "text": "-15s [Winter's Shackles] cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15110050.webp" }
    ] },
@@ -999,7 +999,7 @@
     { "n": 1, "text": "Restores 200 MP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15150010.webp" },
     { "n": 2, "text": "-5s cooldown", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15150020.webp" },
     { "n": 3, "text": "Reset [Frost Burst] cooldown on landing Frost", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15150030.webp" },
-    { "n": 4, "text": "+25% PC target Frost Chance", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15150040.webp" },
+    { "n": 4, "text": "+25% Frost Chance on player targets", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15150040.webp" },
     { "n": 5, "text": "+1s Frost duration", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15150050.webp" }
    ] },
   "15160000": {
@@ -1025,7 +1025,7 @@
    "specs": [
     { "n": 1, "text": "+20% MP restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15210010.webp" },
     { "n": 2, "text": "Absorbs 100, 100% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15210020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15210030.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15210030.webp" },
     { "n": 4, "text": "+5% Fire Damage Boost for 10s on activating [Pyroclasm]", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15210040.webp" },
     { "n": 5, "text": "Reset [Blaze] cooldown on landing [Pyroclasm]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15210050.webp" }
    ] },
@@ -1045,7 +1045,7 @@
     { "n": 2, "text": "x1.5 [Absorb Essence] effect", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/15230020.webp" },
     { "n": 3, "text": "x1.5 [Robe of Cold] effect", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/15230030.webp" },
     { "n": 4, "text": "+20% PvE Damage Tolerance increase and +10% PvP Damage Tolerance increase", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/15230040.webp" },
-    { "n": 5, "text": "Changes Magic Displacement effect to -40% HP and -8% MP" }
+    { "n": 5, "text": "Changes Magic Displacement effect to -30% HP and -5% MP" }
    ] },
   "15240000": {
    "page": "defiance-sorcerer",
@@ -1059,11 +1059,11 @@
   "15280000": {
    "page": "bittercold-wind",
    "specs": [
-    { "n": 1, "text": "+1s [Bittercold Wind] summon duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15280010.webp" },
+    { "n": 1, "text": "Up to +20% damage when less targets are hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15280010.webp" },
     { "n": 2, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15280020.webp" },
     { "n": 3, "text": "Pull effect", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15280030.webp" },
     { "n": 4, "text": "Ignores Block and Evasion and lands as a Critical Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15280040.webp" },
-    { "n": 5, "text": "-1s [Frost] cooldown on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15280050.webp" }
+    { "n": 5, "text": "-20s [Frost] cooldown on use", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/15280050.webp" }
    ] },
   "15300000": {
    "page": "lumiels-space",
@@ -1077,7 +1077,7 @@
   "15310000": {
    "page": "wish-of-concentration",
    "specs": [
-    { "n": 1, "text": "Reduces MP Cost by 10%", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15310010.webp" },
+    { "n": 1, "text": "-10% MP Cost", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15310010.webp" },
     { "n": 2, "text": "+10% additional Attack", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15310020.webp" },
     { "n": 3, "text": "+500 Max MP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/15310030.webp" },
     { "n": 4, "text": "+10% Combat Speed", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/15310040.webp" },
@@ -1088,14 +1088,14 @@
    "specs": [
     { "n": 1, "text": "Restores 200 MP", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/15320010.webp" },
     { "n": 2, "text": "-10s [Delayed Explosion] cooldown", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/15320020.webp" },
-    { "n": 3, "text": "Changes to AoE Skill", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/15320030.webp" },
-    { "n": 4, "text": "+10% additional Damage Taken", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/15320040.webp" },
+    { "n": 3, "text": "Changes to AoE skill", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/15320030.webp" },
+    { "n": 4, "text": "+10% additional damage taken", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/15320040.webp" },
     { "n": 5, "text": "Ignores Block and Evasion and lands as a Critical Hit" }
    ] },
   "15360000": {
    "page": "divine-burst",
    "specs": [
-    { "n": 1, "text": "+20% Skill Speed", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/15360010.webp" },
+    { "n": 1, "text": "+20% skill speed", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/15360010.webp" },
     { "n": 2, "text": "Absorbs 1000, 1000% HP", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/15360020.webp" },
     { "n": 3, "text": "75% chance to inflict Knock Back", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/15360030.webp" },
     { "n": 4, "text": "Inflict Stun for 3s after Knock Back", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/15360040.webp" },
@@ -1108,7 +1108,7 @@
     { "n": 2, "text": "+2m wall width", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/15390020.webp" },
     { "n": 3, "text": "+2s [Fire Wall] summoning duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/15390030.webp" },
     { "n": 4, "text": "+10s Embers duration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/15390040.webp" },
-    { "n": 5, "text": "+10% extra damage on attacking targets inflicted with Embers" }
+    { "n": 5, "text": "+10% extra damage on attacking targets afflicted with Embers" }
    ] },
   "15400000": {
    "page": "element-enhancement",
@@ -1116,7 +1116,7 @@
     { "n": 1, "text": "+200 Accuracy", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/15400010.webp" },
     { "n": 2, "text": "x1.5 [Robe of Flame] effect", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/15400020.webp" },
     { "n": 3, "text": "x1.5 [Grace of Enhancement] effect", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/15400030.webp" },
-    { "n": 4, "text": "+10% additional Fire and Water Attack", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/15400040.webp" },
+    { "n": 4, "text": "+10% additional Fire and Water Boost", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/15400040.webp" },
     { "n": 5, "text": "+7% Double Chance" }
    ] },
   "15410000": {
@@ -1142,8 +1142,8 @@
    "specs": [
     { "n": 1, "text": "+20% MP restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16010010.webp" },
     { "n": 2, "text": "Absorbs 100, 100% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16010020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16010030.webp" },
-    { "n": 4, "text": "+2% Attack on landing [Earth Tremor] (Up to 5 stacks)", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16010040.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16010030.webp" },
+    { "n": 4, "text": "+10% Attack on landing [Earth Tremor]", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16010040.webp" },
     { "n": 5, "text": "10% chance to remove 1 buff on landing [Earth Tremor]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/16010050.webp" }
    ] },
   "16040000": {
@@ -1152,13 +1152,13 @@
     { "n": 1, "text": "-20% MP consumed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16040010.webp" },
     { "n": 2, "text": "Deals up to 12% more damage when less targets are hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16040020.webp" },
     { "n": 3, "text": "+100 Skill Accuracy", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16040030.webp" },
-    { "n": 4, "text": "+20% Skill Speed", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16040040.webp" },
+    { "n": 4, "text": "+20% skill speed", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16040040.webp" },
     { "n": 5, "text": "Adds [Ashy Call] Chain Skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/16040050.webp" }
    ] },
   "16060000": {
    "page": "siphon",
    "specs": [
-    { "n": 1, "text": "+20% Skill Speed", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/16060010.webp" },
+    { "n": 1, "text": "+20% skill speed", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/16060010.webp" },
     { "n": 2, "text": "+5% HP absorbed", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/16060020.webp" },
     { "n": 3, "text": "30% of Max HP as Protective Shield for 30s on use", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/16060030.webp" },
     { "n": 4, "text": "Stun for 3s on hit", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/16060040.webp" },
@@ -1167,7 +1167,7 @@
   "16070000": {
    "page": "souls-cry",
    "specs": [
-    { "n": 1, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16070010.webp" },
+    { "n": 1, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16070010.webp" },
     { "n": 2, "text": "Inflicts Root for 5s", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16070020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16070030.webp" },
     { "n": 4, "text": "-10s cooldown", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16070040.webp" },
@@ -1222,7 +1222,7 @@
    "page": "jointstrike-curse",
    "specs": [
     { "n": 1, "text": "+2s Curse duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16140010.webp" },
-    { "n": 2, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16140020.webp" },
+    { "n": 2, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16140020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16140030.webp" },
     { "n": 4, "text": "-2s cooldown", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16140040.webp" },
     { "n": 5, "text": "[Jointstrike: Curse] ignores Block and Evasion and lands as a Critical Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/16140050.webp" }
@@ -1232,7 +1232,7 @@
    "specs": [
     { "n": 1, "text": "+15% extra damage taken from Spirit during Corrode", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/16150010.webp" },
     { "n": 2, "text": "-20% Combat Speed on hit for 10s", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/16150020.webp" },
-    { "n": 3, "text": "-70% Incoming Heal during Corrode", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/16150030.webp" },
+    { "n": 3, "text": "-20% Status Effect Resist during Corrosion", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/16150030.webp" },
     { "n": 4, "text": "+10s Corrode effect duration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/16150040.webp" },
     { "n": 5, "text": "+30% extra damage taken from Spiritmaster during Corrode" }
    ] },
@@ -1294,9 +1294,9 @@
    "page": "summon-ancient-spirit",
    "specs": [
     { "n": 1, "text": "+10% Ancient Spirit Attack", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/16250010.webp" },
-    { "n": 2, "text": "x1.5 [Spirit's Descent] activation chance and damage for 30s", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/16250020.webp" },
+    { "n": 2, "text": "-30s cooldown", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/16250020.webp" },
     { "n": 3, "text": "Ancient Spirit uses skill after 5 basic attacks", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/16250030.webp" },
-    { "n": 4, "text": "+20% Ancient Spirit Stats", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/16250040.webp" },
+    { "n": 4, "text": "+20% Ancient Spirit stats", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/16250040.webp" },
     { "n": 5, "text": "Uses skill after Ancient Spirit uses Normal Attack 3 times" }
    ] },
   "16260000": {
@@ -1311,7 +1311,7 @@
   "16300000": {
    "page": "elemental-fusion",
    "specs": [
-    { "n": 1, "text": "Changes to AoE Skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16300010.webp" },
+    { "n": 1, "text": "Changes to AoE skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16300010.webp" },
     { "n": 2, "text": "Extra damage after 3s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16300020.webp" },
     { "n": 3, "text": "+10% all Element Boost on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16300030.webp" },
     { "n": 4, "text": "Changes to Charge Skill, dealing up to 200% more damage", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16300040.webp" },
@@ -1321,10 +1321,10 @@
    "page": "dimensional-control",
    "specs": [
     { "n": 1, "text": "+20% Slow effect", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16330010.webp" },
-    { "n": 2, "text": "Extra damage after 3s on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16330020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16330030.webp" },
+    { "n": 2, "text": "+2s Spirit Combat Speed increase duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16330020.webp" },
+    { "n": 3, "text": "+300 skill Accuracy", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16330030.webp" },
     { "n": 4, "text": "Pull in nearby targets", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16330040.webp" },
-    { "n": 5, "text": "30% chance to inflict Root for 3s on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/16330050.webp" }
+    { "n": 5, "text": "30% chance to inflict Seal for 3s on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/16330050.webp" }
    ] },
   "16340000": {
    "page": "rapid-scattershot",
@@ -1333,7 +1333,7 @@
     { "n": 2, "text": "Restores 120 MP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16340020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/16340030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/16340040.webp" },
-    { "n": 5, "text": "-1s all skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/16340050.webp" }
+    { "n": 5, "text": "-0.5s all Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/16340050.webp" }
    ] },
   "16360000": {
    "page": "kaisinels-power",
@@ -1367,7 +1367,7 @@
    "specs": [
     { "n": 1, "text": "+20% MP restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17010010.webp" },
     { "n": 2, "text": "+20% [Discharge] Chain Skill trigger chance", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17010020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17010030.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17010030.webp" },
     { "n": 4, "text": "-7s [Bolt] cooldown on landing [Discharge]", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/17010040.webp" },
     { "n": 5, "text": "Ignores Block and Evasion", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17010050.webp" }
    ] },
@@ -1387,7 +1387,7 @@
     { "n": 2, "text": "+300 Skill Accuracy", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17060020.webp" },
     { "n": 3, "text": "+30% Skill Speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17060030.webp" },
     { "n": 4, "text": "Up to +20% damage when less targets hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/17060040.webp" },
-    { "n": 5, "text": "Critical Hit on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17060050.webp" }
+    { "n": 5, "text": "Lands as a Critical Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17060050.webp" }
    ] },
   "17070000": {
    "page": "chain-of-torment",
@@ -1430,7 +1430,7 @@
    "specs": [
     { "n": 1, "text": "Removes up to 2 debuffs", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17120010.webp" },
     { "n": 2, "text": "+1 consecutive use", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17120020.webp" },
-    { "n": 3, "text": "-3s cooldown", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17120030.webp" },
+    { "n": 3, "text": "-4s cooldown", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17120030.webp" },
     { "n": 4, "text": "+10% Incoming Heal for 10s", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/17120040.webp" },
     { "n": 5, "text": "+5% HP restored", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17120050.webp" }
    ] },
@@ -1438,7 +1438,7 @@
    "page": "divine-aura",
    "specs": [
     { "n": 1, "text": "-40% Move Speed for 3s to up to 4 enemies within 4m of the Aura", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17150010.webp" },
-    { "n": 2, "text": "Changes to AoE Skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17150020.webp" },
+    { "n": 2, "text": "Changes to AoE skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17150020.webp" },
     { "n": 3, "text": "+50% [Divine Aura] attacking speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17150030.webp" },
     { "n": 4, "text": "+3s [Divine Aura] duration", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/17150040.webp" },
     { "n": 5, "text": "-10s cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17150050.webp" }
@@ -1473,7 +1473,7 @@
   "17270000": {
    "page": "salvation",
    "specs": [
-    { "n": 1, "text": "+100% Incoming Heal", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/17270010.webp" },
+    { "n": 1, "text": "+20% Incoming Heal", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/17270010.webp" },
     { "n": 2, "text": "Restores 20% of Max HP at the end of [Salvation]", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/17270020.webp" },
     { "n": 3, "text": "Grants base effect of [Salvation] to the party member with the lowest HP", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/17270030.webp" },
     { "n": 4, "text": "Triggers [Salvation] when afflicted with Impact-type status", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/17270040.webp" },
@@ -1482,8 +1482,8 @@
   "17280000": {
    "page": "power-burst",
    "specs": [
-    { "n": 1, "text": "+20% Skill Speed", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/17280010.webp" },
-    { "n": 2, "text": "Critical Hit on hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/17280020.webp" },
+    { "n": 1, "text": "+20% skill speed", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/17280010.webp" },
+    { "n": 2, "text": "Lands as a Critical Hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/17280020.webp" },
     { "n": 3, "text": "75% chance to inflict Knock Back", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/17280030.webp" },
     { "n": 4, "text": "75% chance to inflict Stun for 3s", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/17280040.webp" },
     { "n": 5, "text": "+200% damage to targets with Incapacitated Immunity" }
@@ -1512,8 +1512,8 @@
     { "n": 1, "text": "Restores 100 MP on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17350010.webp" },
     { "n": 2, "text": "Up to +12% damage when less targets hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17350020.webp" },
     { "n": 3, "text": "20% chance to inflict Root for 3s", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17350030.webp" },
-    { "n": 4, "text": "Resets cooldown on landing a Critical Hit with [Condemnation]", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/17350040.webp" },
-    { "n": 5, "text": "Multi-Hit on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17350050.webp" }
+    { "n": 4, "text": "+300 skill Critical Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/17350040.webp" },
+    { "n": 5, "text": "Remove cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17350050.webp" }
    ] },
   "17370000": {
    "page": "lightning-strike-scattershot",
@@ -1521,8 +1521,8 @@
     { "n": 1, "text": "Absorbs 500, 500% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17370010.webp" },
     { "n": 2, "text": "Restores 120 MP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17370020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/17370030.webp" },
-    { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/17370040.webp" },
-    { "n": 5, "text": "-1s all skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17370050.webp" }
+    { "n": 4, "text": "Lands as a Multi-Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/17370040.webp" },
+    { "n": 5, "text": "-0.5s all Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/17370050.webp" }
    ] },
   "17390000": {
    "page": "summon-resurrection",
@@ -1531,12 +1531,12 @@
     { "n": 2, "text": "Invincible for 3s after resurrection", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/17390020.webp" },
     { "n": 3, "text": "Restores 20% of Max HP", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/17390030.webp" },
     { "n": 4, "text": "Invincible for 5s after resurrection", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/17390040.webp" },
-    { "n": 5, "text": "Grants Resurrection in place effect to the caster for 60s" }
+    { "n": 5, "text": "Grants Resurrect in Place effect to the caster for 60s" }
    ] },
   "17400000": {
    "page": "earth-punishment",
    "specs": [
-    { "n": 1, "text": "[Condemnation] lands as a Critical Hit on targets afflicted with [Earth Punishment]", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/17400010.webp" },
+    { "n": 1, "text": "-50% Damage over Time intervals", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/17400010.webp" },
     { "n": 2, "text": "+10% Double Chance to caster and +5% to party members from [Earth's Blessing]", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/17400020.webp" },
     { "n": 3, "text": "+10% Attack and Defense to caster and +5% to party members from [Earth's Blessing]", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/17400030.webp" },
     { "n": 4, "text": "+10s [Earth Punishment] and [Earth's Blessing] duration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/17400040.webp" },
@@ -1576,7 +1576,7 @@
     { "n": 2, "text": "+20% damage to targets afflicted with Debilitating Mark", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/17440020.webp" },
     { "n": 3, "text": "+30% damage to targets with Incapacitated Immunity", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/17440030.webp" },
     { "n": 4, "text": "-1s Aura attack cooldown", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/17440040.webp" },
-    { "n": 5, "text": "+30% additional damage to targets with Incapacitated Immunity" }
+    { "n": 5, "text": "+50% additional damage to targets with Incapacitated Immunity" }
    ] },
   "17700000": {
    "page": "assault-mark",
@@ -1592,7 +1592,7 @@
    "specs": [
     { "n": 1, "text": "+20% MP restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18010010.webp" },
     { "n": 2, "text": "Absorbs 70, 70% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18010020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18010030.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18010030.webp" },
     { "n": 4, "text": "-1s [Spinning Strike] cooldown on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18010040.webp" },
     { "n": 5, "text": "Adds [Storm Chain] Chain Skill", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18010050.webp" }
    ] },
@@ -1600,10 +1600,10 @@
    "page": "incandescent-blow",
    "specs": [
     { "n": 1, "text": "-20% MP consumed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18040010.webp" },
-    { "n": 2, "text": "+200 Block while using skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18040020.webp" },
+    { "n": 2, "text": "+200 Accuracy while using skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18040020.webp" },
     { "n": 3, "text": "Deals up to 12% more damage when less targets are hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18040030.webp" },
     { "n": 4, "text": "-200 enemy Accuracy for 3s on landing Bursting Blow", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18040040.webp" },
-    { "n": 5, "text": "Ignores Block and Evasion and lands as Multi-Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18040050.webp" }
+    { "n": 5, "text": "Multi-Hit on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18040050.webp" }
    ] },
   "18060000": {
    "page": "impactful-crush",
@@ -1637,7 +1637,7 @@
    "specs": [
     { "n": 1, "text": "Absorbs 70, 70% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18100010.webp" },
     { "n": 2, "text": "Deals extra damage on attacking a target afflicted with Impact-type status", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18100020.webp" },
-    { "n": 3, "text": "Critical Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18100030.webp" },
+    { "n": 3, "text": "+200 skill Critical Hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18100030.webp" },
     { "n": 4, "text": "Adds [Piercing Strike] Chain Skill", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18100040.webp" },
     { "n": 5, "text": "Removes [Dark Crush] cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18100050.webp" }
    ] },
@@ -1648,16 +1648,16 @@
     { "n": 2, "text": "Removes up to 2, 2 debuffs", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18120020.webp" },
     { "n": 3, "text": "+4s healing duration", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18120030.webp" },
     { "n": 4, "text": "+5% HP restored", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18120040.webp" },
-    { "n": 5, "text": "-3s cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18120050.webp" }
+    { "n": 5, "text": "-4s cooldown", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18120050.webp" }
    ] },
   "18130000": {
    "page": "fracturing-blow",
    "specs": [
     { "n": 1, "text": "-15s cooldown", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/18130010.webp" },
     { "n": 2, "text": "Inflict Exposed for 5s on hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18130020.webp" },
-    { "n": 3, "text": "Critical Hit on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18130030.webp" },
+    { "n": 3, "text": "Lands as a Critical Hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18130030.webp" },
     { "n": 4, "text": "+30% additional Impact-type Status target damage", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18130040.webp" },
-    { "n": 5, "text": "+3% target skill cooldown" }
+    { "n": 5, "text": "+3% target's skill cooldowns" }
    ] },
   "18140000": {
    "page": "focused-defense",
@@ -1665,8 +1665,8 @@
     { "n": 1, "text": "+1 consecutive use", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/18140010.webp" },
     { "n": 2, "text": "Changes to mobile skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18140020.webp" },
     { "n": 3, "text": "+20% Move Speed for 3s on Block", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18140030.webp" },
-    { "n": 4, "text": "Restores 5% HP once on Parry", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18140040.webp" },
-    { "n": 5, "text": "+1s Parry duration" }
+    { "n": 4, "text": "Restores 5% HP once on Block", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18140040.webp" },
+    { "n": 5, "text": "+1s Block duration" }
    ] },
   "18150000": {
    "page": "heat-wave-blow",
@@ -1674,17 +1674,17 @@
     { "n": 1, "text": "40% chance to inflict Stun for 3s", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18150010.webp" },
     { "n": 2, "text": "+20% Seal Chance", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18150020.webp" },
     { "n": 3, "text": "Up to +20% damage when more targets hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18150030.webp" },
-    { "n": 4, "text": "Ignores Block and Evasion and lands as Multi-Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18150040.webp" },
+    { "n": 4, "text": "Ignores Block and Evasion and lands as a Multi-Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18150040.webp" },
     { "n": 5, "text": "25% chance to reset [Heat Wave Blow] cooldown on Block", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18150050.webp" }
    ] },
   "18160000": {
    "page": "sprint-mantra",
    "specs": [
-    { "n": 1, "text": "+10% Incoming Heal", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/18160010.webp" },
-    { "n": 2, "text": "+30% Natural Stamina Regen", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18160020.webp" },
-    { "n": 3, "text": "+50% amount restored when HP is 50% or less", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18160030.webp" },
-    { "n": 4, "text": "+10% Restoration", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18160040.webp" },
-    { "n": 5, "text": "+5% Endurance" }
+    { "n": 1, "text": "+100 Accuracy", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/18160010.webp" },
+    { "n": 2, "text": "+10% Perfect Chance", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18160020.webp" },
+    { "n": 3, "text": "+10% Weapon Damage Boost", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18160030.webp" },
+    { "n": 4, "text": "+10% additional Attack", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18160040.webp" },
+    { "n": 5, "text": "+5% Double Chance" }
    ] },
   "18170000": {
    "page": "healing-touch",
@@ -1699,10 +1699,10 @@
    "page": "undefeated-mantra",
    "specs": [
     { "n": 1, "text": "+100 Critical Hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/18190010.webp" },
-    { "n": 2, "text": "+100 Accuracy", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18190020.webp" },
-    { "n": 3, "text": "+5% Critical Damage Boost", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18190030.webp" },
-    { "n": 4, "text": "+5% Double Chance", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18190040.webp" },
-    { "n": 5, "text": "+10% Perfect Chance" }
+    { "n": 2, "text": "+5% Critical Damage Boost", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18190020.webp" },
+    { "n": 3, "text": "+15% Move Speed", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18190030.webp" },
+    { "n": 4, "text": "+10% Perfect Chance", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18190040.webp" },
+    { "n": 5, "text": "+5% Double Chance" }
    ] },
   "18200000": {
    "page": "defiance-chanter",
@@ -1718,7 +1718,7 @@
    "specs": [
     { "n": 1, "text": "Restores 300 Stamina on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18210010.webp" },
     { "n": 2, "text": "+10m [Tremor Crush] range", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18210020.webp" },
-    { "n": 3, "text": "+50% Multi-Hit on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18210030.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18210030.webp" },
     { "n": 4, "text": "Adds [Surging Strike] Chain Skill", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18210040.webp" },
     { "n": 5, "text": "+25% [Tremor Crush] Stun Chance", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18210050.webp" }
    ] },
@@ -1726,7 +1726,7 @@
    "page": "obliterate",
    "specs": [
     { "n": 1, "text": "Up to +20% damage when more targets hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/18220010.webp" },
-    { "n": 2, "text": "+20% Skill Speed", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18220020.webp" },
+    { "n": 2, "text": "+20% skill speed", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18220020.webp" },
     { "n": 3, "text": "Critical Hit on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18220030.webp" },
     { "n": 4, "text": "+25% Knockdown Chance", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18220040.webp" },
     { "n": 5, "text": "+200% damage to targets with Incapacitated Immunity" }
@@ -1765,7 +1765,7 @@
     { "n": 2, "text": "+10% Heal Boost (up to 20%)", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18290020.webp" },
     { "n": 3, "text": "Up to +20% damage when less targets hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18290030.webp" },
     { "n": 4, "text": "40% chance to inflict Seal for 3s", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18290040.webp" },
-    { "n": 5, "text": "Ignores Block and Evasion and lands as a Critical Hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18290050.webp" }
+    { "n": 5, "text": "Critical Hit on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18290050.webp" }
    ] },
   "18300000": {
    "page": "gust-rampage",
@@ -1774,14 +1774,14 @@
     { "n": 2, "text": "Restores 120 MP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18300020.webp" },
     { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/18300030.webp" },
     { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/18300040.webp" },
-    { "n": 5, "text": "-1s all skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18300050.webp" }
+    { "n": 5, "text": "-0.5s Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/18300050.webp" }
    ] },
   "18330000": {
    "page": "marchutans-wrath",
    "specs": [
     { "n": 1, "text": "Up to +20% damage when less targets hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/18330010.webp" },
     { "n": 2, "text": "50% chance to inflict Stun for 3s", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/18330020.webp" },
-    { "n": 3, "text": "-70% Incoming Heal and Potion Recovery", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18330030.webp" },
+    { "n": 3, "text": "-100% Incoming Heal and HP Potion Recovery, -50% HP absorption", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18330030.webp" },
     { "n": 4, "text": "+25% additional Stun Chance", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18330040.webp" },
     { "n": 5, "text": "Ignores Block and Evasion" }
    ] },
@@ -1811,5 +1811,230 @@
     { "n": 3, "text": "+10m range", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/18700030.webp" },
     { "n": 4, "text": "+20% Stun Chance", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/18700040.webp" },
     { "n": 5, "text": "-1min cooldown" }
+   ] },
+  "19010000": {
+   "page": "flurry",
+   "specs": [
+    { "n": 1, "text": "+20% Rage restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19010010.webp" },
+    { "n": 2, "text": "Absorbs 70, 70% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19010020.webp" },
+    { "n": 3, "text": "+50% Multi-Hit Chance on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19010030.webp" },
+    { "n": 4, "text": "+30% skill Critical Hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19010040.webp" },
+    { "n": 5, "text": "+3% Critical Damage Boost for 10s on hit [Up to 5 stacks]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19010050.webp" }
+   ] },
+  "19040000": {
+   "page": "roundhouse",
+   "specs": [
+    { "n": 1, "text": "+200 Block while using skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19040010.webp" },
+    { "n": 2, "text": "Up to +12% damage when less targets hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19040020.webp" },
+    { "n": 3, "text": "+10% skill Critical Hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19040030.webp" },
+    { "n": 4, "text": "+20% Skill Speed", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19040040.webp" },
+    { "n": 5, "text": "-1s [Chain Fist] cooldown on hit while in [Rampage]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19040050.webp" }
+   ] },
+  "19070000": {
+   "page": "whirlwind",
+   "specs": [
+    { "n": 1, "text": "Restores 100 Rage on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19070010.webp" },
+    { "n": 2, "text": "-20% target Status Effect Resist for 5s on landing [Whirlwind]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19070020.webp" },
+    { "n": 3, "text": "Changes [Whirlwind][Rampage] to a single-target skill, +20% damage per hit [Up to +100%]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19070030.webp" },
+    { "n": 4, "text": "Rushes to front of target", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19070040.webp" },
+    { "n": 5, "text": "Ignores Block and Evasion", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19070050.webp" }
+   ] },
+  "19090000": {
+   "page": "ground-smash",
+   "specs": [
+    { "n": 1, "text": "Up to +20% damage when more targets hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19090010.webp" },
+    { "n": 2, "text": "+30% skill speed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19090020.webp" },
+    { "n": 3, "text": "Pulls nearby enemies toward the target", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19090030.webp" },
+    { "n": 4, "text": "+25% Stun Chance while in [Normal]", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19090040.webp" },
+    { "n": 5, "text": "+1 consecutive use", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19090050.webp" }
+   ] },
+  "19130000": {
+   "page": "rampage",
+   "specs": [
+    { "n": 1, "text": "+5% PvE Damage Boost and +2.5% PvP Damage Boost increase", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19130010.webp" },
+    { "n": 2, "text": "+20% Status Effect Resist", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19130020.webp" },
+    { "n": 3, "text": "+5% Double Chance", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19130030.webp" },
+    { "n": 4, "text": "-50% Rage consumed while Incapacitated", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19130040.webp" },
+    { "n": 5, "text": "Grants Martial Spirit for 3s on use", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19130050.webp" }
+   ] },
+  "19160000": {
+   "page": "ascending-blow",
+   "specs": [
+    { "n": 1, "text": "Changes to rush skill and +16m range", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19160010.webp" },
+    { "n": 2, "text": "+20% skill Critical Hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19160020.webp" },
+    { "n": 3, "text": "+30% Skill Accuracy", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19160030.webp" },
+    { "n": 4, "text": "Up to +20% damage when less targets hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19160040.webp" },
+    { "n": 5, "text": "+50% damage to targets with Incapacitated Immunity", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19160050.webp" }
+   ] },
+  "19170000": {
+   "page": "sweeping-kick",
+   "specs": [
+    { "n": 1, "text": "+25% Stun Chance", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19170010.webp" },
+    { "n": 2, "text": "+50% damage to targets with Incapacitated Immunity", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19170020.webp" },
+    { "n": 3, "text": "Changes to AoE skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19170030.webp" },
+    { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19170040.webp" },
+    { "n": 5, "text": "10% chance to reset cooldown on Block, 100% chance to reset cooldown on Block from [Focused Block]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19170050.webp" }
+   ] },
+  "19200000": {
+   "page": "exploding-fist",
+   "specs": [
+    { "n": 1, "text": "+20% Rage restored", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19200010.webp" },
+    { "n": 2, "text": "+10% Front Attack Damage Boost for 10s on landing [Exploding Fist]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19200020.webp" },
+    { "n": 3, "text": "Absorbs 300, 300% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19200030.webp" },
+    { "n": 4, "text": "Ignores Block and Evasion", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19200040.webp" },
+    { "n": 5, "text": "+50% damage to targets with Incapacitated Immunity", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19200050.webp" }
+   ] },
+  "19230000": {
+   "page": "shoulder-tackle",
+   "specs": [
+    { "n": 1, "text": "Restores 300 Stamina on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19230010.webp" },
+    { "n": 2, "text": "+10m range", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19230020.webp" },
+    { "n": 3, "text": "Breaks target's Protective Shield", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19230030.webp" },
+    { "n": 4, "text": "-10s cooldown", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19230040.webp" },
+    { "n": 5, "text": "+25% Stun Chance", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19230050.webp" }
+   ] },
+  "19250000": {
+   "page": "typhoon-flurry",
+   "specs": [
+    { "n": 1, "text": "Absorbs 500, 500% HP", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19250010.webp" },
+    { "n": 2, "text": "Restores 16 Rage on hit", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19250020.webp" },
+    { "n": 3, "text": "Changes to mobile skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19250030.webp" },
+    { "n": 4, "text": "Multi-Hit on hit", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19250040.webp" },
+    { "n": 5, "text": "-0.5s all Mastery skill cooldowns on hit", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19250050.webp" }
+   ] },
+  "19280000": {
+   "page": "ferocity",
+   "specs": [
+    { "n": 1, "text": "+10% Move Speed", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19280010.webp" },
+    { "n": 2, "text": "+100 Critical Hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19280020.webp" },
+    { "n": 3, "text": "x1.5 [Rampage Boost] effect for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19280030.webp" },
+    { "n": 4, "text": "-30s cooldown", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19280040.webp" },
+    { "n": 5, "text": "+10% Critical Damage Boost for the duration" }
+   ] },
+  "19290000": {
+   "page": "surging-cleave",
+   "specs": [
+    { "n": 1, "text": "+100 Accuracy for 10s on skill use", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19290010.webp" },
+    { "n": 2, "text": "+50 Stagger Gauge Damage", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19290020.webp" },
+    { "n": 3, "text": "+10% PvE Damage Boost, +5% PvP Damage Boost", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19290030.webp" },
+    { "n": 4, "text": "Critical Hit on hit", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19290040.webp" },
+    { "n": 5, "text": "+100% damage to targets with Incapacitated Immunity" }
+   ] },
+  "19300000": {
+   "page": "quake",
+   "specs": [
+    { "n": 1, "text": "+10m range", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19300010.webp" },
+    { "n": 2, "text": "+2s Slow and Lethargy duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19300020.webp" },
+    { "n": 3, "text": "Has a 30% chance to inflict Knockdown for 2s", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19300030.webp" },
+    { "n": 4, "text": "+1 consecutive use", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19300040.webp" },
+    { "n": 5, "text": "Inflicts Exposed for 5s on hit" }
+   ] },
+  "19310000": {
+   "page": "pulverize",
+   "specs": [
+    { "n": 1, "text": "+5s duration", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19310010.webp" },
+    { "n": 2, "text": "Activates every 5 hits", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19310020.webp" },
+    { "n": 3, "text": "x1.5 [Shatter Frontline] effect for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19310030.webp" },
+    { "n": 4, "text": "+20% Pulverize damage", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19310040.webp" },
+    { "n": 5, "text": "50% chance to deal extra damage on hit for the duration" }
+   ] },
+  "19320000": {
+   "page": "sever-bloodstream",
+   "specs": [
+    { "n": 1, "text": "Removes 2 buffs", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19320010.webp" },
+    { "n": 2, "text": "Breaks Protective Shields", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19320020.webp" },
+    { "n": 3, "text": "+20% damage when target's HP is 40% or less", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19320030.webp" },
+    { "n": 4, "text": "Deals 10% Max HP damage if target is a player", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19320040.webp" },
+    { "n": 5, "text": "Ignores Block and Evasion" }
+   ] },
+  "19330000": {
+   "page": "phantom",
+   "specs": [
+    { "n": 1, "text": "+10% clone summon chance", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19330010.webp" },
+    { "n": 2, "text": "+7% Double Chance", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19330020.webp" },
+    { "n": 3, "text": "x1.5 [Dominance] effect for the duration", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19330030.webp" },
+    { "n": 4, "text": "-30s cooldown", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19330040.webp" },
+    { "n": 5, "text": "Critical Hit on hit" }
+   ] },
+  "19350000": {
+   "page": "focused-block-brawler",
+   "specs": [
+    { "n": 1, "text": "+1 consecutive use", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19350010.webp" },
+    { "n": 2, "text": "Changes to mobile skill", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19350020.webp" },
+    { "n": 3, "text": "Resets [Exploding Fist] and [Ascending Blow] cooldown on Block", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19350030.webp" },
+    { "n": 4, "text": "+1 consecutive use", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19350040.webp" },
+    { "n": 5, "text": "Restores 5% Max HP on Block" }
+   ] },
+  "19360000": {
+   "page": "unstoppable",
+   "specs": [
+    { "n": 1, "text": "+20% Status Effect Resist", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19360010.webp" },
+    { "n": 2, "text": "Restores 10% HP when effect expires naturally", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19360020.webp" },
+    { "n": 3, "text": "+10% HP limit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19360030.webp" },
+    { "n": 4, "text": "Status Effect Immunity", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19360040.webp" },
+    { "n": 5, "text": "+1s effect duration" }
+   ] },
+  "19370000": {
+   "page": "full-force",
+   "specs": [
+    { "n": 1, "text": "Changes to mobile skill", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19370010.webp" },
+    { "n": 2, "text": "Lands as a Critical Hit while in [Rampage]", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19370020.webp" },
+    { "n": 3, "text": "-30s cooldown", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19370030.webp" },
+    { "n": 4, "text": "Resets cooldown on defeating an enemy with [Full Force]", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19370040.webp" },
+    { "n": 5, "text": "Ignores Block and Evasion" }
+   ] },
+  "19380000": {
+   "page": "assault-blow",
+   "specs": [
+    { "n": 1, "text": "+20% Attack for 5s on hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19380010.webp" },
+    { "n": 2, "text": "Deals 500 MP damage on hit", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19380020.webp" },
+    { "n": 3, "text": "+10m range", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19380030.webp" },
+    { "n": 4, "text": "+20% Stun Chance", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19380040.webp" },
+    { "n": 5, "text": "-1min cooldown" }
+   ] },
+  "19390000": {
+   "page": "discharge-energy",
+   "specs": [
+    { "n": 1, "text": "Adds Chain Skill [Shadowslicer]", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19390010.webp" },
+    { "n": 2, "text": "Resets cooldown on defeating an enemy", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19390020.webp" },
+    { "n": 3, "text": "Critical Hit on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19390030.webp" },
+    { "n": 4, "text": "Deals AoE damage", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19390040.webp" },
+    { "n": 5, "text": "[Discharge Energy] inflicts Stun on target for 3s" }
+   ] },
+  "19400000": {
+   "page": "time-bomb",
+   "specs": [
+    { "n": 1, "text": "+1s Stun duration on hit", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19400010.webp" },
+    { "n": 2, "text": "+10s Time Bomb duration", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19400020.webp" },
+    { "n": 3, "text": "Deals explosion damage at the caster's location and does not return if [Rewind] is not used", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19400030.webp" },
+    { "n": 4, "text": "Removes Incapacitated on using [Rewind]", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19400040.webp" },
+    { "n": 5, "text": "Restores 20% HP on using [Rewind]" }
+   ] },
+  "19420000": {
+   "page": "chain-fist",
+   "specs": [
+    { "n": 1, "text": "+1% HP absorbed", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19420010.webp" },
+    { "n": 2, "text": "Restores 10 Rage on hit while [Normal]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19420020.webp" },
+    { "n": 3, "text": "+20% damage on landing Front Attack", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19420030.webp" },
+    { "n": 4, "text": "+20% Skill Speed", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19420040.webp" },
+    { "n": 5, "text": "Critical Hit on hit while in [Rampage]", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19420050.webp" }
+   ] },
+  "19450000": {
+   "page": "defiance-brawler",
+   "specs": [
+    { "n": 1, "text": "Adds [Relentless Kick] Chain Skill", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19450010.webp" },
+    { "n": 2, "text": "Restores 1,000 Stamina on using [Defiance]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19450020.webp" },
+    { "n": 3, "text": "Restores 20% HP on using [Defiance]", "level": 8, "icon": "https://metabot.gg/web/aion2/stigma/19450030.webp" },
+    { "n": 4, "text": "+2s Tenacity duration", "level": 12, "icon": "https://metabot.gg/web/aion2/stigma/19450040.webp" },
+    { "n": 5, "text": "+50% PvE Damage Tolerance and +25% PvP Damage Tolerance for Tenacity duration", "level": 16, "icon": "https://metabot.gg/web/aion2/stigma/19450050.webp" }
+   ] },
+  "19460000": {
+   "page": "flash-step",
+   "specs": [
+    { "n": 1, "text": "Changes to AoE skill", "level": 5, "icon": "https://metabot.gg/web/aion2/stigma/19460010.webp" },
+    { "n": 2, "text": "[Hurricane Kick] inflicts Root for 3s", "level": 10, "icon": "https://metabot.gg/web/aion2/stigma/19460020.webp" },
+    { "n": 3, "text": "Critical Hit on hit", "level": 15, "icon": "https://metabot.gg/web/aion2/stigma/19460030.webp" },
+    { "n": 4, "text": "+10m [Hurricane Kick] Knock Back on hit", "level": 20, "icon": "https://metabot.gg/web/aion2/stigma/19460040.webp" },
+    { "n": 5, "text": "Ignores Block and Evasion" }
    ] } }
 }

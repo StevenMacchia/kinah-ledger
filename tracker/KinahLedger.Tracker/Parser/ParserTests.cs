@@ -1988,7 +1988,7 @@ public static class ParserTests
         {
             var j = Specialties.Of(12240000);
             var byRank = Specialties.Of(12240450);   // Judgment with picks 4 and 5
-            Check(Specialties.Count >= 190 && j.Count == 5 && j.Select(s => s.N).SequenceEqual(new[] { 1, 2, 3, 4, 5 }) && j[3] is { Text: "Critical Hit on hit", Level: 12 }
+            Check(Specialties.Count >= 190 && j.Count == 5 && j.Select(s => s.N).SequenceEqual(new[] { 1, 2, 3, 4, 5 }) && j[3] is { Text: "+30% skill Critical Hit", Level: 12 }   // Season 2's wording (MetaBot, 2026-12-19)
                 && byRank.Count == 5 && Specialties.Of(0).Count == 0 && Specialties.Of(12350000).All(s => s.N <= 5),
                 $"specializations: {Specialties.Count} skills; Judgment {j.Count} ({string.Join(" / ", j.Select(s => $"{s.N} {s.Text} L{s.Level}"))}); by a rank's id {byRank.Count}; a combination row never one");
         }
@@ -2551,7 +2551,13 @@ public static class ParserTests
             Check(real.GradeOf("Arkanis_G_09_BossRoom_MapEvent") == (true, 4) && real.GradeOf("DeusCenter_G_09_MapEvent") == (true, 4) && real.GradeOf("Arkanis_G_06_MapEvent") == (true, 3)
                 && real.GradeOf("Arkanis_G_12_MapEvent") == (true, 0) && real.GradeOf("FierceHornCave_Easy_Mapevent") == (false, 0) && real.GradeOf("BossChallenge_MapEvent") == (false, 0)
                 && real.FromCode("DeusCenter_G_09_BossRoom_MapEvent") == ("Deus Research Base", "") && real.IsCodePart("Temple") && !real.IsCodePart("Easy") && !real.IsCodePart("G")
-                && BossBook.IsTranscendenceWord("G") && !BossBook.IsModeWord("G") && BossBook.StageIn("Shattered Arkanis [Stage 3]") == 3 && BossBook.StageOfMode("Stage 4") == 4,
+                && BossBook.IsTranscendenceWord("G") && !BossBook.IsModeWord("G") && BossBook.StageIn("Shattered Arkanis [Stage 3]") == 3 && BossBook.StageOfMode("Stage 4") == 4
+                // Season 2 (2026-12-16): Stages 1-2 only, so Season 1's numbers name no stage from then on (the chat's line does)
+                && real.GradeOf("Arkanis_G_09_BossRoom_MapEvent", new DateTime(2026, 12, 15, 23, 0, 0, DateTimeKind.Utc)) == (true, 4)
+                && real.GradeOf("Arkanis_G_09_BossRoom_MapEvent", new DateTime(2026, 12, 17, 20, 0, 0, DateTimeKind.Utc)) == (true, 0)
+                && real.GradeOf("DeusCenter_G_06_MapEvent", new DateTime(2026, 12, 17, 20, 0, 0, DateTimeKind.Utc)) == (true, 0)
+                && BossBook.StageIn("Submerged Life Temple [Stage 3]") == 3 && real.KindOf("Submerged Life Temple") == ContentKind.Expedition
+                && global::KinahLedger.Session.InstanceLog.TranscendenceOnly.Contains("submerged life temple") && !global::KinahLedger.Session.InstanceLog.TranscendenceOnly.Contains("Shattered Arkanis"),
                 $"a Transcendence by its code's G, its stage where play proved the number (06: Stage 3, 09: Stage 4): {real.GradeOf("Arkanis_G_09_BossRoom_MapEvent")}, {real.GradeOf("Arkanis_G_06_MapEvent")}, {real.GradeOf("Arkanis_G_12_MapEvent")}; Deus Research Base by its code: {real.FromCode("DeusCenter_G_09_BossRoom_MapEvent")}");
 
             // Shattered Arkanis as on 2026-11-17 16:31: no name, the mode "G", the map event; three unnamed bosses, the room

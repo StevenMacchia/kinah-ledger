@@ -229,7 +229,8 @@ public static class LangCheck
         var n = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var asm = Assembly.GetExecutingAssembly();
         string? Read(string name) { try { using var s = asm.GetManifestResourceStream(name); if (s == null) return null; using var r = new StreamReader(s); return r.ReadToEnd(); } catch (Exception) { return null; } }
-        void Add(string? s) { if (!string.IsNullOrWhiteSpace(s) && s.Length <= 80) { n.Add(s.Trim()); var plain = Regex.Replace(s, @"\s*\(.*?\)\s*$", "").Trim(); if (plain.Length > 0) n.Add(plain); } }
+        // up to 120 letters: a specialty's text runs that long (Season 2's Judgment 5 is 85, the longest 117)
+        void Add(string? s) { if (!string.IsNullOrWhiteSpace(s) && s.Length <= 120) { n.Add(s.Trim()); var plain = Regex.Replace(s, @"\s*\(.*?\)\s*$", "").Trim(); if (plain.Length > 0) n.Add(plain); } }
         foreach (var (file, fields) in new[] { ("zones.txt", new[] { 0 }), ("instances.txt", new[] { 0, 2 }), ("bosses.txt", new[] { 0, 2 }), ("mobs.txt", new[] { 0 }), ("abyss.txt", new[] { 0 }) })
         {
             var text = Read(file);
