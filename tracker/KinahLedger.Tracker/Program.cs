@@ -1942,6 +1942,7 @@ options: --process aion[,other]");
         ok &= Session.ArcanaTests.Run(items, s);   // every Arcana on the item list, a card never a pickup (Tav, 2026-12-13)
         ok &= Session.TodayTests.Run(items, s);
         ok &= Session.FreshListsTests.Run(items, s);   // the PvP kills belong to one visit, the applicants end at a dungeon's door
+        ok &= Session.ParserWiringTests.Run(items, s);   // one Parser a session, the one the reader feeds (Steven, 2026-12-20)
         ok &= Session.CsvExportTests.Run(items, s);
         ok &= Session.GoalsTests.Run(items, s);
         ok &= Session.QuestsTests.Run(items, s);

@@ -18,9 +18,23 @@ public sealed partial class TrackerSession
     /// <summary>Where the fight events come from in a test (a list); live, the packet reader hands them over itself.</summary>
     public IBossFeed? FightFeed { get; set; }
 
-    /// <summary>The Parser: the record under way and where the player is.</summary>
-    public BossParser Fights => _fights ??= NewFights();
+    /// <summary>
+    /// The Parser: the record under way and where the player is. Made once, under a lock: the reading loop's first pass
+    /// (DrainFights, which wires the packet reader to it) and the window's first tick (MainWindow.ParserFights) both ask for it
+    /// at the start. Unlocked (to 1.0.79), a tracker started while the game was running made two: the reader stayed wired to
+    /// the first, the meter, the screen's place and the saving followed the second. The meter stayed empty, no pull was kept
+    /// ("not in a dungeon"), and a restart did the same again (Steven, 2026-12-20: "parsers not registering my char now").
+    /// </summary>
+    public BossParser Fights
+    {
+        get
+        {
+            if (Volatile.Read(ref _fights) is { } f) return f;
+            lock (_fightsGate) return _fights ??= NewFights();
+        }
+    }
     BossParser? _fights;
+    readonly object _fightsGate = new();
     /// <summary>The Parser's new runs in the same copy, for the run log (InstanceLog.RunAgain).</summary>
     readonly ConcurrentQueue<(DateTime At, string Instance)> _runsAgain = new();
 
@@ -28,7 +42,16 @@ public sealed partial class TrackerSession
     /// The PvP panel's last kills and assists (Parser/PvpKills.cs), fed the game's fight events as they are decoded: what the
     /// meter shows instead of the DPS in the Abyss and the arenas (<see cref="InPvp"/>).
     /// </summary>
-    public PvpKills Pvp => _pvp ??= new PvpKills { Self = () => ("", _fights?.YouClass ?? "") };
+    public PvpKills Pvp
+    {
+        get
+        {
+            // made once, like Fights: the reader's FightSink and the meter's PvP panel must hold the same list
+            if (Volatile.Read(ref _pvp) is { } v) return v;
+            Interlocked.CompareExchange(ref _pvp, new PvpKills { Self = () => ("", _fights?.YouClass ?? "") }, null);
+            return _pvp!;
+        }
+    }
     PvpKills? _pvp;
 
     /// <summary>Where the meter is the PvP panel: the Abyss, or an arena (instances.txt kind Arena).</summary>
@@ -44,9 +67,15 @@ public sealed partial class TrackerSession
     readonly object _saveGate = new();
     [ThreadStatic] static bool _onReaderThread;
     bool _parserWired;
+    /// <summary>The Parser the packet reader was wired to: always <see cref="Fights"/> (DrainFights checks it each pass).</summary>
+    BossParser? _wiredTo;
+
+    /// <summary>For parse-test: runs first in <see cref="NewFights"/>, to hold a making of the Parser open while another thread asks for it.</summary>
+    internal static Action? NewFightsHookForTest;
 
     BossParser NewFights()
     {
+        NewFightsHookForTest?.Invoke();
         var p = new BossParser();
         // the world bosses whose pulls are kept: the timers' field bosses (as the world map last listed them) and the Abyss's
         p.World = new WorldBossBook(() => Packets?.Bosses.Named() ?? new List<(string Name, string Place)>());
@@ -82,6 +111,7 @@ public sealed partial class TrackerSession
         if (_parserWired || Packets is not { } r) return;
         _parserWired = true;
         var p = Fights;
+        _wiredTo = p;
         // what queued before the session was up first, in order
         while (r.NextBossEvent() is { } old) p.Take(old);
         r.BossSink = ev => { _onReaderThread = true; try { p.Take(ev); } finally { _onReaderThread = false; } };
@@ -107,6 +137,8 @@ public sealed partial class TrackerSession
         var p = Fights;
         try
         {
+            // the reader feeds the Parser the window shows and the screen's place reaches, never another one
+            if (_parserWired && !ReferenceEquals(_wiredTo, p)) { CrashLog.Note("parser: the packet reader fed another Parser than the meter's: wired again"); _parserWired = false; }
             WireParser();
             if (FightFeed != null) for (int i = 0; i < 20_000 && FightFeed.NextBossEvent() is { } ev; i++) p.Take(ev);
             else if (!_parserWired && Packets != null) for (int i = 0; i < 20_000 && Packets.NextBossEvent() is { } ev; i++) p.Take(ev);
