@@ -2826,6 +2826,9 @@ public static class ParserTests
         // an enemy the game marks a boss that isn't one, and a run's end by its room (Parser/TrashBossTests.cs, 1.0.70)
         TrashBossTests.Run(Check);
 
+        // a pull kept before the game named the group: its names, and its summons home, when the group comes (Parser/LateGroupTests.cs, 1.0.81)
+        LateGroupTests.Run(Check);
+
         // the PB ghost (Parser/PbGhost.cs): made-up pulls, then Steven's recorded boss fights raced against their best
         PbGhostTests.Run(Check, t, Recording, (path, tick) => Replay(path, hits: true, tick: tick));
 
