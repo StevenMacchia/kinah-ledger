@@ -2812,7 +2812,7 @@ public sealed partial class TrackerSession
     /// Stone x470 37 s after leaving, is the run's, not a claim (2026-10-22).
     /// </summary>
     bool InRun => (ZoneLocator.KindOf(Zone) is { } rk && rk != ZoneLocator.Ignored)
-        || (Instances.Current is { } cur && cur.Kind != InstanceLog.WorldBoss && (cur.Leaving || Zone == null || Zone == SessionEngine.UnknownZone));
+        || (Instances.Current is { } cur && cur.Kind != InstanceLog.WorldBoss && (cur.Leaving || Zone == null || Zone == SessionEngine.UnknownZone || Instances.InsideByGame));
 
     /// <summary>
     /// <see cref="InRun"/> for one pickup (0.8.62). While a run is being left (its rewards landing, the minimap naming the
@@ -2823,7 +2823,7 @@ public sealed partial class TrackerSession
     bool InRunFor(GameEvent ev) =>
         (ZoneLocator.KindOf(Zone) is { } rk && rk != ZoneLocator.Ignored)
         || (Instances.Current is { } cur && cur.Kind != InstanceLog.WorldBoss
-            && (cur.Leaving ? Instances.WouldTake(ev, _batch, Target.RewardOpen(ev.Time)) : Zone == null || Zone == SessionEngine.UnknownZone));
+            && (cur.Leaving ? Instances.WouldTake(ev, _batch, Target.RewardOpen(ev.Time)) : Zone == null || Zone == SessionEngine.UnknownZone || Instances.InsideByGame));
 
     /// <summary>
     /// A line of more Soul Crystals than a kill gives ("Obtained 125 Natura Soul Crystals."): a chest's, a quest's or a
@@ -3350,8 +3350,11 @@ public sealed partial class TrackerSession
         }
         if (!inside && kind == null && Instances.Current is { } run && run.Kind != InstanceLog.WorldBoss && ev is not CraftResult)
         {
-            // an inner area the list lacks (Unknown zone), or no zone read yet, while a run is open: the run's
-            if (!run.Leaving && (Zone == null || Zone == SessionEngine.UnknownZone)) inside = true;
+            // an inner area the list lacks (Unknown zone), or no zone read yet, while a run is open: the run's. So is everything
+            // while the game itself says the player is in the event, whatever zone the minimap was last read as (2026-12-22
+            // 16:06: "Zumion Village" stood all through a Shugo Festival, and its 15 gear, 3,150 Enhance Stones and 225
+            // Centuryroot Tokens counted as farming there as well as in the run)
+            if (!run.Leaving && (Zone == null || Zone == SessionEngine.UnknownZone || Instances.InsideByGame)) inside = true;
             // just out of it: its rewards may still be landing
             else if (run.Leaving) inside = Instances.Route(ev, _batch, Target.RewardOpen(ev.Time)) == RunRoute.Run;
         }

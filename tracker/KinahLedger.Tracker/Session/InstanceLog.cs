@@ -341,6 +341,12 @@ public sealed class InstanceLog
     // when the event's own server said the player left it (0.10.83): the minimap names the event for some seconds more, and
     // those reads neither undo the leaving nor count as a new entry
     DateTime? _leftByGame;
+    /// <summary>The game's own message put the player in the open event run (GameSaid).</summary>
+    bool _inByGame;
+    /// <summary>Inside an event by the game's own message, and not left since: surer than the zone the minimap was last read as.</summary>
+    public bool InsideByGame { get { lock (_lock) return _inByGame && _cur is { Kind: "Event" } && _leftAt == null; } }
+    /// <summary>The open run was left, and its rewards came in the game's own item data before that: what lands now isn't its reward.</summary>
+    public bool LeftWithRewards { get { lock (_lock) return _leftAt is { } left && _cur?.GameRewardAt is { } paid && paid <= left; } }
     /// <summary>How long after the game said the event was left the minimap may still name it (the loading screen, the minimap's lag).</summary>
     public const double GameLeftHoldSeconds = 60;
     // the current character's runs (Session/Characters.cs); the top folder before any character was seen
@@ -617,7 +623,7 @@ public sealed class InstanceLog
                         }
                         if (game.Length > 0) _gameNamed = true;
                         if (e.At < _cur!.Start) { CrashLog.Note($"{_cur.Label}: the game's own message dates its start {(_cur.Start - e.At).TotalSeconds:0} s earlier ({e.At.ToLocalTime():HH:mm:ss})"); _cur.Start = e.At; }
-                        Witness(_cur, "game", e.At);
+                        Witness(_cur, "game", e.At); _inByGame = true;
                         return;
                     }
                     // another run open (or this event's, left: a new round) ends here; the event's run begins at the message
@@ -625,7 +631,7 @@ public sealed class InstanceLog
                     var start = _pendingSince is { } since && since < e.At && (e.At - since).TotalSeconds <= PendingSeconds ? since : e.At;
                     _cur = new InstanceRun { Zone = filed, Kind = "Event", Event = game, Family = fam, Start = start, Witnesses = string.Join(" · ", _pendingSeen) };
                     Witness(_cur, "game", e.At);
-                    _byMinimap = false; _gameNamed = game.Length > 0;
+                    _byMinimap = false; _gameNamed = game.Length > 0; _inByGame = true;
                     ClearPending();
                     CrashLog.Note($"event run started: {_cur.Label}, from the game's own message (the minimap names {zone ?? "no zone yet"})");
                     return;
@@ -1534,7 +1540,7 @@ public sealed class InstanceLog
     void CloseLocked(string why)
     {
         ResetEdgesLocked();
-        _gameNamed = false; _leftByGame = null;
+        _gameNamed = false; _leftByGame = null; _inByGame = false;
         if (_cur != null) _cur.Ended = why;
         // an event whose reward cards weren't read (or not yet taken) but whose rewards the game's own item data gave
         if (_cur != null && !_cur.FromGame) UseGameLocked(_cur, "the run closing");

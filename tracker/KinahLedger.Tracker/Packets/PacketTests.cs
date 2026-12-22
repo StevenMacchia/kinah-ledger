@@ -472,6 +472,59 @@ public static class PacketTests
                 Check(g.Engine.Items.GetValueOrDefault(plain) == 1 && g.Engine.Items.GetValueOrDefault(artisan) == 1,
                     $"...the chat's line for one item of an update stands for all of it: Refining Stone {g.Engine.Items.GetValueOrDefault(plain)}, Artisan's Refining Stone {g.Engine.Items.GetValueOrDefault(artisan)} (1 and 1)");
             }
+            // claimed rewards are never farming (Steven, 2026-12-22: "rewards from growth tracks shouldn't count ... for farming").
+            // 16:09:05.9, an Odyle gathered 3.8 s before: 100,000 bound Kinah, and in the same moment Radiant Odyle (Bound), two
+            // Superior Benediction and two Superior Speed Scrolls; 16:07:07.0: Centuryroot Token x600 and Pure Odyle (Bound) x2
+            {
+                ItemChange[] One(DateTime at, int batch, params (string Name, long N)[] rs) =>
+                    rs.Select((x, i) => new ItemChange(at, items.IdOf(x.Name), ItemOp.Changed, 8000 + batch * 10 + i, x.N, 50 + x.N, false, batch, rs.Length, false)).ToArray();
+                var cl = Fresh(out var rcl);
+                var ct = DateTime.UtcNow.AddSeconds(-5);
+                rcl.AmountForTest(CurrencyKind.BoundKinah, 3_080_057, ct.AddSeconds(-60));
+                cl.CommitForTest(new CurrencyGained(ct.AddSeconds(-3.8), "Fera Soul Points", 1, "Fera") { Via = "chat" });
+                rcl.AmountForTest(CurrencyKind.BoundKinah, 3_180_057, ct);
+                rcl.ItemsForTest(One(ct, 71, ("Radiant Odyle (Bound)", 1), ("Superior Benediction Scroll (Bound)", 2), ("Superior Speed Scroll (Bound)", 2)));
+                cl.DrainPacketsForTest();
+                rcl.AmountForTest(CurrencyKind.BoundKinah, 3_280_057, ct.AddSeconds(1));
+                rcl.ItemsForTest(One(ct.AddSeconds(1), 72, ("Centuryroot Token", 600), ("Pure Odyle (Bound)", 2)));
+                cl.DrainPacketsForTest();
+                Check(cl.Engine.Items.Count == 0 && cl.Engine.ItemsBound.Count == 0 && cl.Engine.Kinah == 0 && cl.Engine.KinahBound == 0,
+                    $"two claims just after a kill are not farming: {cl.Engine.Items.Values.Sum()} items, {cl.Engine.ItemsBound.Values.Sum()} bound, {cl.Engine.Kinah:N0} Kinah, {cl.Engine.KinahBound:N0} bound Kinah (all 0)");
+                // a kill's own bound Kinah (300) with its drops in the same moment still counts, and so does a drop 2 s after a claim
+                rcl.AmountForTest(CurrencyKind.BoundKinah, 3_280_357, ct.AddSeconds(1.8));
+                rcl.ItemsForTest(One(ct.AddSeconds(1.8), 73, ("Refining Stone", 1), ("Life Crystal (Bound)", 1)));
+                rcl.ItemsForTest(One(ct.AddSeconds(3), 74, ("Forgotten Gloves", 1)));
+                System.Threading.Thread.Sleep(1100);   // past the wait for their chat lines
+                cl.DrainPacketsForTest();
+                Check(cl.Engine.Items.GetValueOrDefault(items.IdOf("Refining Stone")) == 1 && cl.Engine.Items.GetValueOrDefault(items.IdOf("Forgotten Gloves")) == 1
+                    && cl.Engine.ItemsBound.GetValueOrDefault(items.IdOf("Life Crystal (Bound)")) == 1 && cl.Engine.Kinah == 300,
+                    $"...a kill's drops right after them still count: {cl.Engine.Items.Values.Sum()} items, {cl.Engine.ItemsBound.Values.Sum()} bound, {cl.Engine.Kinah:N0} Kinah (2, 1, 300)");
+            }
+            // an event's rewards with the minimap's last read an open-world zone (2026-12-22 16:01:44 to 16:07:07, Shugo Festival:
+            // "Zumion Village" all through it): the run's alone, and a claim after it was left is neither the run's nor farming's
+            {
+                var v = Fresh(out var rv);
+                var vt = DateTime.UtcNow.AddSeconds(-90);
+                AreaEvent Said(DateTime at, AreaEvent.Kind kd) => new(at, null, kd, AreaEvent.Stage.UnderWay, vt.AddSeconds(-200), "Shugo Festival", "", "", 1);
+                v.ApplyZone("Zumion Village", vt.AddSeconds(-300));
+                rv.AmountForTest(CurrencyKind.BoundKinah, 2_980_057, vt.AddSeconds(-300)); rv.AmountForTest(CurrencyKind.AbyssPoints, 38_120, vt.AddSeconds(-300));
+                v.Instances.GameSaid(Said(vt.AddSeconds(-200), AreaEvent.Kind.Phase), "Zumion Village");
+                rv.AmountForTest(CurrencyKind.AbyssPoints, 39_920, vt);
+                (string Name, long N)[] pay = { ("Centuryroot Token", 225), ("Enhance Stone", 3_150), ("Forgotten Mace", 3), ("Order Pauldrons", 3), ("Forgotten Greaves", 3), ("Rainy Forest Cloak", 3), ("Odyle", 18), ("Refining Stone", 12) };
+                rv.ItemsForTest(pay.Select((x, i) => new ItemChange(vt, items.IdOf(x.Name), ItemOp.Changed, 9000 + i, x.N, 50 + x.N, false, 81, pay.Length, false)).ToArray());
+                v.DrainPacketsForTest();
+                v.Instances.GameSaid(Said(vt.AddSeconds(10), AreaEvent.Kind.Closed), "Zumion Village");
+                rv.AmountForTest(CurrencyKind.BoundKinah, 3_080_057, vt.AddSeconds(25));
+                rv.ItemsForTest(new ItemChange(vt.AddSeconds(25), items.IdOf("Centuryroot Token"), ItemOp.Changed, 9000, 600, 875, false, 82, 2, false),
+                    new ItemChange(vt.AddSeconds(25), items.IdOf("Pure Odyle (Bound)"), ItemOp.Changed, 9020, 2, 2, false, 82, 2, false));
+                v.DrainPacketsForTest(); v.Instances.Close();
+                var vr = v.Instances.Snapshot().LastOrDefault();
+                int V(string name) => vr == null ? -1 : vr.Items.GetValueOrDefault(items.IdOf(name)) + vr.BoundItems.GetValueOrDefault(items.IdOf(name));
+                Check(v.Engine.Items.Count == 0 && v.Engine.ItemsBound.Count == 0 && v.Engine.KinahBound == 0 && v.Engine.AbyssPoints == 0,
+                    $"an event under a stale open-world zone, then a claim: farming got {v.Engine.Items.Values.Sum()} items, {v.Engine.ItemsBound.Values.Sum()} bound, {v.Engine.KinahBound:N0} bound Kinah, {v.Engine.AbyssPoints:N0} Abyss Points (all 0)");
+                Check(vr is { FromGame: true } && V("Enhance Stone") == 3_150 && V("Centuryroot Token") == 225 && V("Forgotten Mace") == 3 && V("Odyle") == 18 && V("Pure Odyle (Bound)") == 0 && V("Abyss Points") == 1_800,
+                    $"...the run has its own and nothing claimed: Enhance Stone x{V("Enhance Stone"):N0}, Centuryroot Token x{V("Centuryroot Token")}, Abyss Points x{V("Abyss Points"):N0}, Pure Odyle x{V("Pure Odyle (Bound)")} (3,150, 225, 1,800, 0)");
+            }
             Check(k.Engine.AbyssBoundKinah == 184 && k.Engine.RankPoints == 105 && k.Engine.AbyssPoints == 52,
                 $"...a kill's pay (bound Kinah, Rank and Abyss Points in one update) counts though its kill is told later: bound Kinah +{k.Engine.AbyssBoundKinah} (184), Rank Points +{k.Engine.RankPoints} (105), Abyss Points +{k.Engine.AbyssPoints} (52; the lone 1,640 before them no kill's)");
         }
@@ -1214,6 +1267,30 @@ public static class PacketTests
             }
         }
 
+        // Steven's hour of 2026-12-22 16:00 (kinah-bench/packets/rec-20261222-16-claims), whole: a Shugo Festival with the zone
+        // read as Zumion Village all through it, claims at 16:07:07 and 16:09:05, and Odyle gathered around the second. Live, the
+        // event's rewards and the claims' bound items counted as farming (1.0.81)
+        {
+            string? bench4 = Environment.GetEnvironmentVariable("KL_BENCH") is { Length: > 0 } kb4 ? kb4 : BenchPackets();
+            var rec = bench4 == null ? "" : Path.Combine(bench4, "rec-20261222-16-claims");
+            if (!NativeDecoder.Available || NativeDecoder.Version < 8) Console.WriteLine("skip  the Dec 22 16:00 claims replay: this build's decoder reads no inventory");
+            else if (!File.Exists(Path.Combine(rec, "capture.pcapng"))) Console.WriteLine("skip  the Dec 22 16:00 claims replay: kinah-bench/packets/rec-20261222-16-claims not found (KL_BENCH)");
+            else
+            {
+                var items = ItemDictionary.LoadOrEmpty(settings.ItemsFile);
+                var res = ReplaySession(settings, new[] { rec }, "Zumion Village", events: true);
+                var farm = res.Farm!;
+                var run = res.Runs?.LastOrDefault(r => r.Zone == "Shugo Festival");
+                string List(IEnumerable<KeyValuePair<long, int>> l) => string.Join(", ", l.OrderByDescending(kv => kv.Value).Select(kv => $"{items.NameOf(kv.Key)} x{kv.Value:N0}")) is { Length: > 0 } x ? x : "nothing";
+                // what he gathered, and the two drops of the kills at 16:12:16 and 16:12:19 (each 0.3 s after its kill)
+                var own = new (string Name, int N)[] { ("Odyle", 9), ("Fine Odyle", 2), ("Radiant Odyle", 1), ("Raw Leather", 1), ("Spiritstone", 1) };
+                Check(farm.Items.Count == own.Length && own.All(o => farm.Items.GetValueOrDefault(items.IdOf(o.Name)) == o.N) && farm.ItemsBound.Count == 0 && farm.KinahBound == 0 && farm.Kinah > 0,
+                    $"the Dec 22 16:00 hour, replayed: farming has {List(farm.Items)}; bound: {List(farm.ItemsBound)}; {farm.KinahBound:N0} bound Kinah set aside, {farm.Kinah:N0} Kinah from kills (what was gathered and dropped, and nothing else)");
+                Check(run is { FromGame: true } && run.Items.GetValueOrDefault(items.IdOf("Enhance Stone")) == 3_150 && run.Items.GetValueOrDefault(items.IdOf("Centuryroot Token")) == 225 && run.Items.Where(kv => items.IsGear(kv.Key)).Sum(kv => kv.Value) == 15,
+                    $"...its Shugo Festival keeps its own: {(run == null ? "no run" : List(run.Items))}");
+            }
+        }
+
         // an event's rewards from the game's own item data (2026-11-15, Steven: "all shugo festival runs right now are requiring
         // review - it shouldn't"). Defend Shugo Merchants, 11:03 to 11:05:39 local that day: the reward cards' lists run past
         // their windows, so the live read filed "23 piece(s) (8 gear, 11 unknown item(s)); currencies: Enhance Stone x2,500,
@@ -1544,7 +1621,7 @@ public static class PacketTests
 
     /// <summary>A pickup the game reported in a replay: its item, when, whether a gather gave it, and how long after its message it counted (null: never).</summary>
     internal sealed record Reported(DateTime At, long Id, bool Gathered, double? Delay);
-    internal sealed record SessionReplayResult(List<Reported> Reported, List<(ItemAcquired Ev, DateTime CountedAt)> Counted, List<InstanceRun>? Runs = null, string? ItemsBroken = null, List<string>? Verdicts = null);
+    internal sealed record SessionReplayResult(List<Reported> Reported, List<(ItemAcquired Ev, DateTime CountedAt)> Counted, List<InstanceRun>? Runs = null, string? ItemsBroken = null, List<string>? Verdicts = null, SessionEngine? Farm = null);
 
     /// <summary>
     /// Recordings (folders with capture.pcapng, info.json and the reads.log lines of their minutes as chat.log) through this
@@ -1664,7 +1741,7 @@ public static class PacketTests
                 }
             }
             s.Instances.Close();
-            return new SessionReplayResult(reported, counted, s.Instances.Snapshot(), reader.ItemsBroken, reader.Verdicts.ToList());
+            return new SessionReplayResult(reported, counted, s.Instances.Snapshot(), reader.ItemsBroken, reader.Verdicts.ToList(), s.Engine);
         }
         finally { PacketClock.Fixed = null; }
     }

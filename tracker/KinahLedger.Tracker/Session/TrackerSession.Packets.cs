@@ -57,6 +57,20 @@ public sealed partial class TrackerSession
     /// <summary>A change that came with a rise of the player's Rank Points: a kill's pay, whether or not its kill was told yet.</summary>
     bool KillPay(DateTime at) => _rankRises.Any(r => Math.Abs((r - at).TotalSeconds) <= KillPaySeconds);
 
+    /// <summary>When more bound Kinah than a kill pays last came at once, the last 40 times: a claim's, a quest's or a pass's.</summary>
+    readonly List<DateTime> _payouts = new();
+    /// <summary>How far from such a payout an inventory update is the same claim's (one moment in all 14 claims of 2026-12-20 to 22).</summary>
+    const double PayoutSeconds = 0.6;
+    /// <summary>
+    /// An inventory update that came with a payout: what a claim gave (Steven, 2026-12-22: "rewards from growth tracks shouldn't
+    /// count ... for farming"; 16:07:07, 100,000 bound Kinah with Centuryroot Token x600 and Pure Odyle (Bound) x2, 16:09:05
+    /// with Radiant Odyle (Bound) and four scrolls). A kill or a gather a few seconds before made each of them a pickup.
+    /// </summary>
+    bool PaidOut(DateTime at) => _boss == null && !KillPay(at) && _payouts.Any(p => Math.Abs((p - at).TotalSeconds) <= PayoutSeconds);
+
+    /// <summary>Out of any run, or just out of one whose own rewards the game's data gave already: a claim now is nobody's loot.</summary>
+    bool ClaimsApart => Instances.Current == null ? !InRun : Instances.LeftWithRewards;
+
     /// <summary>
     /// A packet amount counted (or a craft or an item): the window redraws now rather than at its next half-second tick
     /// (Steven, 2026-11-13: "if we're using packets these numbers should be instantaneous"). Raised on the reading loop.
@@ -91,6 +105,7 @@ public sealed partial class TrackerSession
         {
             _packetHeld.Add(next);
             if (next.What == CurrencyKind.RankPoints && !next.First && next.Delta > 0) { _rankRises.Add(next.At); if (_rankRises.Count > 40) _rankRises.RemoveAt(0); }
+            if (next.What == CurrencyKind.BoundKinah && !next.First && next.Delta > SessionEngine.AbyssKillKinaMax) { _payouts.Add(next.At); if (_payouts.Count > 40) _payouts.RemoveAt(0); }
         }
         var now = PacketClock.Now;
         // the player's kills and deaths first: a kill is the "kill nearby" its own Kinah and drops are checked against
@@ -142,7 +157,7 @@ public sealed partial class TrackerSession
                 // whatever was killed around it (2026-11-20 11:10 to 11:17, Western Altamia: four quests' 50,000 to 80,000 bound
                 // Kinah and 2,500 Abyss Points each, counted as pickups because kills were going on; 13:43:14, 1,260 Abyss Points
                 // a second before the "Rewards Collected" screen)
-                : Instances.Current == null && !KillPay(c.At) && (c.What == CurrencyKind.BoundKinah && c.Delta > SessionEngine.AbyssKillKinaMax
+                : (Instances.Current == null || Instances.LeftWithRewards) && !KillPay(c.At) && (c.What == CurrencyKind.BoundKinah && c.Delta > SessionEngine.AbyssKillKinaMax
                     || c.What == CurrencyKind.AbyssPoints && c.Delta > KillAbyssPointsMax) ? "more than a kill pays, with no Rank Points beside it (a quest's or a reward's)"
                 : nearKill || screenSaw || Instances.Current != null ? null
                 : waited ? "with no kill, gather or pickup line around it"
@@ -518,6 +533,14 @@ public sealed partial class TrackerSession
         {
             if (b.Rows.All(r => ItemDictionary.IsMonsterSoul(r.ItemId))) CrashLog.NoteBurst("packets: a monster's soul taken into the Soul Codex");
             else { CrashLog.Note($"packets: {Said()} in one update with something going down: not a pickup"); TakeBackDismantled(b); }
+            return;
+        }
+        // a claim's items (Growth Track goals, a quest, a pass): never farming, whatever was killed or gathered just before
+        if (ClaimsApart && PaidOut(b.At))
+        {
+            CrashLog.Note($"packets: {Said()} with more bound Kinah than a kill pays: a claimed reward, not a pickup; not counted");
+            // ...and their chat lines, however late, are covered by it
+            foreach (var (cid, cn, first) in b.Net()) if ((first || cn > 0) && _items.Get(cid) != null) p.ItemExcluded(cid, b.At, "a claimed reward");
             return;
         }
         var gather = GatherOf(b);
