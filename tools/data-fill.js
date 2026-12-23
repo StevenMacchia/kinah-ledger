@@ -15,7 +15,8 @@
 // anything else. Its search is client-side, but its pages are server-rendered and answer a plain request by slug
 // (the name lowercased, apostrophes dropped, every other run of non-letters a hyphen): /items/<slug>,
 // /monsters/<slug>, /zones/<slug>; a missing page is a 404 titled "Page not found". The fields are read from the
-// rendered page: the name from the <h1> (the <title> as fallback), grade/category/trading from the item card, the icon from og:image, and a
+// rendered page: the name from the <h1> (the <title> as fallback), grade/category from the item card or (since 2026-12-23) the tags
+// under the name, trading from the card or the page's FAQ, the icon from og:image, and a
 // craftable item's recipe rows (skill, mastery, faction, materials, makes, combo chance) from its Crafting table.
 // One request per name, two for an item when the plain name is missing and the "(Bound)" one may exist.
 //
@@ -113,7 +114,15 @@ async function page(url) {
   const text = decode(body.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, '|')).replace(/\|\s*\|/g, '|').replace(/\|+/g, '|');
   const icons = [...html.matchAll(/property="og:image" content="([^"]+)"/g)].map(m => decode(m[1])).filter(u => !/\/brand\//.test(u));
   const field = label => { const m = text.match(new RegExp(`\\|${label}\\|([^|]+)\\|`)); return m ? m[1].trim() : null; };
-  return { url, name, text, icon: icons[0] || null, field };
+  // the tags under the name (the layout of 2026-12-23: <div class="..._tagsContainer"><span class="..._tag">Unique</span>
+  // <span ...>Guard</span><span ...>Item Level 98</span>): the grade first, then MetaBot's category, then extras (the level)
+  const tagsAt = html.indexOf('tagsContainer');
+  const tags = tagsAt < 0 ? [] : [...html.slice(tagsAt, html.indexOf('</div>', tagsAt)).matchAll(/<span class="[^"]*_tag"[^>]*>([^<]*)<\/span>/g)]
+    .map(m => decode(m[1]).trim()).filter(Boolean);
+  // the trading rule: since 2026-12 only in the page's FAQ, which sits in a JSON-LD script the text above drops ("Trade
+  // status of <name> in the game data: Not tradable." / "Tradable." / "Soul-bound." / "Soul-bound on pickup.")
+  const trade = (html.match(/Trade status of [^"<]*? in the game data: ([A-Za-z][A-Za-z -]*)\./) || [])[1] || null;
+  return { url, name, text, icon: icons[0] || null, field, tags, trade };
 }
 
 // the Crafting table of a craftable item's page: one row per faction
@@ -134,6 +143,8 @@ const coarse = c => !c ? 'Currency' : /^Coin Event/.test(c) ? 'Event' : /^(Coin|
 const added = [], questions = [], skipped = [];
 const drafts = { 'extra-items.json': [], 'skins.json': [], 'recipes.json': [], 'mobs.txt': [], 'zones.txt': [] };
 const sameName = (a, b) => norm(a) === norm(b);
+// the game's grades as MetaBot's tags name them: an item page's first tag is one of these
+const GRADES = new Set(['Common', 'Rare', 'Legend', 'Unique', 'Epic', 'Heroic', 'Mythic', 'Special', 'Ancient']);
 
 async function resolve(row) {
   const name = row.name.replace(/\s+/g, ' ').trim();
@@ -176,20 +187,22 @@ async function resolve(row) {
     const head = p.text.match(new RegExp(`\\|${esc}\\|(?:\\s*\\|)*${esc}\\|([A-Za-z]+)\\|([^|]+)\\|`));
     if (head) { grade = head[1].trim(); category = head[2].trim(); }
   }
-  if (!trading) {
-    const t = p.text.match(/Trade status of [^|]*? in the game data: (Tradable|Not tradable)\./);
-    if (t) trading = t[1];
-  }
+  // the layout of 2026-12-23: no card and no such head line, the grade and the category in the tags under the name
+  if ((!grade || !category) && p.tags.length >= 2 && GRADES.has(p.tags[0])) { grade = p.tags[0]; category = p.tags[1]; }
+  if (!trading) trading = p.trade;
   if (!grade || !category) return ask(`the item page has no Grade/Category card (title "${p.name}")`);
   if (!trading) return ask(`the item page says nothing of trading (title "${p.name}")`);
   const skin = p.name.match(/^(.+?) \(Skin: ([^)]+)\)( \(Bound\))?$/);
   if (skin) {
-    drafts['skins.json'].push({ id: null, name: p.name, set: skin[1], slot: skin[2], grade, tradable: trading !== 'Not tradable', url: p.url, set_url: `${MB}/skins/sets/${slugOf(skin[1])}` });
+    drafts['skins.json'].push({ id: null, name: p.name, set: skin[1], slot: skin[2], grade, tradable: trading === 'Tradable' || (trading !== 'Not tradable' && !/^Soul-bound/i.test(trading)), url: p.url, set_url: `${MB}/skins/sets/${slugOf(skin[1])}` });
     return added.push({ name: p.name, file: 'skins.json', kind: `${grade} skin, ${skin[1]} / ${skin[2]}`, url: p.url });
   }
-  drafts['extra-items.json'].push({ id: null, name: p.name, grade, tradable: trading !== 'Not tradable', category: coarse(category), icon: p.icon,
+  // "Soul-bound" / "Soul-bound on pickup" (gear): never on the Market, yet no "(Bound)" item either, as the file keeps such
+  // gear (the Ancient Spirit weapons, PR 446): not tradable, not bound
+  const tradable = trading === 'Tradable' || (trading !== 'Not tradable' && !/^Soul-bound/i.test(trading));
+  drafts['extra-items.json'].push({ id: null, name: p.name, grade, tradable, category: coarse(category), icon: p.icon,
     iconSource: p.icon ? 'MetaBot' : null, metabotCategory: category, bound: trading === 'Not tradable', url: p.url });
-  added.push({ name: p.name, file: 'extra-items.json', kind: `${grade} ${category}${trading === 'Not tradable' ? ', not tradable' : ''}`, url: p.url });
+  added.push({ name: p.name, file: 'extra-items.json', kind: `${grade} ${category}${tradable ? '' : `, ${trading.toLowerCase()}`}`, url: p.url });
   for (const r of recipesOn(p)) {
     if (knownAs(p.name) && knownAs(p.name).includes('recipes')) break;
     drafts['recipes.json'].push({ name: p.name, skill: r.skill, output: p.name, output_qty: r.makes, materials: r.materials, kinah: 0, success_rate: null, great: [],
