@@ -3800,6 +3800,23 @@ options: --process aion[,other]");
             string[] names = { "Ancient Spirit Guard", "Ancient Spirit Greatsword", "Ancient Spirit Longsword", "Ancient Spirit Dagger", "Ancient Spirit Bow", "Ancient Spirit Spellbook", "Ancient Spirit Orb", "Ancient Spirit Mace", "Ancient Spirit Staff", "Sealed Dramata Nest Wings", "Artwork: Wrathful Dying Dramata's Nest", "Marchutan Fragment: Dying Dramata's Nest (Bound)", "Substance Change Voucher: Dying Dramata's Nest (Bound)" };
             var got = names.Select(n => items.NameOf(items.IdOf(n))).ToArray();
             Check("the 2026-12-23 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
+            // ...and the rest of the patch: the new chests, the ticket and the Brawler's weapon (extras), and the pieces the
+            // built-in list already knows by the game's ids (Ancient Spirit Helm/Greaves, the Noble/Horned/Celestial/Demonic
+            // Dragon Lord guards, helms and greaves, Durvati's guard and armor, Superior Life Potion)
+            string[] more = { "Dying Dramata's Nest: Armor Selection Chest (Bound)", "Ancient Spirit Armor Selection Chest (Bound)", "Dying Dramata's Nest Exploration Challenge Ticket (Bound)", "Ancient Spirit Fist",
+                "Ancient Spirit Helm", "Ancient Spirit Greaves", "Noble Dragon Lord Guard", "Noble Dragon Lord Helm", "Noble Dragon Lord Greaves", "Horned Dragon Lord Guard", "Horned Dragon Lord Helm", "Horned Dragon Lord Greaves",
+                "Celestial Dragon Lord Guard", "Celestial Dragon Lord Helm", "Demonic Dragon Lord Greaves", "Durvati Guard", "Durvati Breastplate", "Durvati Helm", "Superior Life Potion (Bound)" };
+            Check("the rest of the 2026-12-23 patch's items resolve to their own names", string.Join(" | ", more.Select(n => items.NameOf(items.IdOf(n)))), string.Join(" | ", more));
+            Check("...the gear the built-in list knows has its game ids", string.Join(" ", more.Skip(4).Where(n => items.IdOf(n) <= 0)), "");
+            // an Ancient Spirit weapon is never the Ancient Spirit Ring (2026-12-22's loot list: "Ancient Spirit Fist" is three
+            // letters from "Ancient Spirit Ring", inside the snap budget, so the Brawler's weapon was counted as the ring), and a
+            // one-letter misread of one finds the weapon
+            long ring = items.IdOf("Ancient Spirit Ring");
+            string[] weapons = { "Ancient Spirit Fist", "Ancient Spirit Orb", "Ancient Spirit Bow", "Ancient Spirit Mace", "Ancient Spirit Staff", "Ancient Spirit Guard", "Ancient Spirit Dagger" };
+            Check("an Ancient Spirit weapon never snaps to the Ancient Spirit Ring", string.Join(" ", weapons.Where(n => items.IdOf(n) == ring)), "");
+            string[] misreads = { "Ancient Spirit Flst", "Ancient Spirit 0rb", "Ancient Spirit Mace.", "Ancient Spirlt Staff" };
+            Check("...and a misread of one is the weapon", string.Join(" | ", misreads.Select(m => items.Match(m).Id is long mid ? items.NameOf(mid) : "none")),
+                "Ancient Spirit Fist | Ancient Spirit Orb | Ancient Spirit Mace | Ancient Spirit Staff");
         }
         {
             // Season 2 (2026-12-16): its new rewards resolve to their own names, and an item the game renamed ("was") is the
@@ -5207,6 +5224,16 @@ options: --process aion[,other]");
                     markE.ProcessChat(new List<string> { "[x] a" }, mark0);
                     markE.Engine.SetZone("Cradle of Nihility"); markE.Instances.Zone("Cradle of Nihility", mark0.AddSeconds(20));
                     Check("Cradle of Nihility is an expedition", $"{markE.Instances.Open} {markE.Instances.CurrentKind}", "Cradle of Nihility Expedition");
+                    // Dying Dramata's Nest (the 2026-12-23 patch, Normal and Hard): an expedition, entered at its first room
+                    // (Dratona Hatchery, MetaBot's room list), its bosses in route order and Decaying Durvati the last
+                    var markDn = new TrackerSession(null, new Settings(), items, "Test");
+                    markDn.ProcessChat(new List<string> { "[x] a" }, mark0);
+                    markDn.Engine.SetZone("Dratona Hatchery"); markDn.Instances.Zone("Dratona Hatchery", mark0.AddSeconds(20));
+                    var dnBook = KinahLedger.Parser.BossBook.Shared;
+                    Check("Dying Dramata's Nest is an expedition", $"{markDn.Instances.Open} {markDn.Instances.CurrentKind}", "Dying Dramata's Nest Expedition");
+                    Check("...its bosses in route order, Decaying Durvati the last",
+                        $"{string.Join(", ", dnBook.BossesOf("Dying Dramata's Nest").Select(b => b.Name + (b.Final ? " (final)" : "")))} {dnBook.KindOf("Dying Dramata's Nest")}",
+                        "Broodkeeper Nayatman, Manager Nasium, Decaying Durvati (final) Expedition");
                     // Deus Research Base at Season 2's Stage 2 (it has Stages 1-2 now): set in town, the next run a Transcendence
                     var markD = new TrackerSession(null, new Settings(), items, "Test");
                     markD.ProcessChat(new List<string> { "[x] a" }, mark0);

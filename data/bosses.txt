@@ -8,6 +8,8 @@
 # (https://metabot.gg/en/aion-2/transcendence, 2026-11-17: Exploration, and Transcendence Stage 1 to 4). Season 2 (the patch of
 # 2026-12-16) cut those two to Stages 1-2 and added Submerged Life Temple, a Transcendence only (Stages 1-3, no expedition modes),
 # and the expedition Cradle of Nihility (Normal and Hard). Since then a code's number names no stage (Parser/BossBook.cs Season2).
+# The patch of 2026-12-23 opened the expedition Dying Dramata's Nest (Normal and Hard; Frenzy at 5:00 on Normal, 4:00 on Hard): its
+# bosses below were already listed from MetaBot's page (checked again 2026-12-23: Broodkeeper Nayatman, Manager Nasium, Decaying Durvati).
 # World bosses are not listed here: the Parser takes their names and places from the boss timers (Parser/WorldBosses.cs).
 # An instance listed here keeps fights with its listed bosses only (trash, elites and adds never make one); an instance not
 # listed keeps fights with what the game itself marks a boss. A line "Instance|Kind" with no boss only files the instance.

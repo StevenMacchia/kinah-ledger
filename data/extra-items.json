@@ -2557,6 +2557,55 @@
    "metabotCategory": "Special Substance Morph Material",
    "bound": true,
    "url": "https://metabot.gg/en/aion-2/items/substance-change-voucher-dying-dramatas-nest-bound"
+  },
+  {
+   "id": null,
+   "name": "Dying Dramata's Nest: Armor Selection Chest (Bound)",
+   "grade": "Unique",
+   "tradable": false,
+   "category": "Reward Chest",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_box_normal_unique_02.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Reward Chest",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/dying-dramatas-nest-armor-selection-chest-bound"
+  },
+  {
+   "id": null,
+   "name": "Ancient Spirit Armor Selection Chest (Bound)",
+   "grade": "Heroic",
+   "tradable": false,
+   "category": "Reward Chest",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_box_normal_unique_02.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Reward Chest",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/ancient-spirit-armor-selection-chest-bound"
+  },
+  {
+   "id": null,
+   "name": "Dying Dramata's Nest Exploration Challenge Ticket (Bound)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Usage Count Recharge Ticket",
+   "icon": "https://metabot.gg/web/aion2/items/icon_ticket_entrance_dungeon_001.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Usage Count Recharge Ticket",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/dying-dramatas-nest-exploration-challenge-ticket-bound"
+  },
+  {
+   "id": null,
+   "name": "Ancient Spirit Fist",
+   "grade": "Heroic",
+   "tradable": false,
+   "category": "Fist",
+   "icon": null,
+   "iconSource": null,
+   "metabotCategory": null,
+   "bound": false,
+   "url": null,
+   "note": "The Brawler's Ancient Spirit weapon. MetaBot has no page for it yet (2026-12-23: its sitemap lists the other eight Ancient Spirit weapons and the guard); the name is the game's own, read off the loot list 24 times on 2026-12-22 (reads.log), beside Ancient Spirit Spellbook, Mace and Dagger. Grade and binding as the other Ancient Spirit weapons; its game id is not known yet"
   }
  ]
 }
