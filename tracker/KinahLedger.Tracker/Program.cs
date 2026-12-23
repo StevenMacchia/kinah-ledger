@@ -3796,6 +3796,12 @@ options: --process aion[,other]");
             Check("the 2026-12-16 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
         }
         {
+            // the 2026-12-23 patch (data/extra-items.json): Dying Dramata's Nest's own rewards and the Ancient Spirit weapons
+            string[] names = { "Ancient Spirit Guard", "Ancient Spirit Greatsword", "Ancient Spirit Longsword", "Ancient Spirit Dagger", "Ancient Spirit Bow", "Ancient Spirit Spellbook", "Ancient Spirit Orb", "Ancient Spirit Mace", "Ancient Spirit Staff", "Sealed Dramata Nest Wings", "Artwork: Wrathful Dying Dramata's Nest", "Marchutan Fragment: Dying Dramata's Nest (Bound)", "Substance Change Voucher: Dying Dramata's Nest (Bound)" };
+            var got = names.Select(n => items.NameOf(items.IdOf(n))).ToArray();
+            Check("the 2026-12-23 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
+        }
+        {
             // Season 2 (2026-12-16): its new rewards resolve to their own names, and an item the game renamed ("was") is the
             // same item under either name, with the id it had before (so runs saved before the rename still name it)
             string[] s2 = { "Marchutan Fragment: Cradle of Nihility (Bound)", "Substance Change Voucher: Submerged Life Temple (Bound)", "Ancient Treasure Selection Chest (Bound)",
