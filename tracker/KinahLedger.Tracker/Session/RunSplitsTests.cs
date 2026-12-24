@@ -25,6 +25,7 @@ public static class RunSplitsTests
 
         const string place = "Ferocious Horn Den";
         var t0 = new DateTime(2026, 11, 18, 15, 0, 0, DateTimeKind.Utc);
+        var midnight = t0.ToLocalTime().Date;   // "today" is the sample day, whatever day the test runs on
         Encounter Kill(string boss, DateTime end, string mode = "Easy", bool final = false, string outcome = "kill", string instance = place) => new()
         {
             Mode = "boss", Kind = "Expedition", Instance = instance, GameMode = mode, Boss = boss, FinalBoss = final, Start = end.AddSeconds(-20), End = end, Outcome = outcome,
@@ -46,7 +47,7 @@ public static class RunSplitsTests
         };
         var runs = new List<InstanceRun> { Logged(t0, 5, 150_000), Logged(t0.AddMinutes(6), 5, 170_000), Logged(t0.AddMinutes(12), 4, 400_000), Logged(t0.AddMinutes(20), 1, 0, "Fire Temple") };
         var kills = RunSplits.KillsOf(fights, place);
-        var hist = RunSplits.History(runs, kills, place, r => r.Kinah, DateTime.Today.AddDays(-30), current: null);
+        var hist = RunSplits.History(runs, kills, place, r => r.Kinah, midnight, current: null);
         Check("a run takes its own kills, each boss once, no wipe, no other place", string.Join(",", hist[0].Kills.Select(k => $"{RunSplits.Short(k.Boss)}@{k.At}")), "Kwapo@70,Duanka@170,Nuakum@260");
         Check("...its mode the one its fights named", $"{hist[0].Mode}|{hist[2].Mode}", "Easy|Conquest");
         Check("...its clear the final boss's split; the other place's run left out", $"{S(hist[0].Clear)}|{S(hist[1].Clear)}|{hist.Count}", "260|250|3");
@@ -74,7 +75,7 @@ public static class RunSplitsTests
         // a run logged late (a boss pulled before its start): a clear, but no time from it, never a best
         var t1 = t0.AddMinutes(30);
         var lateKills = RunSplits.KillsOf(fights.Concat(new[] { Kill("Watchdog Kwapo", t1.AddSeconds(8)), Kill("Ferocious Horn Nuakum", t1.AddSeconds(150), final: true) }), place);
-        var lateHist = RunSplits.History(runs.Append(Logged(t1, 3, 160_000)).ToList(), lateKills, place, r => r.Kinah, DateTime.Today.AddDays(-30), current: null);
+        var lateHist = RunSplits.History(runs.Append(Logged(t1, 3, 160_000)).ToList(), lateKills, place, r => r.Kinah, midnight, current: null);
         var lateRun = lateHist.Last();
         var lateView = RunSplits.Now("Easy", 0, Array.Empty<RunSplits.Kill>(), lateHist);
         Check("a run logged late: cleared, no clear time, never the best", $"{lateRun.Timed}|{lateRun.Cleared}|{S(lateRun.Clear)}|{S(lateView.Best)}|{lateView.Clears}", "False|True|none|250|3");
@@ -82,7 +83,7 @@ public static class RunSplitsTests
         Check("...the run under way logged late: no deltas, no pace", $"{S(lateNow.Splits[0].Delta)}|{S(lateNow.Pace)}", "none|none");
 
         // the run under way bounds the one before it and is left out of the history
-        var cur = RunSplits.History(runs, kills, place, r => r.Kinah, DateTime.Today, current: t0.AddMinutes(6));
+        var cur = RunSplits.History(runs, kills, place, r => r.Kinah, midnight, current: t0.AddMinutes(6));
         Check("the run under way is left out; the one before ends at its start", $"{cur.Count}|{string.Join(",", cur[0].Kills.Select(k => RunSplits.Short(k.Boss)))}", "2|Kwapo,Duanka,Nuakum");
 
         // the values the looks read
