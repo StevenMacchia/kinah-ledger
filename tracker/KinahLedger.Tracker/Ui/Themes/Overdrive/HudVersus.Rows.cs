@@ -227,11 +227,14 @@ sealed partial class HudVersus
                 - cols[8].Width.Value - cols[9].Width.Value - cols[10].Width.Value - 4;
             double min = _name.Text.Length <= NameKeep ? TextW(_name, _name.Text) : TextW(_name, _name.Text[..NameKeep] + "…") + 1;
             // short of room even with the CP and the share gone, the TOP DPS badge shortens to its star (the badges are kept)
+            foreach (var mk in _marks) mk.Margin = new Thickness(4, 0, 0, 0);
             if (_top != null)
             {
                 _top.Text = "★ " + L.T("DPS");
                 if (min + _marks.Sum(Mod.W) > room + .5) _top.Text = "★";
             }
+            // ...and still short (a wide Korean or Chinese face, a healer's figure and deaths): the marks close up, so none is cut
+            if (min + _marks.Sum(Mod.W) > room + .5) foreach (var mk in _marks) mk.Margin = new Thickness(2, 0, 0, 0);
             var (cp, share) = Mod.Fit(_name, room, _cp.Text.Length > 0 ? _cp : null, _marks, _shareW, min);
             _cp.Visibility = cp ? Visibility.Visible : Visibility.Collapsed;
             if (share != _shareOn || cols[7].Width.Value != (share ? _shareW : 0))
