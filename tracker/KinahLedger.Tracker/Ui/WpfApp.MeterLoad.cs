@@ -68,6 +68,12 @@ public static partial class WpfApp
         EventHandler onFrame = (_, ev) => { var at = ((System.Windows.Media.RenderingEventArgs)ev).RenderingTime; if (at != lastFrame) { lastFrame = at; frames++; } };
         System.Windows.Media.CompositionTarget.Rendering += onFrame;
 
+        // the beat of what moves: a course (Ui/Motion.cs) played over and over beside the meter, the time from each of its steps
+        // to the next by the frames' own clock. Even gaps read as smooth; a gap longer than the rest is a stutter
+        var beats = new List<double>(); var beatAt = TimeSpan.Zero; var beatOn = new System.Windows.Controls.Border();
+        void Beat() => Motion.Play(beatOn, 1000, _ => { if (beatAt != TimeSpan.Zero && lastFrame > beatAt) beats.Add((lastFrame - beatAt).TotalMilliseconds); beatAt = lastFrame; }, Beat);
+        Beat();
+
         bool done = false; uint feederTid = 0; long fed = 0;
         var feeder = new Thread(() =>
         {
@@ -121,7 +127,7 @@ public static partial class WpfApp
                 before = Threads(uiTid, feederTid);
                 alloc0 = GC.GetTotalAllocatedBytes(); g0 = GC.CollectionCount(0); g1 = GC.CollectionCount(1); g2 = GC.CollectionCount(2);
                 frames0 = frames; draws0 = MainWindow.ParserDraws; clock0 = MainWindow.MeterClockDraws; built0 = HudThemeLook.FightsBuilt; set0 = HudThemeLook.FightsSet; sw0 = HudWindow.ShareWatchTicks; swt0 = HudWindow.ShareWatchTime;
-                MainWindow.MeterDrawStats.Clear();
+                MainWindow.MeterDrawStats.Clear(); beats.Clear();
                 measured = clock.Elapsed.TotalSeconds;
                 var lv = w.ParserLiveForTest;
                 Console.WriteLine($"  at the start: meter in the Kinah overlay {!w.ParserOverlaySeparate}, visible {hud.IsVisible} at opacity {hud.Opacity:0.00}, section shown {hud.ParserShown}, look's own fight {hud.LookFightForTest}, live {lv?.Live} ({lv?.Roster.Count} in it, {lv?.Title})");
@@ -139,6 +145,11 @@ public static partial class WpfApp
                 var (d50, d95, dmax, dn) = MainWindow.MeterDrawStats.Stats();
                 Console.WriteLine($"  allocated {(GC.GetTotalAllocatedBytes() - alloc0) / span / 1e6:0.0} MB/s; collections gen0 {GC.CollectionCount(0) - g0}, gen1 {GC.CollectionCount(1) - g1}, gen2 {GC.CollectionCount(2) - g2}");
                 Console.WriteLine($"  redraws {(MainWindow.ParserDraws - draws0) / span:0.0}/s, clock draws {(MainWindow.MeterClockDraws - clock0) / span:0.0}/s, meter draw median {d50:0.00} ms, 95th {d95:0.00} ms, worst {dmax:0.0} ms ({dn} draws); frames {(frames - frames0) / span:0.0}/s; fed {fed:N0} hits");
+                if (beats.Count > 10)
+                {
+                    var b = beats.OrderBy(x => x).ToList(); double mid = b[b.Count / 2];
+                    Console.WriteLine($"  motion: {b.Count / span:0.0} steps/s, a step each {mid:0.0} ms (95th {b[(int)(b.Count * 0.95)]:0.0}, 99th {b[(int)(b.Count * 0.99)]:0.0}, worst {b[^1]:0.0}); {b.Count(x => Math.Abs(x - mid) > mid * 0.25) * 100.0 / b.Count:0.0}% off the beat");
+                }
                 Console.WriteLine($"  the look's fight panel: built {(HudThemeLook.FightsBuilt - built0) / span:0.0}/s, set in place {(HudThemeLook.FightsSet - set0) / span:0.0}/s");
                 Console.WriteLine($"  Share watch: {(HudWindow.ShareWatchTicks - sw0) / span:0.0} ticks/s, {TimeSpan.FromTicks(HudWindow.ShareWatchTime - swt0).TotalMilliseconds / span:0.000} ms/s on the window's thread");
                 frame.Continue = false;
@@ -147,6 +158,7 @@ public static partial class WpfApp
         tick.Start();
         System.Windows.Threading.Dispatcher.PushFrame(frame);
         System.Windows.Media.CompositionTarget.Rendering -= onFrame;
+        Motion.Halt(beatOn);
         hud.Close();
         w.Close();
         return 0;

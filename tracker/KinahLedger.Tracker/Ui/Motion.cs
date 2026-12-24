@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
@@ -39,52 +38,44 @@ public static partial class Motion
 
     /* ---------------- the driver: one 0 to 1 course per element ---------------- */
 
-    public static readonly DependencyProperty TProperty = DependencyProperty.RegisterAttached("T", typeof(double), typeof(Motion),
-        new PropertyMetadata(0.0, (d, e) => { if (Runs.TryGetValue(d, out var r)) r.Step((double)e.NewValue); }));
-
-    sealed class Course { public required Action<double> Step; public int Token; }
+    sealed class Course { public int Token; }
     static readonly ConditionalWeakTable<DependencyObject, Course> Runs = new();
     static int _token;
 
     /// <summary>Whether an effect is under way on this element.</summary>
     internal static bool Playing(UIElement el) => Runs.TryGetValue(el, out _);
 
-    /// <summary>The frames a second of a course that asks for none (<see cref="Play"/>).</summary>
-    internal const int DefaultFps = 60;
-
     /// <summary>
     /// Runs <paramref name="step"/> from 0 to 1 over <paramref name="ms"/>, then 1 and <paramref name="done"/>. A new course
-    /// on the element replaces the one under way (its done doesn't run). <paramref name="fps"/> caps its frames a second (0: <see cref="DefaultFps"/>), for an overlay over the game that must stay light (the companion, Ui/CompanionSprite.cs).
+    /// on the element replaces the one under way (its done doesn't run). It moves on every frame of the screen
+    /// (Ui/FrameClock.cs); <paramref name="fps"/> caps its frames a second (0: no cap), for an overlay over the game that must
+    /// stay light (the companion, Ui/CompanionSprite.cs).
     /// </summary>
     internal static void Play(UIElement el, double ms, Action<double> step, Action? done = null, int fps = 0)
     {
         // a render's frame: every course at the same point of its own length, or (FrozenMs) at the same moment in real time,
         // so a sequence of courses of different lengths shows as it plays (the meter's finale)
         if (FrozenAt is double at) { double pp = FrozenMs is double fm ? Math.Clamp(fm / Math.Max(1, ms), 0, 1) : at; step(pp); if (pp >= 1) done?.Invoke(); return; }
+        double t = 0;
+        Run(el, dt => { t += dt; if (t >= ms) return false; step(t / ms); return true; }, () => { step(1); done?.Invoke(); }, fps);
+    }
+
+    /// <summary>A course on the frame clock: <paramref name="frame"/> with the ms since the last one until it says false, then <paramref name="end"/>, unless another course took the element.</summary>
+    static void Run(UIElement el, Func<double, bool> frame, Action end, int fps = 0)
+    {
         var token = ++_token;
-        Runs.AddOrUpdate(el, new Course { Step = step, Token = token });
-        var a = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(ms)) { FillBehavior = FillBehavior.HoldEnd };
-        // 60 a second at most unless a course asks for fewer (1.0.72): WPF's clock otherwise runs at the screen's rate, 165 a
-        // second on Steven's screen, for a glide or a glow no eye tells from 60
-        Timeline.SetDesiredFrameRate(a, fps > 0 ? fps : DefaultFps);
-        a.Completed += (_, _) =>
+        Runs.AddOrUpdate(el, new Course { Token = token });
+        FrameClock.Add(dt =>
         {
-            if (!Runs.TryGetValue(el, out var r) || r.Token != token) return;
-            Runs.Remove(el);
-            el.BeginAnimation(TProperty, null);
-            step(1);
-            done?.Invoke();
-        };
-        el.BeginAnimation(TProperty, a);
+            if (!Runs.TryGetValue(el, out var r) || r.Token != token) return false;
+            if (frame(dt)) return true;
+            if (Runs.TryGetValue(el, out r) && r.Token == token) { Runs.Remove(el); end(); }
+            return false;
+        }, fps);
     }
 
     /// <summary>Ends the course under way where it is, without its last step.</summary>
-    internal static void Halt(UIElement el)
-    {
-        if (!Runs.TryGetValue(el, out _)) return;
-        Runs.Remove(el);
-        el.BeginAnimation(TProperty, null);
-    }
+    internal static void Halt(UIElement el) => Runs.Remove(el);
 
     static Color Brush(string key, Color fallback) => Application.Current?.TryFindResource(key) is SolidColorBrush b ? b.Color : fallback;
     static Color Mix(Color a, Color b, double t) => Color.FromArgb(
@@ -257,13 +248,17 @@ public static partial class Motion
 
     /* ---------------- bars that slide ---------------- */
 
-    sealed class Glide { public double Shown, Target; }
+    sealed class Glide { public double Shown, Target, Speed; public Action<double>? Apply; }
     static readonly ConditionalWeakTable<UIElement, Glide> Glides = new();
     // the last share shown under each key, so a bar rebuilt with its row still slides from where it was
     static readonly Dictionary<string, double> Shares = new();
 
-    /// <summary>A bar sliding to its new share takes this long.</summary>
-    public const double SlideMs = 600;
+    /// <summary>
+    /// How hard a sliding bar is pulled to its share (a second): it is there to the eye in about half a second. A spring that
+    /// never overshoots, so a share that moves again mid-slide (each hit of a fight) bends the bar's course: until 1.0.83 each
+    /// one started a new 600 ms ease from a stop, a kick a hit.
+    /// </summary>
+    const double SlidePull = 12;
 
     /// <summary>
     /// A share (a bar's fill, 0 to 1) shown through <paramref name="apply"/>: when the one last shown under <paramref name="key"/>
@@ -276,10 +271,29 @@ public static partial class Motion
         Shares[key] = value;
         var g = Glides.GetValue(el, _ => new Glide { Shown = had ? was : value, Target = had ? was : value });
         if (Playing(el) && g.Target == value) return;
-        double from = Playing(el) ? g.Shown : had ? was : value;
-        g.Target = value;
+        bool sliding = Playing(el);
+        double from = sliding ? g.Shown : had ? was : value;
+        g.Target = value; g.Apply = apply;
+        if (sliding && On && FrozenAt == null) return;   // under way: it bends to the new share
+        g.Speed = 0;
         if (!On || !had || Math.Abs(from - value) < 0.005) { Halt(el); g.Shown = value; apply(value); return; }
-        Play(el, SlideMs, p => { g.Shown = from + (value - from) * Out(p); apply(g.Shown); }, () => { g.Shown = value; apply(value); });
+        if (FrozenAt is double at) { g.Shown = from + (value - from) * Out(at); apply(g.Shown); return; }
+        g.Shown = from;
+        Run(el, dt =>
+        {
+            Pull(ref g.Shown, ref g.Speed, g.Target, dt / 1000);
+            if (Math.Abs(g.Shown - g.Target) < 0.0005 && Math.Abs(g.Speed) < 0.01) return false;
+            g.Apply!(g.Shown);
+            return true;
+        }, () => { g.Shown = g.Target; g.Speed = 0; g.Apply!(g.Target); });
+    }
+
+    /// <summary>A critically damped spring <paramref name="s"/> seconds on, worked out exactly: the same course at any frame rate.</summary>
+    internal static void Pull(ref double at, ref double speed, double to, double s)
+    {
+        double x = at - to, k = speed + SlidePull * x, e = Math.Exp(-SlidePull * s);
+        at = to + (x + k * s) * e;
+        speed = (k - SlidePull * (x + k * s)) * e;
     }
 
     /// <summary>Forgets a bar's last share (it went away): when it comes back it shows without a slide.</summary>

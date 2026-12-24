@@ -1175,12 +1175,16 @@ public sealed partial class ParserRows : Grid
         g.Visibility = Visibility.Visible;
         double lo = Math.Min(from, to), hi = Math.Max(from, to);
         byte a0 = brush.Color.A;
+        // laid out once at its full length, then only scaled: a frame of it measures nothing again
+        g.Margin = new Thickness(w * lo, 0, 0, 0);
+        g.Width = Math.Max(0, w * (hi - lo));
+        var shrink = new ScaleTransform(1, 1);
+        g.RenderTransformOrigin = new Point(0, 0.5);
+        g.RenderTransform = shrink;
         Motion.Play(g, GhostMs, p =>
         {
             double q = lost ? (p < 0.25 ? 0 : Motion.Out((p - 0.25) / 0.75)) : Motion.Out(p);
-            double right = lost ? hi - (hi - lo) * q : hi;
-            g.Margin = new Thickness(w * lo, 0, 0, 0);
-            g.Width = Math.Max(0, w * (right - lo));
+            if (lost) shrink.ScaleX = 1 - q;
             brush.Color = Color.FromArgb((byte)(a0 * (1 - (lost ? 0.6 * q : q))), brush.Color.R, brush.Color.G, brush.Color.B);
         }, () => g.Visibility = Visibility.Collapsed);
     }

@@ -19,7 +19,7 @@ namespace KinahLedger.Ui;
 /// off it), then embers keep rising off your row, its foot line flickers like firelight, and your rank chip burns.
 ///
 /// Cheap by design (the meter must never lag): particles are small gradient dots with no effects, at most
-/// <see cref="EmbersMax"/> alive, spawned on the meter's own draws (no timer of its own), and none at all with motion off. A
+/// <see cref="EmbersMax"/> alive, moved on the one frame clock (Ui/FrameClock.cs), and none at all with motion off. A
 /// render holds every course at its frame (Motion.FrozenAt), the embers at fixed places.
 /// </summary>
 public sealed partial class ParserRows
@@ -181,18 +181,50 @@ public sealed partial class ParserRows
             burn.Freeze();
             r.Chip.Background = burn; r.Chip.Tag = "fire";
         }
-        // firelight: the foot line, the wash and the flames breathe on a few sines (never the same twice), on the meter's own
-        // draws; a render holds them at a fixed moment (and still, with no motion: the flames stand, no embers)
-        double s = Motion.FrozenAt != null || !Motion.On ? 1.7 : Environment.TickCount64 / 1000.0;
+        // a render holds the fire at a fixed moment (and still, with no motion: the flames stand, no embers)
+        bool burns = Motion.On && Motion.FrozenAt == null;
+        Burn(r, burns ? 1.7 + _fireMs / 1000 : 1.7);   // on a draw too: it set the row's heat to its plain colours just before
+        if (!Motion.On) return;
+        if (ignite) Ignite(r);
+        if (Motion.FrozenAt != null) { if (_embers == 0) for (int i = 0; i < 9; i++) EmberAt(r, i / 9.0 + 0.05, (i * 0.37) % 1); return; }
+        _fireDrawn = Environment.TickCount64;
+        if (_burning) return;
+        _burning = true;
+        FrameClock.Add(FireFrame, FireFps);
+    }
+
+    /// <summary>
+    /// The fire burns on the frame clock while the meter is drawn (2026-12-24: it moved only on the meter's own draws, so it
+    /// flickered in steps, at the pace of the hits). With no draw for <see cref="FireHoldMs"/> (the fight over, the meter
+    /// hidden) it stands still and costs nothing.
+    /// </summary>
+    const int FireFps = 60;
+    const long FireHoldMs = 1500;
+    bool _burning;
+    double _fireMs;
+    long _fireDrawn;
+
+    bool FireFrame(double dt)
+    {
+        if (_flames.Count == 0 || !IsVisible || !Motion.On || Environment.TickCount64 - _fireDrawn > FireHoldMs) return _burning = false;
+        _fireMs += dt;
+        foreach (var r in _flames.Keys) Burn(r, 1.7 + _fireMs / 1000);
+        var now = DateTime.UtcNow;
+        if (_embers < EmbersMax && (now - _lastEmber).TotalMilliseconds >= EmberEveryMs)
+        {
+            _lastEmber = now;
+            foreach (var r in _flames.Keys) { EmberAt(r, Rng.NextDouble(), Rng.NextDouble()); break; }
+        }
+        return true;
+    }
+
+    /// <summary>Firelight at <paramref name="s"/> seconds: the foot line, the wash and the flames breathe on a few sines (never the same twice).</summary>
+    void Burn(RowEl r, double s)
+    {
         double flick = 0.72 + 0.16 * Math.Sin(s * 11.3) + 0.08 * Math.Sin(s * 23.7 + 1.3) + 0.04 * Math.Sin(s * 41.1);
         if (r.Heat.BorderBrush is SolidColorBrush line && !line.IsFrozen) line.Color = Mix(Flame, Ember, flick);
         if (r.Heat.Background is LinearGradientBrush wash && !wash.IsFrozen) wash.GradientStops[0].Color = Color.FromArgb((byte)(0x26 + 0x16 * flick), 0xFF, 0x5A, 0x18);   // an ember-red wash the flames stand out on
         Flames(r, s);
-        if (!Motion.On) return;
-        if (ignite) Ignite(r);
-        if (Motion.FrozenAt != null) { if (_embers == 0) for (int i = 0; i < 9; i++) EmberAt(r, i / 9.0 + 0.05, (i * 0.37) % 1); return; }
-        var now = DateTime.UtcNow;
-        if (_embers < EmbersMax && (now - _lastEmber).TotalMilliseconds >= EmberEveryMs) { _lastEmber = now; EmberAt(r, Rng.NextDouble(), Rng.NextDouble()); }
     }
 
     /// <summary>
@@ -252,9 +284,8 @@ public sealed partial class ParserRows
                 g.GradientStops.Add(back ? new GradientStop(Color.FromArgb(0x90, 0xE8, 0x48, 0x14), 0.45) : new GradientStop(Color.FromArgb(0xC8, 0xFF, 0x86, 0x22), 0.4));
                 g.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0xB0, 0x20, 0x08), 1));
                 g.Freeze();
-                // every other tongue leans the other way
-                layer.Children.Add(new System.Windows.Shapes.Path { Data = TongueShape, Stretch = Stretch.Fill, Fill = g, IsHitTestVisible = false,
-                    RenderTransformOrigin = new Point(0.5, 1), RenderTransform = i % 2 == 0 ? new ScaleTransform(-1, 1) : Transform.Identity });
+                // one unit shape each, put in its place and size by its transform alone: a frame of the fire lays nothing out
+                layer.Children.Add(new System.Windows.Shapes.Path { Data = TongueShape, Fill = g, IsHitTestVisible = false, RenderTransform = new MatrixTransform() });
             }
             // behind the words: just under the columns in the row's own grid
             int at = inner.Children.IndexOf(r.Cols);
@@ -271,10 +302,14 @@ public sealed partial class ParserRows
             // sizes vary along the row (a fixed pattern, not a zigzag); the back ones taller and wider, set between the front ones
             double size = 0.6 + 0.4 * (((j * 7) % 5) / 4.0);
             double tw = back ? 30 + 16 * size : 16 + 14 * size, th = back ? (7 + 11 * k) * size + 3 : (5 + 9 * k) * size + 2;
-            t.Width = tw; t.Height = th + 3;   // its base a little under the row's foot
             double x = (j + (back ? 0 : 0.5)) / n * reach + (back ? reach / n * 0.5 : 0);
-            Canvas.SetLeft(t, x - tw / 2 + 2.2 * Math.Sin(s * 3.1 + phase));
-            Canvas.SetTop(t, h - th);
+            double left = x - tw / 2 + 2.2 * Math.Sin(s * 3.1 + phase), top = h - th;
+            // the unit shape stretched to tw wide and th tall and 3 more (its base a little under the row's foot); every other one leans the other way
+            var b = TongueShape.Bounds;
+            double sx = tw / b.Width, sy = (th + 3) / b.Height;
+            ((MatrixTransform)t.RenderTransform).Matrix = i % 2 == 0
+                ? new Matrix(-sx, 0, 0, sy, left + tw + b.X * sx, top - b.Y * sy)
+                : new Matrix(sx, 0, 0, sy, left - b.X * sx, top - b.Y * sy);
             t.Opacity = back ? 0.5 + 0.3 * k : 0.6 + 0.35 * k;
         }
     }
