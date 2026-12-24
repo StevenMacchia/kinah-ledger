@@ -157,10 +157,13 @@ sealed partial class HudFinals
         public void Set(MeterMember m, MeterContext c, bool fresh)
         {
             _m = m;
-            if (_expanded != c.Expanded)
+            // the PvP panel has no damage or crit column: their room is the name's line's, or an assist's CP gives way beside empty columns
+            bool expanded = c.Expanded && !m.Pvp;
+            if (_expanded != expanded)
             {
-                _expanded = c.Expanded;
-                _words.ColumnDefinitions[9].Width = new GridLength(c.Expanded ? DmgW : 0);
+                _expanded = expanded;
+                _words.ColumnDefinitions[9].Width = new GridLength(expanded ? DmgW : 0);
+                _fitName = null;   // the crowding rule again, for the room this gives or takes
             }
             bool lead = m.Rank == 1 && !m.CpOnly && !m.Pvp;
             _lead = lead;

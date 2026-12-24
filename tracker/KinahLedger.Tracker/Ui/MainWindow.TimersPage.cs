@@ -324,9 +324,19 @@ public partial class MainWindow
         if (!(TimersShape(items, now) == _timersShape && RefreshTimerTexts(items, now))) FillTimersPage(items, now);
     }
 
+    bool _timersTabHeld;
+
+    /// <summary>For the options self-test: no countdown on the Timers tab, so its width doesn't change with the time of day.</summary>
+    internal void HoldTimersTabForTest(bool held)
+    {
+        _timersTabHeld = held;
+        if (held) TimersTabNext.Visibility = Visibility.Collapsed;
+    }
+
     /// <summary>The Timers tab's countdown: the soonest watched timer when it is under <see cref="TabCountdownFrom"/>, else nothing.</summary>
     void FillTimersTab(List<TimerBoard.Item> items, DateTime now)
     {
+        if (_timersTabHeld) { TimersTabNext.Visibility = Visibility.Collapsed; return; }
         var next = items.Where(i => i.State == TimerBoard.Kind.Waiting && i.AtPc is { } at && at > now && IsTimerWatched(i.Key)).OrderBy(i => i.AtPc).FirstOrDefault();
         if (next?.AtPc is { } when && when - now <= TabCountdownFrom)
         {

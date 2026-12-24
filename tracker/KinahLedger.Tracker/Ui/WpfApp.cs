@@ -1791,6 +1791,7 @@ public static partial class WpfApp
                 r.Inflate(-edge, -edge);
                 return r;
             }
+            w.HoldTimersTabForTest(true);   // (the countdown comes, goes and changes width with the real clock)
             foreach (var scale in new[] { 0.8, 1.0, 1.5 })
             {
                 Motion.FrozenAt = 1; Click(w.FarmTab); w.PreviewWindowScale(scale); DoEvents();
@@ -1813,6 +1814,7 @@ public static partial class WpfApp
                 }
                 Check(off.Count == 0, $"the page tabs' light at {scale:0.0}: starts on the old tab, ends exactly on the new one and hands it its own light, the tabs {size.Width:0.#}x{size.Height:0.#} throughout{(off.Count > 0 ? ": " + string.Join("; ", off) : "")}");
             }
+            w.HoldTimersTabForTest(false);
             w.PreviewWindowScale(1); DoEvents();
 
             // an in-page switch (the Today strip's Today / Week, on Runs): the light a tenth in, the inks not yet swapped
