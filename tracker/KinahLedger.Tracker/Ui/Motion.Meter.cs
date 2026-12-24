@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 
 namespace KinahLedger.Ui;
 
@@ -51,19 +50,9 @@ public static partial class Motion
     internal static void PlayFrom(UIElement el, double ms, double p0, Action<double> step, Action? done = null)
     {
         if (p0 <= 0) { Play(el, ms, step, done); return; }
-        var token = ++_token;
-        Runs.AddOrUpdate(el, new Course { Step = step, Token = token });
         step(p0);
-        var a = new DoubleAnimation(p0, 1, TimeSpan.FromMilliseconds(Math.Max(1, ms * (1 - p0)))) { FillBehavior = FillBehavior.HoldEnd };
-        a.Completed += (_, _) =>
-        {
-            if (!Runs.TryGetValue(el, out var r) || r.Token != token) return;
-            Runs.Remove(el);
-            el.BeginAnimation(TProperty, null);
-            step(1);
-            done?.Invoke();
-        };
-        el.BeginAnimation(TProperty, a);
+        double t = p0 * ms;
+        Run(el, dt => { t += dt; if (t >= ms) return false; step(t / ms); return true; }, () => { step(1); done?.Invoke(); });
     }
 
     /// <summary>A course's eased point that goes a little past the end and settles back (a stamp, a pop).</summary>
@@ -137,6 +126,11 @@ public static partial class Motion
         chunk.Visibility = Visibility.Visible;
         double from = w.From, to = w.To;
         var el = chunk;
+        // laid out once at its full length, then only scaled: a frame of it measures nothing again
+        var shrink = new ScaleTransform(1, 1);
+        el.RenderTransformOrigin = new Point(0, 0.5);
+        el.RenderTransform = shrink;
+        double laidFor = -1;
         h.Apply = p =>
         {
             h.Last = p;
@@ -144,8 +138,8 @@ public static partial class Motion
             double q = p < 0.3 ? 0 : Out((p - 0.3) / 0.7);
             double right = from + (to - from) * q;
             w.Right = right;
-            el.Margin = new Thickness(Math.Max(0, tw * to), 0, 0, 0);
-            el.Width = Math.Max(0, tw * (right - to));
+            if (tw != laidFor) { laidFor = tw; el.Margin = new Thickness(Math.Max(0, tw * to), 0, 0, 0); el.Width = Math.Max(0, tw * (from - to)); }
+            shrink.ScaleX = from > to ? Math.Clamp((right - to) / (from - to), 0, 1) : 0;
             fill.Color = Color.FromArgb((byte)(255 * alpha * (1 - 0.7 * q)), c.R, c.G, c.B);
         };
         Resume(chunk, w.Key, HpChunkMs, h.Apply, () => el.Visibility = Visibility.Collapsed);
@@ -172,7 +166,8 @@ public sealed class Odometer : FrameworkElement
     readonly Dictionary<char, FormattedText> _glyphs = new();
     double _digitW = -1, _lineH;
     string _text = "";
-    long _t0;
+    double _t;
+    FrameClock.Ticker? _ticker;
     bool _rolling;
 
     public Odometer(double size, FontWeight weight, Color ink)
@@ -232,42 +227,18 @@ public sealed class Odometer : FrameworkElement
         roll &= Motion.On;
         if (!roll) { Stop(); Settle(); InvalidateVisual(); return; }
         if (Motion.FrozenAt is double at) { Step(at); if (at >= 1) Settle(); InvalidateVisual(); return; }
-        _t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (!_rolling) { _rolling = true; RollingNow.Add(this); if (RollingNow.Count == 1) CompositionTarget.Rendering += Frame; }
+        _t = 0;
+        if (!_rolling) { _rolling = true; _ticker = FrameClock.Add(Frame); }
     }
 
-    // one frame driver for every odometer rolling (the meter's rows): each frame moves them all, nothing is made per frame
-    static readonly List<Odometer> RollingNow = new();
-
-    /// <summary>
-    /// The least time between two frames of the rolls (ms): about 60 a second on any screen. WPF's frame clock runs at the
-    /// screen's rate, so until 1.0.72 a fight's rolling figures were drawn 165 times a second on Steven's 165 Hz screen, twice
-    /// and more the work of 60 for no roll a player can tell apart. On a 60 Hz screen each frame still moves them.
-    /// </summary>
-    internal const double FrameMinMs = 13;
-    static long _lastFrame;
-
-    /// <summary>Whether a frame clock's tick (CompositionTarget.Rendering) comes <see cref="FrameMinMs"/> or more after <paramref name="last"/>, which it then moves on.</summary>
-    internal static bool FrameDue(ref long last)
+    /// <summary>One frame of the roll (Ui/FrameClock.cs).</summary>
+    bool Frame(double dt)
     {
-        long t = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (last != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(last, t).TotalMilliseconds < FrameMinMs && Motion.FrozenAt == null) return false;
-        last = t;
-        return true;
-    }
-
-    static void Frame(object? sender, EventArgs e)
-    {
-        if (!FrameDue(ref _lastFrame)) return;
-        for (int i = RollingNow.Count - 1; i >= 0; i--)
-        {
-            var o = RollingNow[i];
-            double p = System.Diagnostics.Stopwatch.GetElapsedTime(o._t0).TotalMilliseconds / RollMs;
-            if (p >= 1 || !Motion.On) { o.Settle(); o._rolling = false; RollingNow.RemoveAt(i); }
-            else o.Step(p);
-            o.InvalidateVisual();
-        }
-        if (RollingNow.Count == 0) CompositionTarget.Rendering -= Frame;
+        _t += dt;
+        double p = _t / RollMs;
+        if (p >= 1 || !Motion.On) { Settle(); _rolling = false; } else Step(p);
+        InvalidateVisual();
+        return _rolling;
     }
 
     void Step(double p)
@@ -280,8 +251,7 @@ public sealed class Odometer : FrameworkElement
     {
         if (!_rolling) return;
         _rolling = false;
-        RollingNow.Remove(this);
-        if (RollingNow.Count == 0) CompositionTarget.Rendering -= Frame;
+        _ticker?.Stop();
     }
 
     void Settle() { foreach (var c in _cells) if (c.Digit) c.Pos = c.From = c.To = c.Ch - '0'; }

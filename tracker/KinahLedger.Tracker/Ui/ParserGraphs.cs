@@ -277,7 +277,7 @@ static class ParserGraphs
         // (Motion.Still) shows the end, KL_MOTION_AT holds it at that point.
 
         /// <summary>How long a kept fight's draw-in takes, a live line's head takes to reach its newest second, and the frame tick.</summary>
-        public const double DrawInMs = 800, GlideMs = 700, FrameMs = 66;   // 15 a second: a head moves a few pixels a second on the fixed frame, so this reads smooth
+        public const double DrawInMs = 800, GlideMs = 700, FrameMs = 1000.0 / 30;   // a live line's head moves a few pixels a second; a kept fight drawing in moves on every frame
         /// <summary>For the options test's CPU measure: play the pen though the window sits still (Motion.Still), and the frames drawn.</summary>
         internal static bool ForceMotionForTest;
         internal static int Frames;
@@ -310,30 +310,24 @@ static class ParserGraphs
             if (_revealing || _gliding) StartTick();
         }
 
-        // one clock for every chart that has a pen moving, stopped when none has: a timer, not CompositionTarget.Rendering,
-        // which would have WPF draw the whole window every screen frame while it is hooked
-        static readonly HashSet<Chart> Moving = new();
-        static DispatcherTimer? _clock;
-
+        // the pen moves on the one frame clock (Ui/FrameClock.cs): the draw-in on every frame, a live head at most every FrameMs
+        double _penOwed;
+        FrameClock.Ticker? _pen;
         void StartTick()
         {
             if (_ticking) return;
-            _ticking = true;
-            Moving.Add(this);
-            if (_clock == null)
+            _ticking = true; _penOwed = FrameMs;
+            _pen = FrameClock.Add(dt =>
             {
-                _clock = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(FrameMs) };
-                _clock.Tick += (_, _) => { foreach (var c in Moving.ToList()) c.OnFrame(); if (Moving.Count == 0) _clock!.Stop(); };
-            }
-            if (!_clock.IsEnabled) _clock.Start();
+                _penOwed += dt;
+                if (!_revealing && _penOwed < FrameMs - FrameClock.Period / 2) return true;
+                _penOwed = 0;
+                OnFrame();
+                return _ticking;
+            });
         }
 
-        void StopTick()
-        {
-            if (!_ticking) return;
-            _ticking = false;
-            Moving.Remove(this);
-        }
+        void StopTick() { _ticking = false; _pen?.Stop(); }
 
         void OnFrame()
         {

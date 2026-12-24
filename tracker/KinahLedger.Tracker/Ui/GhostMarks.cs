@@ -205,14 +205,13 @@ static class GhostMarks
         {
             if (on == _ticking) return;
             _ticking = on;
-            if (on) CompositionTarget.Rendering += OnFrame; else CompositionTarget.Rendering -= OnFrame;
+            if (on) _ticker = FrameClock.Add(_ => { OnFrame(); return _ticking; }); else _ticker?.Stop();
         }
 
-        long _lastFrame;
+        FrameClock.Ticker? _ticker;
 
-        void OnFrame(object? sender, EventArgs e)
+        void OnFrame()
         {
-            if (!Odometer.FrameDue(ref _lastFrame)) return;   // about 60 a second on any screen (Odometer.FrameMinMs)
             var now = DateTime.UtcNow;
             double g = Math.Clamp((now - _glideAt).TotalMilliseconds / GlideMs, 0, 1), k = Motion.Out(g);
             if (!double.IsNaN(_ratioTo)) { _ratio = _ratioFrom + (_ratioTo - _ratioFrom) * k; _delta = _deltaFrom + (_deltaTo - _deltaFrom) * k; }

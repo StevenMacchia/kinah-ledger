@@ -34,9 +34,9 @@ public sealed class CompanionSprite : Grid
     public const double ReactMs = 1800;
     /// <summary>A flourish of the idle (an ear twitch, a sniff, a glance), and its frames a second: a slow move needs few.</summary>
     const double IdleMs = 2400;
-    const int IdleFps = 10;
+    const int IdleFps = 30;
     /// <summary>A reaction's, a blink's and a bubble's frames a second: smooth enough for a short moment, light over the game.</summary>
-    internal const int ReactFps = 24;
+    internal const int ReactFps = 60;
     /// <summary>The glow's and the bursts' middle, and where the stoat stands (its belly; its feet are 35 below).</summary>
     const double Cx = 48, Cy = 50, Ry = 48;
     /// <summary>
