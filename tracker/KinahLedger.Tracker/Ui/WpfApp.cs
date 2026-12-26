@@ -1791,6 +1791,7 @@ public static partial class WpfApp
                 r.Inflate(-edge, -edge);
                 return r;
             }
+            Motion.AnswerInTimeForTest = true;   // (a slow machine takes over 0.6 s to draw a page, and its light then doesn't slide)
             w.HoldTimersTabForTest(true);   // (the countdown comes, goes and changes width with the real clock)
             foreach (var scale in new[] { 0.8, 1.0, 1.5 })
             {
@@ -1814,6 +1815,7 @@ public static partial class WpfApp
                 }
                 Check(off.Count == 0, $"the page tabs' light at {scale:0.0}: starts on the old tab, ends exactly on the new one and hands it its own light, the tabs {size.Width:0.#}x{size.Height:0.#} throughout{(off.Count > 0 ? ": " + string.Join("; ", off) : "")}");
             }
+            Motion.AnswerInTimeForTest = false;
             w.HoldTimersTabForTest(false);
             w.PreviewWindowScale(1); DoEvents();
 

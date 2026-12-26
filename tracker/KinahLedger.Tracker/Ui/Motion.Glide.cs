@@ -43,6 +43,9 @@ public static partial class Motion
     public const double GlideMs = 220;
     /// <summary>A switch lit or drawn again this soon after the player picked is that pick's answer, and slides.</summary>
     const long ClickAnswerMs = 600;
+    /// <summary>For options-test: every pick counts as answered in time, however slowly a busy test machine draws the page.</summary>
+    internal static bool AnswerInTimeForTest { get; set; }
+    static bool TooLate(long pickedAt) => !AnswerInTimeForTest && Environment.TickCount64 - pickedAt > ClickAnswerMs;
     /// <summary>A switch's new row gets this many layout passes to be drawn before its light is shown still.</summary>
     const int GlideLayoutPasses = 12;
 
@@ -95,10 +98,10 @@ public static partial class Motion
         int before = sameRow ? onRow!.Value : onWords;
         RowLit.AddOrUpdate(row, new StrongBox<int>(at));
         WordsLit[words] = at;
-        if (!(sameRow || drawnBefore) || before == at || before >= buttons.Count || !On || Environment.TickCount64 - _pickedAt > ClickAnswerMs) return;
+        if (!(sameRow || drawnBefore) || before == at || before >= buttons.Count || !On || TooLate(_pickedAt)) return;
         var from = buttons[before];
         if (sameRow) { if (ShownNow(row) && ShownNow(from) && ShownNow(to)) GlideLight(row, from, to); return; }
-        if (_switchClick.Label != SwitchWords(to) || Environment.TickCount64 - _switchClick.At > ClickAnswerMs) return;
+        if (_switchClick.Label != SwitchWords(to) || TooLate(_switchClick.At)) return;
         // a switch drawn again: its new row is laid out before the frame that shows it, and the light starts there
         EventHandler? laid = null;
         int passes = 0;
