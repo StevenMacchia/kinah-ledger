@@ -2966,7 +2966,7 @@ public sealed partial class TrackerSession
                 // The currency's existing lookback is longer than the item filter's. Keep its original
                 // credit when that lookback already vouched for it, and wait only on the items.
                 bool deferCurrency = KillPaid(kb) is KinahChanged { KillPay: false };
-                _payouts.Add(new(kb.Time, until, deferCurrency ? kb : null));
+                _waitingPayouts.Add(new(kb.Time, until, deferCurrency ? kb : null));
                 return deferCurrency;
             }
             if (until > _boxUntil) _boxUntil = until;

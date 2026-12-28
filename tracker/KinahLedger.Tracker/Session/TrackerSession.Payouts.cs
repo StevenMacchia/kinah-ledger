@@ -18,21 +18,21 @@ public sealed partial class TrackerSession
         public List<PayoutPickup> Pickups { get; } = new();
     }
 
-    readonly List<PendingPayout> _payouts = new();
+    readonly List<PendingPayout> _waitingPayouts = new();
     DateTime _payoutKillAt = DateTime.MinValue;
 
     PendingPayout? PayoutAt(DateTime at)
     {
-        lock (_payouts) return _payouts.FindLast(p => at >= p.At && at <= p.Until);
+        lock (_waitingPayouts) return _waitingPayouts.FindLast(p => at >= p.At && at <= p.Until);
     }
 
     void PayoutKill(DateTime at)
     {
-        lock (_payouts)
+        lock (_waitingPayouts)
         {
             if (at <= _payoutKillAt) return;
             _payoutKillAt = at;
-            var payout = _payouts.FindLast(p => (at - p.At).TotalSeconds is >= 0 and <= PayoutSettleSeconds);
+            var payout = _waitingPayouts.FindLast(p => (at - p.At).TotalSeconds is >= 0 and <= PayoutSettleSeconds);
             if (payout != null) payout.Kill = true;
         }
     }
@@ -42,10 +42,10 @@ public sealed partial class TrackerSession
     {
         PayoutKill(_lastKillAt);
         List<PendingPayout> due;
-        lock (_payouts)
+        lock (_waitingPayouts)
         {
-            due = _payouts.Where(p => p.Kill || final || now >= p.Until.AddSeconds(ChatVoter.MaxSeconds)).ToList();
-            _payouts.RemoveAll(due.Contains);
+            due = _waitingPayouts.Where(p => p.Kill || final || now >= p.Until.AddSeconds(ChatVoter.MaxSeconds)).ToList();
+            _waitingPayouts.RemoveAll(due.Contains);
         }
         foreach (var payout in due)
         {
