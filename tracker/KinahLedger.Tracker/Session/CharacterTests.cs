@@ -168,18 +168,20 @@ public static class CharacterTests
         try
         {
             var d0 = DateTime.UtcNow.AddDays(-2);
+            // days before today, not fixed dates: days and quests older than 60 days are dropped (the fixed ones ran out on 2026-12-28)
+            var ago = (int n) => DateTime.Today.AddDays(-n).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             var run = (string zone, DateTime start) => JsonSerializer.Serialize(new InstanceRun { Zone = zone, Kind = "Expedition", Start = start, LastLoot = start.AddMinutes(8), Kinah = 1 });
             File.WriteAllText(Path.Combine(dir, "today.json"), "{}");
-            File.WriteAllText(Path.Combine(dir, "days.json"), """{"Version":1,"Since":"2026-10-29","Days":[{"Day":"2026-10-29","Made":500000},{"Day":"2026-11-10","Made":900000}]}""");
-            File.WriteAllText(Path.Combine(dir, "quests.json"), """{"Version":2,"AllTimePoints":4000,"Done":[{"Key":"a","Kind":"material","Horizon":"day","Subject":"Ore","Target":10,"Tier":1,"Points":3,"DoneAtUtc":"2026-11-09T10:00:00Z","Scope":"day"}],"Pins":[],"AllTime":{}}""");
+            File.WriteAllText(Path.Combine(dir, "days.json"), $$"""{"Version":1,"Since":"{{ago(50)}}","Days":[{"Day":"{{ago(50)}}","Made":500000},{"Day":"{{ago(38)}}","Made":900000}]}""");
+            File.WriteAllText(Path.Combine(dir, "quests.json"), $$$"""{"Version":2,"AllTimePoints":4000,"Done":[{"Key":"a","Kind":"material","Horizon":"day","Subject":"Ore","Target":10,"Tier":1,"Points":3,"DoneAtUtc":"{{{ago(39)}}}T10:00:00Z","Scope":"day"}],"Pins":[],"AllTime":{}}""");
             File.WriteAllLines(Path.Combine(dir, "instances.jsonl"), new[] { run("Fire Temple", d0.AddDays(-10)), run("Fire Temple", d0), run("Bakarmas Subspace", d0.AddHours(1)) });
             var harpie = Characters.Add(prints.GetValueOrDefault("harp-1") ?? "", "Siel (Elyos)");
             Characters.Adopt(harpie);
             // 0.10.51's sort had already made the shield a character, and it counted into its own folder since
             var shieldC = Characters.Add(prints.GetValueOrDefault("shield-1") ?? "", "Siel (Elyos)");
             var sdir = Characters.DirOf(shieldC); Directory.CreateDirectory(sdir);
-            File.WriteAllText(Path.Combine(sdir, "days.json"), """{"Version":1,"Since":"2026-11-11","Days":[{"Day":"2026-11-11","Made":70000}]}""");
-            File.WriteAllText(Path.Combine(sdir, "quests.json"), """{"Version":2,"AllTimePoints":12,"Done":[{"Key":"b","Kind":"material","Horizon":"day","Subject":"Ore","Target":10,"Tier":1,"Points":3,"DoneAtUtc":"2026-11-11T23:00:00Z","Scope":"day"}],"Pins":[],"AllTime":{}}""");
+            File.WriteAllText(Path.Combine(sdir, "days.json"), $$"""{"Version":1,"Since":"{{ago(37)}}","Days":[{"Day":"{{ago(37)}}","Made":70000}]}""");
+            File.WriteAllText(Path.Combine(sdir, "quests.json"), $$$"""{"Version":2,"AllTimePoints":12,"Done":[{"Key":"b","Kind":"material","Horizon":"day","Subject":"Ore","Target":10,"Tier":1,"Points":3,"DoneAtUtc":"{{{ago(37)}}}T23:00:00Z","Scope":"day"}],"Pins":[],"AllTime":{}}""");
             File.WriteAllText(Path.Combine(sdir, "today.json"), "{}");
             Check("0.10.51's first character took everything; the pass is due", $"{Characters.Adopter?.Id} {Characters.NeedsPlacing}", "c1 True");
             var local = (DateTime u) => u.ToLocalTime();
@@ -201,7 +203,7 @@ public static class CharacterTests
             Check("runs: the shield's and the one from before pictures to Swoly", $"{o.Moved} c1:{Runs("c1")} c2:{Runs("c2")}", "2 c1:1 c2:2");
             Check("days, today, quest points to Swoly; none left with the harp", string.Join(" ", new[] { "today.json", "days.json", "quests.json" }.Select(f => File.Exists(Path.Combine(dir, "characters", "c2", f)) && !File.Exists(Path.Combine(dir, "characters", "c1", f)) ? "c2" : "?")), "c2 c2 c2");
             var days = DayHistory.Load(Path.Combine(sdir, "days.json"));
-            Check("...days joined: the old ones and Swoly's own since", $"{days.Days.Count} {days.Since} {string.Join(",", days.Days.Select(d => d.Made))}", "3 2026-10-29 500000,900000,70000");
+            Check("...days joined: the old ones and Swoly's own since", $"{days.Days.Count} {days.Since} {string.Join(",", days.Days.Select(d => d.Made))}", $"3 {ago(50)} 500000,900000,70000");
             var ql = Quests.Load(Path.Combine(sdir, "quests.json"));
             Check("...quest points added up, both quests kept", $"{ql.AllTimePoints} {ql.Done.Count}", "4012 2");
             Check("...today stays Swoly's own, the old count set aside", $"{File.Exists(Path.Combine(sdir, "today.json"))} {File.Exists(Path.Combine(sdir, "today.json.from-c1"))}", "True True");
