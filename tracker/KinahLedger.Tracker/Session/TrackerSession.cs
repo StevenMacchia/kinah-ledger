@@ -2960,8 +2960,9 @@ public sealed partial class TrackerSession
             // bound Kina of a kill's size with a kill of the player's just before it is that kill's
             if (kb.KillPay || kb.Delta <= SessionEngine.AbyssKillKinaMax && (ev.Time - _lastKillAt).TotalSeconds is >= -1 and <= KillKinaSeconds) return false;
             var until = now.AddSeconds(PayoutWindowSeconds);
-            if (!rewardContext && kb.Delta <= SessionEngine.AbyssKillKinaMax && ev.Time > _boxUntil)
+            if (!rewardContext && kb.Delta <= SessionEngine.AbyssKillKinaMax && ev.Time > _boxUntil && Packets?.CountingItems(ev.Time) != true)
             {
+                // Only while the chat is what counts items: the game's own data needs no kill line to tell a drop.
                 // The currency's existing lookback is longer than the item filter's. Keep its original
                 // credit when that lookback already vouched for it, and wait only on the items.
                 bool deferCurrency = KillPaid(kb) is KinahChanged { KillPay: false };

@@ -21,27 +21,34 @@ public sealed partial class TrackerSession
     readonly List<PendingPayout> _payouts = new();
     DateTime _payoutKillAt = DateTime.MinValue;
 
-    PendingPayout? PayoutAt(DateTime at) =>
-        _payouts.FindLast(p => at >= p.At && at <= p.Until);
+    PendingPayout? PayoutAt(DateTime at)
+    {
+        lock (_payouts) return _payouts.FindLast(p => at >= p.At && at <= p.Until);
+    }
 
     void PayoutKill(DateTime at)
     {
-        if (at <= _payoutKillAt) return;
-        _payoutKillAt = at;
-        var payout = _payouts.FindLast(p => (at - p.At).TotalSeconds is >= 0 and <= PayoutSettleSeconds);
-        if (payout != null) payout.Kill = true;
+        lock (_payouts)
+        {
+            if (at <= _payoutKillAt) return;
+            _payoutKillAt = at;
+            var payout = _payouts.FindLast(p => (at - p.At).TotalSeconds is >= 0 and <= PayoutSettleSeconds);
+            if (payout != null) payout.Kill = true;
+        }
     }
 
     // A later chat vote or a packet can supply the kill first. Settle before the repeat guard's usual pass.
     void ReleasePayouts(DateTime now, bool final = false)
     {
-        if (_payouts.Count == 0) return;
         PayoutKill(_lastKillAt);
-        for (int i = 0; i < _payouts.Count;)
+        List<PendingPayout> due;
+        lock (_payouts)
         {
-            var payout = _payouts[i];
-            if (!payout.Kill && !final && now < payout.Until.AddSeconds(ChatVoter.MaxSeconds)) { i++; continue; }
-            _payouts.RemoveAt(i);
+            due = _payouts.Where(p => p.Kill || final || now >= p.Until.AddSeconds(ChatVoter.MaxSeconds)).ToList();
+            _payouts.RemoveAll(due.Contains);
+        }
+        foreach (var payout in due)
+        {
             if (!payout.Kill && payout.Until > _boxUntil) _boxUntil = payout.Until;
             if (payout.Kinah is { } kinah) Commit(kinah with { KillPay = payout.Kill }, inferKillPay: false);
             foreach (var pickup in payout.Pickups) SettlePayoutPickup(pickup, payout.Kill, now);
