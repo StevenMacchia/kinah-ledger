@@ -1945,7 +1945,7 @@ public static class PacketTests
         var afterSat = AbyssBosses.Around(AbyssBosses.Schedule.First(b => b.Name == "Executor Tamasa"), new DateTime(2026, 11, 15, 2, 45, 0, DateTimeKind.Utc), zone).Next;
         Check(afterSat == new DateTime(2026, 11, 20, 2, 30, 0, DateTimeKind.Utc), $"...the Artifact Bosses twice a week since the Nov 4 patch: after Saturday's, Thursday 21:30 ET ({afterSat:ddd dd HH:mm}Z), not Monday");
         var dramos = AbyssBosses.Around(AbyssBosses.Schedule.First(b => b.Name == "Executioner Dramos"), new DateTime(2026, 11, 15, 2, 45, 0, DateTimeKind.Utc), zone).Next;
-        Check(dramos == new DateTime(2026, 11, 17, 2, 30, 0, DateTimeKind.Utc), $"...Middle Reshanta's, which the patch didn't name, still Monday too ({dramos:ddd dd HH:mm}Z)");
+        Check(dramos == new DateTime(2026, 11, 20, 2, 30, 0, DateTimeKind.Utc), $"...Middle Reshanta's on the same days, by the Dec 30 patch notes, not Monday ({dramos:ddd dd HH:mm}Z)");
         var spawned = AbyssBosses.RowOf(AbyssBosses.Schedule.First(b => b.Name == "Watcher Kaira"), server.AddMinutes(31.5), TimeSpan.Zero, zone);
         var after = AbyssBosses.RowOf(AbyssBosses.Schedule.First(b => b.Name == "Watcher Kaira"), server.AddMinutes(52), TimeSpan.Zero, zone);
         Check(spawned is { Spawned: true, When: "10 min ago" } && !after.Spawned && after.Left == new TimeSpan(2, 29, 20),

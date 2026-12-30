@@ -12,7 +12,8 @@ namespace KinahLedger.Session;
 /// Executors at 21:30 (14h 51min 20s; the three Artifact Bosses are Thursday and Saturday since the Nov 4 patch, as the
 /// site has them; that Saturday reading fits Mon/Thu/Sat too, Monday 16 Nov settles it), Guardian Lord Nahma, three spots, Sun and Fri at 21:00
 /// (1d 14h 21min). NA East's clock is checked; the other regions' are taken as their own time zone until someone checks.
-/// Middle Reshanta's bosses are on the same schedule as MetaBot gives it, not checked on the map yet.
+/// Middle Reshanta's bosses are on the schedule the Dec 30 patch notes give (Thursday and Saturday 21:30, Enraged Guardian
+/// Lord Nahma Friday and Sunday 21:00), not checked on the map yet.
 /// </summary>
 public static class AbyssBosses
 {
@@ -25,9 +26,9 @@ public static class AbyssBosses
 
     public const string Lower = "Lower Reshanta", Middle = "Middle Reshanta";
     // the three Artifact Bosses: Thursday and Saturday since the Nov 4 patch ("the schedules for the three Artifact Bosses
-    // (Executor Kaira, Executor Argo, and Executor Tamasa) will also be changed to twice a week"); Middle Reshanta's not named
-    // there, so still Monday, Thursday and Saturday (MetaBot and the site agree)
-    static readonly int[] ThuSat = { 4, 6 }, MonThuSat = { 1, 4, 6 }, SunFri = { 0, 5 };
+    // (Executor Kaira, Executor Argo, and Executor Tamasa) will also be changed to twice a week"); Middle Reshanta's
+    // three on the same days since it opened with the Dec 30 patch, whose notes give Thursday and Saturday 21:30
+    static readonly int[] ThuSat = { 4, 6 }, SunFri = { 0, 5 };
 
     public static readonly Boss[] Schedule =
     {
@@ -37,9 +38,9 @@ public static class AbyssBosses
         new("Executor Argo", "Siel's Heart", Lower, "Thu and Sat", 1440, 21 * 60 + 30, ThuSat, 1, true),
         new("Executor Kaira", "Branding Island", Lower, "Thu and Sat", 1440, 21 * 60 + 30, ThuSat, 1, true),
         new("Enraged Guardian Lord Nahma", "Steel Titan's Grave", Middle, "Sun and Fri", 1440, 21 * 60, SunFri, 1, false),
-        new("Executioner Dramos", "Corroded Heart", Middle, "Mon, Thu and Sat", 1440, 21 * 60 + 30, MonThuSat, 1, false),
-        new("Turncoat Ducal", "Eroded Fragment Area", Middle, "Mon, Thu and Sat", 1440, 21 * 60 + 30, MonThuSat, 1, false),
-        new("Ravager Marakha", "Steel Titan's Grave", Middle, "Mon, Thu and Sat", 1440, 21 * 60 + 30, MonThuSat, 1, false),
+        new("Executioner Dramos", "Corroded Heart", Middle, "Thu and Sat", 1440, 21 * 60 + 30, ThuSat, 1, false),
+        new("Turncoat Ducal", "Eroded Fragment Area", Middle, "Thu and Sat", 1440, 21 * 60 + 30, ThuSat, 1, false),
+        new("Ravager Marakha", "Steel Titan's Grave", Middle, "Thu and Sat", 1440, 21 * 60 + 30, ThuSat, 1, false),
     };
 
     /// <summary>A spawn counts as "Spawned" this long after its time: the map can't say when it is killed.</summary>
