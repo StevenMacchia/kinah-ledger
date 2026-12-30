@@ -2606,6 +2606,82 @@
    "bound": false,
    "url": null,
    "note": "The Brawler's Ancient Spirit weapon. MetaBot has no page for it yet (2026-12-23: its sitemap lists the other eight Ancient Spirit weapons and the guard); the name is the game's own, read off the loot list 24 times on 2026-12-22 (reads.log), beside Ancient Spirit Spellbook, Mace and Dagger. Grade and binding as the other Ancient Spirit weapons; its game id is not known yet"
+  },
+  {
+   "id": null,
+   "name": "Middle Abyss Rift Stone",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Usage Duration Recharge Ticket",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_abyssticket_a_c_003.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Usage Duration Recharge Ticket",
+   "bound": false,
+   "url": "https://metabot.gg/en/aion-2/items/middle-abyss-rift-stone",
+   "note": "MetaBot (2026-12-30): not tradable"
+  },
+  {
+   "id": null,
+   "name": "Middle Abyss Rift Stone (Bound)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Usage Duration Recharge Ticket",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_abyssticket_a_c_003.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Usage Duration Recharge Ticket",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/middle-abyss-rift-stone-bound"
+  },
+  {
+   "id": null,
+   "name": "Wanderer's Coin",
+   "grade": "Common",
+   "tradable": false,
+   "category": "Coin Outland",
+   "icon": "https://metabot.gg/web/aion2/items/icon_coinoutland.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Coin Outland",
+   "bound": false,
+   "url": "https://metabot.gg/en/aion-2/items/wanderers-coin",
+   "note": "Outland's own coin (Dec 30 2026 patch); MetaBot: not tradable"
+  },
+  {
+   "id": null,
+   "name": "Instant Clear Ticket: Ascension Trial (Bound)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Instant Clear Ticket",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_dungeon_reward_tickt_a_03.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Instant Clear Ticket",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/instant-clear-ticket-ascension-trial-bound"
+  },
+  {
+   "id": null,
+   "name": "Happy New Year Combat Support Chest (Event)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Event",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_box_normal_legend_01.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": null,
+   "bound": true,
+   "url": null,
+   "note": "Dec 30 2026 patch notes, 2,027 Kina in Shop > Event; not on MetaBot on 2026-12-30: grade and icon taken from Content Usage Ticket Selection Chest (Bound)"
+  },
+  {
+   "id": null,
+   "name": "Happy New Year Growth Support Chest (Event)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Event",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_box_normal_legend_01.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": null,
+   "bound": true,
+   "url": null,
+   "note": "Dec 30 2026 patch notes, 2,027 Kina in Shop > Event; not on MetaBot on 2026-12-30: grade and icon taken from Content Usage Ticket Selection Chest (Bound)"
   }
  ]
 }
