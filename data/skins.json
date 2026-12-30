@@ -16105,6 +16105,15 @@
    "grade": "Special",
    "tradable": false,
    "url": "https://metabot.gg/en/aion-2/items/snowman-mask-skin-helm-bound"
+  },
+  {
+   "id": null,
+   "name": "2027 Party Glasses (Skin: Eyes) (Bound)",
+   "set": "2027 Party Glasses",
+   "slot": "Eyes",
+   "grade": "Special",
+   "tradable": false,
+   "url": null
   }
  ]
 }

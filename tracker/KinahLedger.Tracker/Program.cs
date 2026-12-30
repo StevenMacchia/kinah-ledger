@@ -3819,6 +3819,15 @@ options: --process aion[,other]");
                 "Ancient Spirit Fist | Ancient Spirit Orb | Ancient Spirit Mace | Ancient Spirit Staff");
         }
         {
+            // the 2026-12-30 patch names (data/extra-items.json, data/skins.json): each resolves from its name, to its own name,
+            // and the Middle Abyss stone is never the Lower Abyss one
+            string[] names = { "Middle Abyss Rift Stone", "Middle Abyss Rift Stone (Bound)", "Wanderer's Coin", "Instant Clear Ticket: Ascension Trial (Bound)",
+                "Happy New Year Combat Support Chest (Event)", "Happy New Year Growth Support Chest (Event)", "2027 Party Glasses (Skin: Eyes) (Bound)" };
+            var got = names.Select(n => items.NameOf(items.IdOf(n))).ToArray();
+            Check("the 2026-12-30 patch's items resolve to their own names", string.Join(" | ", got), string.Join(" | ", names));
+            Check("...and a Middle Abyss Rift Stone is not a Lower Abyss one", (items.IdOf("Middle Abyss Rift Stone") == items.IdOf("Lower Abyss Rift Stone")).ToString(), "False");
+        }
+        {
             // Season 2 (2026-12-16): its new rewards resolve to their own names, and an item the game renamed ("was") is the
             // same item under either name, with the id it had before (so runs saved before the rename still name it)
             string[] s2 = { "Marchutan Fragment: Cradle of Nihility (Bound)", "Substance Change Voucher: Submerged Life Temple (Bound)", "Ancient Treasure Selection Chest (Bound)",
