@@ -2682,6 +2682,32 @@
    "bound": true,
    "url": null,
    "note": "Dec 30 2026 patch notes, 2,027 Kina in Shop > Event; not on MetaBot on 2026-12-30: grade and icon taken from Content Usage Ticket Selection Chest (Bound)"
+  },
+  {
+   "id": 503800001,
+   "name": "Rare Theostone Selection Chest (Bound)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Reward Chest",
+   "icon": "https://metabot.gg/web/aion2/items/icon_item_currency_box_achievementgroup_step_4.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Reward Chest",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/rare-theostone-selection-chest-bound",
+   "note": "Dec 2 2026 patch: Trade Shop, 35,000 Abyss Points, pick one of 17 Theostones. Id and grade from the game's own list (data/item-names.de-DE.json)"
+  },
+  {
+   "id": 532400109,
+   "name": "Creepy Night Cat Wings (Bound)",
+   "grade": "Special",
+   "tradable": false,
+   "category": "Wings Unlocking Item",
+   "icon": "https://metabot.gg/web/aion2/items/icon_wingc_008.webp",
+   "iconSource": "MetaBot",
+   "metabotCategory": "Wings Unlocking Item",
+   "bound": true,
+   "url": "https://metabot.gg/en/aion-2/items/creepy-night-cat-wings-bound",
+   "note": "Nov 11 2026 shop. Id from the game's own list (data/item-names.de-DE.json), which has a second one, 532400110, under the same name"
   }
  ]
 }
